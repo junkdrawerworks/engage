@@ -652,6 +652,10 @@ function resize() {
   if (!w || !h) return;
   ren.setSize(w, h, false);
   cam.aspect = w / h;
+  // The field of view follows the screen's shape: about 84 degrees across, as on a PC, wherever that fits between 50 and
+  // 90 degrees up and down, so a phone held upright sees more than a slice of the ship (about 61 degrees across) and a
+  // phone on its side less than a fisheye (about 99).
+  cam.fov = Math.min(90, Math.max(50, 2 * Math.atan(Math.tan(42 * DEG) / cam.aspect) / DEG));
   cam.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(view);
@@ -719,6 +723,7 @@ window.shipDecks = {
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
+  get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
 };

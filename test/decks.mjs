@@ -60,6 +60,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
+  // The view is about 84 degrees across on a PC (and on a phone it follows the phone's shape: below).
+  const pcFov = await p.evaluate(() => shipDecks.fov);
+  assert.ok(Math.abs(pcFov - 84) < 1, `the view is ${pcFov.toFixed(1)} degrees across on a PC`);
   // The deck tabs beside the view each show their deck's number and name whole, on one line.
   assert.deepEqual(await cutOff(p, '#deck-tabs button'), [], 'a deck tab is cut off');
   assert.deepEqual(await wrapped(p, '#deck-tabs button'), [], 'a deck tab wraps');
@@ -147,6 +150,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
+  // Held upright a phone sees the bridge's consoles and the windows, not a slice of one console; on its side, no fisheye.
+  const upright = await q.evaluate(() => shipDecks.fov);
+  assert.ok(upright >= 58, `the view is ${upright.toFixed(1)} degrees across on a phone held upright`);
   // The hint to drag and use the pad shows until you first look, but never over the lift's decks; one drag across the
   // view turns her and the hint goes for good. A finger on the view leaves no focus ring round it (a phone has no keys).
   const hintShown = () => q.evaluate(() => !document.getElementById('look-hint').hidden);
@@ -193,6 +199,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const open = await q.locator('#prompt-go').boundingBox();
   assert.ok(open && open.height >= 44, 'Open is too small to tap');
   assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
+  await q.setViewportSize({ width: 844, height: 390 });
+  await q.waitForFunction(() => shipDecks.fov > 70, null, { timeout: 5000 });
+  const sideways = await q.evaluate(() => shipDecks.fov);
+  assert.ok(sideways <= 105, `the view is ${sideways.toFixed(1)} degrees across on a phone on its side`);
   await ph.close();
 }
 
