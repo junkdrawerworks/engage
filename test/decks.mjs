@@ -23,6 +23,14 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle
 const problems = [];
 const SEED = () => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); };
 const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('console', m => { if (m.type() === 'error') problems.push(m.text()); }); return p; };
+// The mouse locked to the view, as the page sees it (a real lock crashes headless Chromium here while the view changes).
+const LOCK = () => {
+  let el = null;
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => el });
+  const change = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
+  Element.prototype.requestPointerLock = function () { el = this; change(); return Promise.resolve(); };
+  Document.prototype.exitPointerLock = function () { if (el) { el = null; change(); } };
+};
 
 // The decks: your ship, walked in first person. Every room off the bridge has a console aboard, and the helm is on the
 // bridge; the plans jump you to any room; a console opens its room, and coming back finds you where you left. Out the
@@ -149,10 +157,13 @@ const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('con
 }
 
 // In a half-screen window the page is one column and scrolls. Until the view is clicked the arrow keys still scroll
-// it; P scrolls to the plans, and a room picked there brings the view back on screen.
+// it; P scrolls to the plans, and a room picked there brings the view back on screen. With the view clicked, the page's
+// own keys (Space, the first key many press in a first-person view, Page Down, End) leave the page where it is, and so
+// does the wheel while the mouse is locked to the view; with the mouse free, the wheel still scrolls.
 {
   const hc = await browser.newContext({ viewport: { width: 960, height: 800 } });
   await hc.addInitScript(SEED);
+  await hc.addInitScript(LOCK);
   const p = watch(await hc.newPage());
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
@@ -166,6 +177,21 @@ const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('con
   await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
   await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room picked on the plans left the view off screen (top ${await p.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px)`));
+  await p.evaluate(() => scrollTo(0, 0));
+  await p.locator('#view').focus();
+  for (const k of ['Space', 'PageDown', 'End']) {
+    await p.keyboard.down(k); await p.keyboard.down(k); await p.keyboard.up(k); // pressed, and held long enough to repeat
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => scrollY), 0, `${k} scrolled the page out from under you`);
+  }
+  await p.mouse.click(480, 300);
+  await p.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 3000 });
+  await p.mouse.wheel(0, 400);
+  await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => scrollY), 0, 'the wheel scrolled the page with the mouse locked to the view');
+  await p.evaluate(() => { document.exitPointerLock(); document.activeElement.blur(); });
+  await p.mouse.wheel(0, 400);
+  await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('the wheel no longer scrolls the page with the mouse free'));
   await hc.close();
 }
 

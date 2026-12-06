@@ -527,6 +527,8 @@ function hint() {
 }
 document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
 document.addEventListener('pointerlockerror', () => { if (!everLocked) lockOK = false; hint(); });
+// The wheel scrolls the page, except while the mouse is locked to the view and you can't see the page move.
+view.addEventListener('wheel', e => { if (locked()) e.preventDefault(); }, { passive: false });
 document.addEventListener('mousemove', e => {
   if (!locked()) return;
   P.yaw -= e.movementX * 0.0022;
@@ -580,10 +582,16 @@ if (coarse) $('walk-note').textContent = 'Walk with the pad and drag to look. At
 // still scroll the page.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
+// The page's own keys do nothing aboard, but while the view has the keyboard they don't scroll the page out from under
+// you either (Space is the first key many press in a first-person view).
+const PAGE = new Set(['Space', 'PageUp', 'PageDown', 'Home', 'End']);
 const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view; };
 addEventListener('keydown', e => {
-  if (typing(e) || cardOpen() || e.repeat && !WALK.has(e.code)) return;
-  if (!active && !locked() && !(LETTERS.has(e.code) && free())) return;
+  if (typing(e) || cardOpen()) return;
+  const mine = active || locked();
+  if (mine && PAGE.has(e.code)) { e.preventDefault(); return; }
+  if (e.repeat && !WALK.has(e.code)) return;
+  if (!mine && !(LETTERS.has(e.code) && free())) return;
   if (WALK.has(e.code)) { e.preventDefault(); keys.add(e.code); sound.start(); return; }
   if (e.code === 'KeyE') { e.preventDefault(); openStation(near); return; }
   if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
