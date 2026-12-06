@@ -436,7 +436,7 @@ function buildSky() {
   } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
   updateHere(true);
   block();
-  redrawKind('nav'); redrawKind('log'); redrawKind('sci', t);
+  redrawKind('nav'); redrawKind('log'); redrawKind('sci', screenT());
   // The console in front of you shows its link afresh, for where she is now.
   if (near) { const st = near; near = null; showPrompt(st); }
 }
@@ -830,7 +830,10 @@ function resize() {
 new ResizeObserver(resize).observe(view);
 resize();
 
-let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0;
+let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0, animRuns = 0;
+// The moment the moving screens are drawn at: now, or with Reduce motion a fixed one, so they still show their values.
+const screenT = () => (still.matches ? 0 : t);
+still.addEventListener?.('change', () => { for (const s of SCR.values()) if (MOVING.has(s.kind)) redraw(s, screenT()); });
 // Her eye where she stands, bobbing a little as she walks.
 function placeCam() {
   cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
@@ -859,11 +862,13 @@ function loop(now) {
     dr.open += Math.sign(tg - dr.open) * Math.min(Math.abs(tg - dr.open), dt * 3.2);
     dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * dr.travel; });
   }
-  for (const a of ship.anims) a(dt, t);
+  // With Reduce motion everything aboard holds still: the hologram, the warp core's plasma, the pads, the planet below
+  // and the moving screens (drawn once, at a moment's values).
+  if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   showPrompt(nearStation());
   placeCam();
-  if (t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
+  if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);
   placeMe();
   if (moved && now - lastKept > 2000) save();
@@ -912,7 +917,7 @@ watch(BRIDGE, () => {
   redrawKind('map');
 });
 // The screens' words wait for Engage's own fonts.
-if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, t); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
+if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, screenT()); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
 
 // For tests and screenshots.
 window.shipDecks = {
@@ -946,6 +951,7 @@ window.shipDecks = {
     ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height] }); }));
     return out;
   },
+  get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };
 
