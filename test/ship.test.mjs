@@ -386,3 +386,24 @@ test('nothing lit flickers against what it is set into', async () => {
     }
   });
 });
+
+// On a first visit from a shared link the modules came in rounds, each asked for only once the one importing it had
+// run, after three.js, and the stars only after all of them (on Fast 3G the keys walked at 5.6 s and the sky was up at
+// 9.2 s). ship.html asks for them all at once: every module js/ship.js imports, directly or not, and nothing else, so a
+// new import can't drop out of the list.
+test('the decks’ page asks at once for every module they load', () => {
+  const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const seen = new Set(), walk = f => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    for (const m of read(f).matchAll(/^\s*(?:import|export)\s[^'"]*?\bfrom\s*['"](\.[^'"]+)['"]|^\s*import\s*['"](\.[^'"]+)['"]/gm)) walk(new URL(m[1] || m[2], `http://x/${f}`).pathname.slice(1));
+  };
+  walk('js/ship.js');
+  const html = read('ship.html'), head = html.slice(0, html.indexOf('</head>'));
+  const pre = [...head.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]);
+  assert.ok(seen.size > 10, `only ${seen.size} modules found`);
+  assert.deepEqual([...pre].sort(), [...seen].sort(), 'ship.html’s modulepreload links aren’t exactly the modules the decks load');
+  assert.equal(new Set(pre).size, pre.length, 'a module is preloaded twice');
+  // Among the first things the page asks for, with its fonts.
+  assert.ok(head.indexOf('rel="modulepreload"') < head.indexOf('rel="stylesheet"'));
+});

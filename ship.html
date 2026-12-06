@@ -20,6 +20,29 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preload" href="fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- Every module the decks load (js/ship.js and all it imports, directly or not; test/ship.test.mjs keeps the list
+       whole), asked for at once rather than in rounds as each one runs: on a first visit from a link the ship is drawn
+       and the stars are asked for sooner. The stars themselves aren't preloaded: alongside three.js and the modules
+       they held back the first look at the ship more than they brought the sky forward. -->
+  <link rel="modulepreload" href="js/ship.js">
+  <link rel="modulepreload" href="js/room.js">
+  <link rel="modulepreload" href="js/prefs.js">
+  <link rel="modulepreload" href="js/store.js">
+  <link rel="modulepreload" href="js/myship.js">
+  <link rel="modulepreload" href="js/rooms.js">
+  <link rel="modulepreload" href="js/catalog.js">
+  <link rel="modulepreload" href="js/physics.js">
+  <link rel="modulepreload" href="js/destinations.js">
+  <link rel="modulepreload" href="js/deepsky.js">
+  <link rel="modulepreload" href="js/astro.js">
+  <link rel="modulepreload" href="js/ephemeris.js">
+  <link rel="modulepreload" href="js/planet-art.js">
+  <link rel="modulepreload" href="js/ship-plan.js">
+  <link rel="modulepreload" href="js/worlds.js">
+  <link rel="modulepreload" href="js/classes.js">
+  <link rel="modulepreload" href="js/moons.js">
+  <link rel="modulepreload" href="js/ship-build.js">
+  <link rel="modulepreload" href="js/edge-guard.js">
   <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } ::view-transition-group(root) { animation-duration: .2s; } }</style>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/survey.css">
