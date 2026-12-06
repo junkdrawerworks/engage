@@ -185,6 +185,32 @@ const LOCK = () => {
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   await p.waitForTimeout(500);
   await walked('after a lift button');
+  // With the sound off, nothing says it played: not the doors opening, not the lift.
+  await p.evaluate(() => { window.engageHeard = []; shipDecks.place(0, 28, 13, -Math.PI / 2); });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => shipDecks.place(0, 23, 13, -Math.PI / 2)); // between the briefing room's and the lounge's doors
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(2); });
+  await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 });
+  await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => window.engageHeard), [], 'sounds played with the sound off');
+  // Leaving the tab lets go of the keys (no key comes up in a tab you can't see) and keeps where you stand.
+  const hide = h => p.evaluate(h => {
+    for (const [k, v] of [['visibilityState', h ? 'hidden' : 'visible'], ['hidden', h]]) Object.defineProperty(document, k, { configurable: true, get: () => v });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, h);
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.locator('#view').focus();
+  await p.keyboard.down('KeyW');
+  await p.waitForTimeout(400);
+  await hide(true);
+  const left = await at();
+  await p.waitForTimeout(500);
+  assert.deepEqual(await at(), left, 'held keys walked her on in a hidden tab');
+  const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('engage.ship')));
+  assert.ok(kept.d === 0 && Math.abs(kept.x - left.x) < 0.01, `leaving the tab kept ${kept.x}, not where she stood (${left.x})`);
+  await hide(false);
+  await p.keyboard.up('KeyW');
   await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
   await p.mouse.click(400, 300);
   await p.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 3000 });

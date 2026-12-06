@@ -26,6 +26,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 if (coarse) document.documentElement.classList.add('coarse');
 
 // ---------- Sound: a low hum aboard, the doors, the lift ----------
+// Each sound says its name to a test that listens, once it has played (nothing does with the sound off).
 const heard = name => { try { window.engageHeard?.push(name); } catch { /* no test listening */ } };
 const sound = {
   on: true, ctx: null, master: null, noise: null, hum: null,
@@ -35,6 +36,9 @@ const sound = {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
       this.master = this.ctx.createGain(); this.master.gain.value = 0.5; this.master.connect(this.ctx.destination);
+      // The hum comes up over a second and a half rather than snapping on; the doors and blips play at once.
+      const bus = this.ctx.createGain(), n = this.ctx.currentTime;
+      bus.gain.setValueAtTime(0.0001, n); bus.gain.setTargetAtTime(1, n, 0.5); bus.connect(this.master);
       const rate = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, rate, rate);
       const w = this.noise.getChannelData(0);
@@ -45,17 +49,20 @@ const sound = {
       const src = this.ctx.createBufferSource(); src.buffer = bn; src.loop = true;
       const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 170;
       const g = this.ctx.createGain(); g.gain.value = 0.22;
-      src.connect(lp).connect(g).connect(this.master); src.start();
+      src.connect(lp).connect(g).connect(bus); src.start();
       const parts = [src];
-      for (const [f, v] of [[55, 0.04], [110.4, 0.013]]) { const o = this.ctx.createOscillator(); o.frequency.value = f; const og = this.ctx.createGain(); og.gain.value = v; o.connect(og).connect(this.master); o.start(); parts.push(o); }
+      for (const [f, v] of [[55, 0.04], [110.4, 0.013]]) { const o = this.ctx.createOscillator(); o.frequency.value = f; const og = this.ctx.createGain(); og.gain.value = v; o.connect(og).connect(bus); o.start(); parts.push(o); }
       this.hum = parts;
       heard('hum');
     } catch { this.ctx = null; }
   },
   stop() { try { this.hum?.forEach(n => n.stop()); this.ctx?.close(); } catch { /* already stopped */ } this.ctx = null; this.hum = null; },
+  // A tab out of sight is silent, and picks up where it was when it comes back.
+  pause() { this.ctx?.suspend().catch(() => {}); },
+  resume() { if (this.on) this.ctx?.resume().catch(() => {}); },
   rush(f0, f1, dur, vol, name) {
-    heard(name);
     if (!this.on || !this.ctx) return;
+    heard(name);
     try {
       const n = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noise;
       const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.3;
@@ -65,12 +72,12 @@ const sound = {
     } catch { /* not now */ }
   },
   door() { this.rush(900, 320, 0.38, 0.2, 'door'); },
-  lift() { this.rush(220, 900, 0.9, 0.16, 'lift'); },
+  lift(down) { this.rush(down ? 900 : 220, down ? 220 : 900, 0.9, 0.16, 'lift'); }, // falling as she goes down a deck
   blip(freq = 880) {
-    heard('blip');
     if (!this.on) return;
     this.start();
     if (!this.ctx) return;
+    heard('blip');
     const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 1.5, t + 0.08);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
@@ -457,7 +464,7 @@ function jump(d, ri) {
 }
 function ride(d) {
   if (d === P.d || fading) return;
-  sound.lift();
+  sound.lift(d > P.d);
   transit(() => { setDeck(d); updateHere(); save(); }, 650);
 }
 function step(dt) {
@@ -608,6 +615,11 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+// Leaving the tab: the keys are let go (no key comes up in a tab you can't see), where you stand is kept (the last moment
+// a phone's browser can count on), and the hum stops until you're back.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); save(); sound.pause(); } else sound.resume(); });
+addEventListener('pagehide', () => sound.pause());
+addEventListener('pageshow', e => { if (e.persisted && !document.hidden) sound.resume(); });
 
 // Clicks: a room on the plans, a deck tab, the lift's buttons. A click with the mouse hands the keyboard back to the
 // view, so the keys walk at once; a button pressed from the keyboard keeps it, and a phone has no keys to hand back.
