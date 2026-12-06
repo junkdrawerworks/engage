@@ -61,9 +61,9 @@
           <p class="station-prompt said" id="said" role="status"></p>
           <div class="lift-pick" id="lift-pick" role="group" aria-label="Lift: choose a deck" hidden>
             <span class="lift-k">Lift</span>
-            <button type="button" data-deck="0"><b>1</b> <span>Command</span></button>
-            <button type="button" data-deck="1"><b>2</b> <span>Habitat</span></button>
-            <button type="button" data-deck="2"><b>3</b> <span>Engineer&shy;ing</span></button>
+            <button type="button" data-deck="0" aria-label="Deck 1, Command"><b>1</b> <span>Command</span></button>
+            <button type="button" data-deck="1" aria-label="Deck 2, Habitat"><b>2</b> <span>Habitat</span></button>
+            <button type="button" data-deck="2" aria-label="Deck 3, Engineering"><b>3</b> <span>Engineer&shy;ing</span></button>
           </div>
           <div class="pad" id="pad" hidden aria-hidden="true"><div class="knob" id="knob"></div></div>
           <div class="fade" id="fade"></div>
@@ -76,7 +76,7 @@
         <p class="sr" id="say" role="status"></p>
       </section>
 
-      <aside class="side">
+      <aside class="side" aria-label="Where you are, and the deck plans">
         <section class="here" id="here">
           <p class="eyebrow" id="here-deck"></p>
           <h2 id="here-name"></h2>
@@ -89,10 +89,10 @@
             <h2 id="plans-head">Deck plans</h2>
             <p id="plans-how">Choose a room to go there.</p>
           </div>
-          <div class="deck-tabs" id="deck-tabs" role="group" aria-label="Choose a deck">
-            <button type="button" data-deck="0" aria-pressed="true"><b>1</b> <span>Command</span></button>
-            <button type="button" data-deck="1" aria-pressed="false"><b>2</b> <span>Habitat</span></button>
-            <button type="button" data-deck="2" aria-pressed="false"><b>3</b> <span>Engineer&shy;ing</span></button>
+          <div class="deck-tabs" id="deck-tabs" role="group" aria-label="Show the plan of a deck">
+            <button type="button" data-deck="0" aria-pressed="true" aria-label="Deck 1, Command"><b>1</b> <span>Command</span></button>
+            <button type="button" data-deck="1" aria-pressed="false" aria-label="Deck 2, Habitat"><b>2</b> <span>Habitat</span></button>
+            <button type="button" data-deck="2" aria-pressed="false" aria-label="Deck 3, Engineering"><b>3</b> <span>Engineer&shy;ing</span></button>
           </div>
           <p class="sheet-off" id="sheet-off" hidden></p>
           <div class="plan-box" id="plan"></div>

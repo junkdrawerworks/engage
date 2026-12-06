@@ -569,7 +569,9 @@ function updateHere(force = false, landed = false) {
     $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
     $('here-name').textContent = r.name;
     $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
-    $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
+    // Each console's link is named by its room, its line the description (not a 17-word name).
+    $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
+    markConsole();
     $('lift-pick').hidden = !ren || r.type !== 'lift';
     roomChanged(was, landed);
   } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefFor(a.dataset.room);
@@ -705,15 +707,25 @@ function showPrompt(st) {
   if (st === near) return;
   near = st;
   consoleChanged(st);
+  markConsole();
   if (st) unsay();
   $('prompt').hidden = !st || !$('lift-pick').hidden;
   hint();
   if (!st) return;
-  const r = roomById(st.id);
+  const r = roomById(st.id), go = $('prompt-go');
   $('prompt-name').textContent = r.name;
   $('prompt-line').textContent = r.line;
-  $('prompt-go').href = hrefFor(st.id);
-  $('prompt-go').textContent = st.id === 'bridge' ? 'Take the helm' : 'Open';
+  go.href = hrefFor(st.id);
+  go.textContent = st.id === 'bridge' ? 'Take the helm' : 'Open';
+  // "Open" names its room for a screen reader, the word you see first ("Open Warp scale"); the helm's says what it says,
+  // in its own letters rather than the capitals it is drawn in.
+  go.setAttribute('aria-label', st.id === 'bridge' ? 'Take the helm' : `Open ${r.name}`);
+}
+// The console you stand at, marked in the list beside the view.
+function markConsole() {
+  for (const a of $('here-aboard').querySelectorAll('a')) {
+    if (near && a.dataset.room === near.id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  }
 }
 function openStation(st) {
   if (!st) return;

@@ -553,14 +553,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const p = watch(await ac.newPage());
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
-  const focused = () => p.evaluate(() => { const a = document.activeElement; return a?.closest('#plan .rm') ? a.getAttribute('aria-label') : a?.id || a?.tagName; });
+  const focused = () => p.evaluate(() => { const a = document.activeElement; return a?.closest('#plan .rm') ? a.querySelector('title').textContent : a?.id || a?.tagName; });
   // Nothing is said as the page opens (its heading is read); from now on, every line said is counted.
   await p.waitForTimeout(1000);
   assert.equal(await p.locator('#say').textContent(), '', 'a line was said as the page opened');
   await p.evaluate(() => { window.said = []; const el = document.getElementById('say'); new MutationObserver(() => said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); });
   const lines = () => p.evaluate(() => said.splice(0));
   assert.equal(await p.locator('#plan svg').getAttribute('role'), 'group');
-  assert.deepEqual(await p.locator('#plan .rm').evaluateAll(gs => gs.map(g => g.getAttribute('aria-label').slice(0, 4))), ['1-06', '1-05', '1-04', '1-03', '1-01', '1-02', '1-07', '1-08', '1-09']);
+  assert.deepEqual(await p.locator('#plan .rm').evaluateAll(gs => gs.map(g => g.querySelector('title').textContent.slice(0, 4))), ['1-06', '1-05', '1-04', '1-03', '1-01', '1-02', '1-07', '1-08', '1-09']);
   assert.equal(await p.locator('.plans-head p').innerText(), 'Choose a room to go there.');
   await p.locator('#deck-tabs button[data-deck="2"]').focus();
   await p.keyboard.press('Tab');
@@ -569,7 +569,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.keyboard.press('Enter');
   await p.waitForFunction(() => shipDecks.room?.name === 'Communications', null, { timeout: 5000 }).catch(() => assert.fail('Enter on Communications didn’t take you there'));
   assert.match(await focused(), /^1-06 Communications/, 'the room lost the keyboard when Enter took you there');
-  assert.deepEqual(await p.locator('#plan .rm[aria-current]').evaluateAll(gs => gs.map(g => [g.getAttribute('aria-label').slice(0, 4), g.getAttribute('aria-current')])), [['1-06', 'location']]);
+  assert.deepEqual(await p.locator('#plan .rm[aria-current]').evaluateAll(gs => gs.map(g => [g.querySelector('title').textContent.slice(0, 4), g.getAttribute('aria-current')])), [['1-06', 'location']]);
   await p.keyboard.press('Shift+Tab'); // the deck tabs
   await p.keyboard.press('Tab');
   await p.keyboard.press('Tab'); // the lift
@@ -641,6 +641,40 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForTimeout(800);
   assert.equal(await p.evaluate(() => document.activeElement.dataset?.room), 'contact', 'a new sky threw the keyboard off the console’s link');
   assert.deepEqual(await lines(), [], 'a new sky said something');
+  // Names that read well, from the browser's own accessibility tree: the deck tabs and the lift's buttons "Deck 1,
+  // Command" (they read "1COMMAND", the CSS capitals and no space), the tabs' group not the lift's words, the side panel
+  // named, each console's link named by its room with its line as the description (not a 17-word name), the plans'
+  // rooms as named buttons, and the prompt's Open naming its room. The console you stand at is marked in the list.
+  const cdp = await ac.newCDPSession(p);
+  await cdp.send('Accessibility.enable');
+  const ax = async sel => {
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
+    const [n] = (await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })).nodes;
+    return [n.role?.value, n.name?.value, n.description?.value || ''];
+  };
+  assert.deepEqual(await ax('#deck-tabs button[data-deck="0"]'), ['button', 'Deck 1, Command', '']);
+  assert.deepEqual((await ax('#deck-tabs')).slice(0, 2), ['group', 'Show the plan of a deck']);
+  assert.deepEqual((await ax('aside.side')).slice(0, 2), ['complementary', 'Where you are, and the deck plans']);
+  const { ROOMS: LIST } = await import('../js/rooms.js');
+  assert.deepEqual(await ax('#here-aboard a[data-room="radio"]'), ['link', 'Subspace radio', LIST.find(r => r.id === 'radio').line]);
+  await p.click('#deck-tabs button[data-deck="0"]');
+  assert.deepEqual(await ax('#plan .rm[data-room="5"]'), ['button', '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call', '']);
+  await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // in deck 1's lift
+  assert.deepEqual((await ax('#lift-pick button[data-deck="2"]')).slice(0, 2), ['button', 'Deck 3, Engineering']);
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  assert.deepEqual((await ax('#prompt-go')).slice(0, 2), ['link', 'Open Warp scale']);
+  const current = () => p.locator('#here-aboard a').evaluateAll(as => as.map(a => [a.dataset.room, a.getAttribute('aria-current')]));
+  assert.deepEqual(await current(), [['engineering', null], ['warp', 'true']], 'the console you stand at isn’t marked in the list');
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, Math.PI), warp);
+  await p.waitForFunction(() => shipDecks.near === null, null, { timeout: 5000 });
+  assert.deepEqual(await current(), [['engineering', null], ['warp', null]], 'a console turned away from is still marked');
+  const helm = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'bridge'));
+  await p.evaluate(s => shipDecks.place(0, s.x - 1.2, s.z, -Math.PI / 2), helm);
+  await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
+  assert.deepEqual((await ax('#prompt-go')).slice(0, 2), ['link', 'Take the helm']);
+  assert.deepEqual(await current(), [['bridge', 'true']]);
   await ac.close();
 }
 

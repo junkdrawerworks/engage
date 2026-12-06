@@ -197,8 +197,8 @@ export function readingOrder(dk) {
   return [...dk.rooms].sort((a, b) => side(a) - side(b) || a.x - b.x);
 }
 
-// A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid, and an inset ring that
-// shows when it has the keyboard), in reading order; the walls drawn from the same edges the 3D walls are built from
+// A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid in its title, which is its
+// name for a screen reader too, and an inset ring that shows when it has the keyboard), in reading order; the walls drawn from the same edges the 3D walls are built from
 // (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints (`fur`, [x0, z0, x1, z1]
 // each) and a marker for where you are (class "me"), hidden until it's placed. With `names`, each room is labelled
 // (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at least) on a dark plate, so the
@@ -227,7 +227,7 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
         + (no ? `<text class="no" x="${cx}" y="${n(y2)}" font-size="${up(s * 0.66)}" text-anchor="middle">${no}</text>` : '');
     }
     const said = esc(roomSaid(r, named));
-    rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}" tabindex="0" role="button" aria-label="${said}"><title>${said}</title>`
+    rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}" tabindex="0" role="button"><title>${said}</title>`
       + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/><rect class="ring" x="${r.x + 0.3}" y="${r.z + 0.3}" width="${r.w - 0.6}" height="${r.d - 0.6}" rx=".3"/>${text}</g>`;
   }
   const { x, z, w, d } = VIEW;

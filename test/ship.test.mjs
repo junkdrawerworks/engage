@@ -158,14 +158,13 @@ test('the plans’ rooms are buttons, named and in reading order', () => {
   for (const dk of PLAN) {
     const svg = planSVG(dk, { named });
     assert.match(svg, new RegExp(`^<svg class="plan" viewBox="[^"]+" role="group" aria-label="Deck ${dk.di + 1}, ${dk.name}">`));
-    const gs = [...svg.matchAll(/<g class="rm[^"]*" data-deck="(\d)" data-room="(\d+)" tabindex="0" role="button" aria-label="([^"]+)"><title>([^<]+)<\/title><rect class="fl"[^>]*\/><rect class="ring"/g)];
+    const gs = [...svg.matchAll(/<g class="rm[^"]*" data-deck="(\d)" data-room="(\d+)" tabindex="0" role="button"><title>([^<]+)<\/title><rect class="fl"[^>]*\/><rect class="ring"/g)];
     assert.equal(gs.length, dk.rooms.length, `deck ${dk.di + 1}'s rooms aren't all buttons with a name and a ring`);
     assert.deepEqual(gs.map(m => +m[2]), readingOrder(dk).map(r => r.i), 'the rooms are out of reading order');
-    for (const [, d, i, label, title] of gs) {
+    for (const [, d, i, title] of gs) {
       const r = dk.rooms[+i];
       assert.equal(+d, dk.di);
-      assert.ok(label.startsWith(`${r.no} ${r.name}`), `${label} doesn't start with its number and name`);
-      assert.equal(title, label);
+      assert.ok(title.startsWith(`${r.no} ${r.name}`), `${title} doesn't start with its number and name`);
     }
   }
 });
