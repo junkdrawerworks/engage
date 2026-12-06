@@ -99,34 +99,43 @@ let outside = bridgeState();
 const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', text: '#e8edf6', muted: '#93a0b8', amber: '#ffb54a', cyan: '#86d8ff', green: '#4fd1a5' };
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-const SCR = {};
 let deckNow = 0;
+// Sets the font in steps from `from` px down to `to` px until `text` measures within `max`, and gives the size.
+function fitFont(g, text, max, from, to, font) {
+  let px = from;
+  for (g.font = font(px); px > to && g.measureText(text).width > max;) g.font = font(--px);
+  return px;
+}
+// A screen's frame, title and line under it. A title or line too long for the screen steps down a size or two before
+// it is squeezed: a ship's 30-letter name and registry on the side elevation.
 const frame = (g, w, h, title, sub) => {
   g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
   g.strokeStyle = C.line; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  g.fillStyle = C.amber; g.font = `600 22px ${DISPLAY}`; g.fillText(title.toUpperCase(), 22, 42);
-  if (sub) { g.fillStyle = C.muted; g.font = `16px ${BODY}`; g.fillText(sub, 22, 64); }
+  const T = title.toUpperCase();
+  g.fillStyle = C.amber; fitFont(g, T, w - 44, 22, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(T, 22, 42, w - 44);
+  if (sub) { g.fillStyle = C.muted; fitFont(g, sub, w - 44, 16, 12, px => `${px}px ${BODY}`); g.fillText(sub, 22, 64, w - 44); }
 };
+// Each kind of screen, drawn in a space 256 tall and `w` wide, the screen's own shape: a long console has room to spare.
 const DRAW = {
   nav(g, w, h, t) {
     frame(g, w, h, 'Position', whereSaid());
-    const cx = 150, cy = 160, a = t * 0.4;
-    g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, 118, 60, -0.15, 0, 6.3); g.stroke();
+    const rx = w - 212, cx = rx / 2, cy = 160, a = t * 0.4, R = Math.min(118, cx - 30), r = R * 60 / 118;
+    g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, R, r, -0.15, 0, 6.3); g.stroke();
     g.fillStyle = C.amber; g.beginPath(); g.arc(cx, cy, 14, 0, 6.3); g.fill();
-    const px = cx + 118 * Math.cos(a) * Math.cos(-0.15) - 60 * Math.sin(a) * Math.sin(-0.15), py = cy + 118 * Math.cos(a) * Math.sin(-0.15) + 60 * Math.sin(a) * Math.cos(-0.15);
+    const px = cx + R * Math.cos(a) * Math.cos(-0.15) - r * Math.sin(a) * Math.sin(-0.15), py = cy + R * Math.cos(a) * Math.sin(-0.15) + r * Math.sin(a) * Math.cos(-0.15);
     g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
     const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starTitle(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
-    rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 300, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, 300, 122 + i * 46, 196); });
+    rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, rx, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, rx, 122 + i * 46, w - 22 - rx); });
   },
   sys(g, w, h, t) {
     frame(g, w, h, 'Systems', 'All nominal');
     ['Warp core', 'Impulse', 'Life support', 'Sensors', 'Comms', 'Structural field'].forEach((k, i) => {
-      const v = 0.6 + 0.16 * Math.sin(t * (0.6 + i * 0.17) + i * 1.7) + 0.08 * Math.sin(t * 1.9 + i), y = 84 + i * 26;
+      const v = 0.6 + 0.16 * Math.sin(t * (0.6 + i * 0.17) + i * 1.7) + 0.08 * Math.sin(t * 1.9 + i), y = 84 + i * 26, bar = w - 240;
       g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 22, y + 13);
-      g.fillStyle = 'rgba(255, 255, 255, 0.07)'; g.fillRect(170, y, 270, 14);
-      g.fillStyle = v > 0.78 ? C.amber : C.green; g.fillRect(170, y, 270 * Math.min(1, Math.max(0.05, v)), 14);
-      g.fillStyle = C.text; g.font = `600 14px ${DISPLAY}`; g.fillText(`${Math.round(v * 100)}%`, 450, y + 13);
+      g.fillStyle = 'rgba(255, 255, 255, 0.07)'; g.fillRect(170, y, bar, 14);
+      g.fillStyle = v > 0.78 ? C.amber : C.green; g.fillRect(170, y, bar * Math.min(1, Math.max(0.05, v)), 14);
+      g.fillStyle = C.text; g.font = `600 14px ${DISPLAY}`; g.fillText(`${Math.round(v * 100)}%`, w - 62, y + 13);
     });
   },
   sci(g, w, h, t) {
@@ -134,18 +143,20 @@ const DRAW = {
     g.strokeStyle = 'rgba(134, 216, 255, 0.14)'; g.lineWidth = 1;
     for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(22, 92 + i * 28); g.lineTo(w - 22, 92 + i * 28); g.stroke(); }
     g.strokeStyle = C.cyan; g.lineWidth = 2; g.beginPath();
-    for (let x = 22; x < w - 22; x += 3) { const u = (x + t * 60) / 40, y = 200 - 38 * (0.5 + 0.5 * Math.sin(u)) * Math.abs(Math.sin(u * 0.37)) - 50 * Math.exp(-((x - 300) ** 2) / 400) - 10 * Math.sin(u * 3.1); if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); }
+    const peak = w * 0.586;
+    for (let x = 22; x < w - 22; x += 3) { const u = (x + t * 60) / 40, y = 200 - 38 * (0.5 + 0.5 * Math.sin(u)) * Math.abs(Math.sin(u * 0.37)) - 50 * Math.exp(-((x - peak) ** 2) / 400) - 10 * Math.sin(u * 3.1); if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); }
     g.stroke();
   },
   map(g, w, h) {
     frame(g, w, h, shipTitle(), 'Side elevation, three decks');
-    PLAN.forEach((dk, i) => { const y = 90 + i * 50; g.fillStyle = i === deckNow ? 'rgba(255, 181, 74, 0.35)' : 'rgba(134, 216, 255, 0.22)'; g.fillRect(22 + dk.x0 * 9.6, y, (dk.x1 - dk.x0) * 9.6, 38); g.fillStyle = C.text; g.font = `600 17px ${DISPLAY}`; g.fillText(`${i + 1}  ${dk.name.toUpperCase()}`, 32 + dk.x0 * 9.6, y + 25); });
+    const k = (w - 44) / Math.max(...PLAN.map(dk => dk.x1));
+    PLAN.forEach((dk, i) => { const y = 90 + i * 50; g.fillStyle = i === deckNow ? 'rgba(255, 181, 74, 0.35)' : 'rgba(134, 216, 255, 0.22)'; g.fillRect(22 + dk.x0 * k, y, (dk.x1 - dk.x0) * k, 38); g.fillStyle = C.text; g.font = `600 17px ${DISPLAY}`; g.fillText(`${i + 1}  ${dk.name.toUpperCase()}`, 32 + dk.x0 * k, y + 25); });
   },
   med(g, w, h, t) {
     frame(g, w, h, 'Biobed', 'Monitor');
     g.strokeStyle = C.green; g.lineWidth = 2.5; g.beginPath();
     for (let x = 22; x < w - 22; x += 2) {
-      let p = (x / w * 3 - t * 1.1) % 1; if (p < 0) p += 1;
+      let p = (x / 170 - t * 1.1) % 1; if (p < 0) p += 1;
       let y = 150;
       if (p > 0.2 && p < 0.24) y -= 12; else if (p > 0.3 && p < 0.33) y += 10; else if (p > 0.33 && p < 0.36) y -= 70; else if (p > 0.36 && p < 0.39) y += 24; else if (p > 0.5 && p < 0.6) y -= 14 * Math.sin((p - 0.5) * 31.4);
       if (x === 22) g.moveTo(x, y); else g.lineTo(x, y);
@@ -155,22 +166,51 @@ const DRAW = {
   lift(g, w, h) {
     g.fillStyle = C.bg; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillStyle = C.amber; g.font = `600 24px ${DISPLAY}`; g.fillText('LIFT', 18, 38);
-    PLAN.forEach((dk, i) => { const y = 58 + i * 64, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(18, y, w - 36, 52); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33); });
+    PLAN.forEach((dk, i) => { const y = 58 + i * 64, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(18, y, w - 36, 52); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84); });
   },
   log(g, w, h) {
     frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet');
     const rows = outside.log.slice(0, 5);
-    if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110); g.fillText('is written here.', 22, 134); return; }
-    rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starTitle(e.star), 140, y, 340); });
+    if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110, w - 44); g.fillText('is written here.', 22, 134); return; }
+    rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starTitle(e.star), 140, y, w - 162); });
+  },
+  // A fabrication printer's little upright screen: the job, a bar and how far along.
+  print(g, w, h) {
+    frame(g, w, h, 'Printing', 'Hull bracket');
+    g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText('Layer 212 of 330', 22, 128, w - 44);
+    g.fillStyle = 'rgba(255, 255, 255, 0.07)'; g.fillRect(22, 146, w - 44, 16);
+    g.fillStyle = C.green; g.fillRect(22, 146, (w - 44) * 0.64, 16);
+    g.fillStyle = C.text; g.font = `600 40px ${DISPLAY}`; g.fillText('64%', 22, 214);
   },
 };
-for (const [k, w, h] of [['nav', 512, 256], ['sys', 512, 256], ['sci', 512, 256], ['map', 512, 256], ['med', 512, 256], ['lift', 256, 256], ['log', 512, 256]]) {
-  const c = canvas(w, h), tex = new THREE.CanvasTexture(c);
+// The screens that move (the systems' bars, the spectral trace, the biobed's beat), redrawn every 0.15 s while they
+// are in view on the deck you're on.
+const MOVING = new Set(['sys', 'sci', 'med']);
+// Every screen is drawn at its own shape, in a space 256 tall and 256 × its width ÷ height wide, into a canvas a power
+// of two each way (so it keeps its mipmaps and reads cleanly from across a room on any graphics card), and mapped back
+// to that shape on the screen. Screens of nearly one shape share a canvas: the shape is rounded to a quarter below 3:1
+// and a half from there, never more than 7% off. The big still screens (0.8 m tall or more: the Maru's, the log's,
+// the lift's, the tables') are drawn twice as fine. The moving ones are sent to the graphics card each time they move,
+// which costs more than by the pixel past half a megabyte, so they keep the 512 × 256 canvas every screen had.
+const shapeOf = a => (a < 3 ? Math.max(0.5, Math.round(a * 4) / 4) : Math.round(a * 2) / 2);
+function screenCanvas(kind, aspect, fine) {
+  const a = shapeOf(aspect), w = 256 * a, s = fine ? 2 : 1, across = MOVING.has(kind) ? 512 : 2 ** Math.ceil(Math.log2(w * s * 0.75));
+  const c = canvas(Math.min(2048, across), 256 * s), tex = new THREE.CanvasTexture(c);
   tex.anisotropy = 4;
-  SCR[k] = { c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }) };
+  return { kind, a, w, c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }), meshes: [] };
+}
+const SCR = new Map(); // `${kind} ${shape} ${scale}` -> its canvas and material, and its meshes on each deck
+function screenMat(kind, aspect = 2, tall = 0.43) {
+  const fine = tall >= 0.8 && !MOVING.has(kind), key = `${kind} ${shapeOf(aspect)} ${fine ? 2 : 1}`;
+  if (!SCR.has(key)) { SCR.set(key, screenCanvas(kind, aspect, fine)); redraw(SCR.get(key)); }
+  return SCR.get(key).mat;
 }
 // A screen that can't draw says so in the console and stays as it was, rather than stopping the decks.
-const redraw = (k, t = 0) => { const s = SCR[k]; try { DRAW[k](s.g, s.c.width, s.c.height, t); } catch (e) { console.error(e); } s.tex.needsUpdate = true; };
+const redraw = (s, t = 0) => {
+  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t); } catch (e) { console.error(e); }
+  s.tex.needsUpdate = true;
+};
+const redrawKind = (k, t = 0) => { for (const s of SCR.values()) if (s.kind === k) redraw(s, t); };
 
 // Each room off the bridge, as its console shows it: its picture from js/rooms.js, its name and its line.
 const HELM = { id: 'bridge', href: './', name: 'Helm', line: 'Set course for a real star, choose a warp factor and engage.', icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>' };
@@ -206,30 +246,33 @@ function wrap(g, text, maxW) {
   if (line) lines.push(line);
   return lines;
 }
-const stationTex = new Map();
-function drawStation(id) {
-  const s = stationTex.get(id), r = roomById(id), g = s.g, w = 512, h = 256;
+// The consoles that open rooms, each drawn at its own shape as the screens are: the room's picture, then its name and
+// line in a column from 162 to 22 short of the right edge.
+const stationTex = new Map(); // `${id} ${shape} ${scale}` -> its canvas and material
+function drawStation(s) {
+  const r = roomById(s.id), g = s.g, w = s.w, h = 256, col = w - 184;
+  g.setTransform(s.c.width / w, 0, 0, s.c.height / h, 0, 0);
   g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(255, 181, 74, 0.6)'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
   g.fillStyle = 'rgba(255, 181, 74, 0.1)'; g.fillRect(22, 40, 120, 120);
   drawIcon(g, r.icon, 34, 52, 96, C.amber);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.fillStyle = C.text; g.font = `600 32px ${DISPLAY}`;
-  const nameLines = wrap(g, r.name, 330);
-  nameLines.slice(0, 2).forEach((l, i) => g.fillText(l, 162, 72 + i * 34));
+  const nameLines = wrap(g, r.name, col);
+  nameLines.slice(0, 2).forEach((l, i) => g.fillText(l, 162, 72 + i * 34, col));
   g.fillStyle = C.muted; g.font = `17px ${BODY}`;
-  wrap(g, r.line, 330).slice(0, 3).forEach((l, i) => g.fillText(l, 162, 72 + Math.min(2, nameLines.length) * 34 + 6 + i * 22));
-  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? (id === 'bridge' ? 'TAP TO TAKE THE HELM' : 'TAP TO OPEN') : 'PRESS E', 22, h - 30);
+  wrap(g, r.line, col).slice(0, 3).forEach((l, i) => g.fillText(l, 162, 72 + Math.min(2, nameLines.length) * 34 + 6 + i * 22, col));
+  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? (s.id === 'bridge' ? 'TAP TO TAKE THE HELM' : 'TAP TO OPEN') : 'PRESS E', 22, h - 30);
   s.tex.needsUpdate = true;
 }
-function stationMat(id) {
-  if (!stationTex.has(id)) {
-    const c = canvas(512, 256), tex = new THREE.CanvasTexture(c);
-    tex.anisotropy = 4;
-    stationTex.set(id, { g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }) });
-    drawStation(id);
+function stationMat(id, aspect = 2, tall = 0.43) {
+  const fine = tall >= 0.8, key = `${id} ${shapeOf(aspect)} ${fine ? 2 : 1}`;
+  if (!stationTex.has(key)) {
+    const s = { ...screenCanvas(null, aspect, fine), id };
+    stationTex.set(key, s);
+    drawStation(s);
   }
-  return stationTex.get(id).mat;
+  return stationTex.get(key).mat;
 }
 const signs = [];
 function signMat(no, name) {
@@ -268,8 +311,13 @@ scene.add(sunLight);
 const lamp = new THREE.PointLight('#fff1dc', 0.5, 14, 1.6);
 cam.add(lamp);
 
-const ship = buildShip(THREE, scene, { screen: k => SCR[k].mat, station: stationMat, sign: signMat, dot, plasma });
-for (const k of Object.keys(SCR)) redraw(k);
+const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma });
+// Where each screen is (its deck, and its meshes), so only the moving ones in view on the deck you're on are redrawn as
+// they move.
+{
+  const byMat = new Map([...SCR.values()].map(s => [s.mat, s]));
+  ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = byMat.get(o.material); s?.meshes.push([d, o]); }));
+}
 
 // ---------- Outside: the real sky from where she is ----------
 const sky = new THREE.Group();
@@ -388,7 +436,7 @@ function buildSky() {
   } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
   updateHere(true);
   block();
-  redraw('nav'); redraw('log'); redraw('sci');
+  redrawKind('nav'); redrawKind('log'); redrawKind('sci', t);
   // The console in front of you shows its link afresh, for where she is now.
   if (near) { const st = near; near = null; showPrompt(st); }
 }
@@ -531,7 +579,7 @@ function transit(fn, ms = 260) {
 }
 function setDeck(d) {
   P.d = d; deckNow = d;
-  redraw('lift'); redraw('map');
+  redrawKind('lift'); redrawKind('map');
   for (const b of $('lift-pick').querySelectorAll('button')) b.setAttribute('aria-current', String(+b.dataset.deck === d));
   if (sheet !== d) drawPlan(d);
   curRoom = -1;
@@ -788,6 +836,13 @@ function placeCam() {
   cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
   cam.rotation.set(P.pitch, P.yaw, 0);
 }
+// The moving screens at time t, those in view on the deck you're on (all of them on it with `all`).
+const inView = new THREE.Frustum(), viewM = new THREE.Matrix4();
+function redrawMoving(t, all = false) {
+  cam.updateMatrixWorld();
+  inView.setFromProjectionMatrix(viewM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  for (const s of SCR.values()) if (MOVING.has(s.kind) && s.meshes.some(([d, o]) => d === P.d && (all || inView.intersectsObject(o)))) redraw(s, t);
+}
 function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
@@ -806,9 +861,9 @@ function loop(now) {
   }
   for (const a of ship.anims) a(dt, t);
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
-  if (t - lastScr > 0.15) { lastScr = t; for (const k of ['sys', 'sci', 'med']) redraw(k, t); }
   showPrompt(nearStation());
   placeCam();
+  if (t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);
   placeMe();
   if (moved && now - lastKept > 2000) save();
@@ -853,11 +908,11 @@ watch(BRIDGE, () => {
   if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
   const f = skyFrom, o = outside;
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
-  else { block(); redraw('nav'); redraw('log'); }
-  redraw('map');
+  else { block(); redrawKind('nav'); redrawKind('log'); }
+  redrawKind('map');
 });
 // The screens' words wait for Engage's own fonts.
-if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const k of Object.keys(SCR)) redraw(k, t); for (const id of stationTex.keys()) drawStation(id); signs.forEach(f => f()); }).catch(() => {});
+if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, t); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
 
 // For tests and screenshots.
 window.shipDecks = {
@@ -884,6 +939,13 @@ window.shipDecks = {
   get skies() { return skies; }, // skies made, and planets painted, since the page opened
   get paints() { return paints; },
   // What three.js holds on the graphics card: geometries, textures and shader programs.
+  // Every screen aboard: its deck, what it shows, its plane's width and height (m), the shape its picture is drawn at
+  // (256 tall) and its canvas's size.
+  screens() {
+    const all = new Map([...SCR.values(), ...stationTex.values()].map(s => [s.mat, s])), out = [];
+    ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height] }); }));
+    return out;
+  },
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };
 

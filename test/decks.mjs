@@ -60,6 +60,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const { ROOMS: LIST } = await import('../js/rooms.js');
   const stations = await p.evaluate(() => [0, 1, 2].flatMap(d => shipDecks.stations(d).map(s => ({ ...s, d }))));
   assert.deepEqual(stations.map(s => s.id).sort(), [...LIST.filter(r => r.id !== 'decks').map(r => r.id), 'bridge'].sort(), 'a room off the bridge has no console aboard');
+  // Every screen is drawn at its own shape: its picture's width over its height within 10% of its plane's (a picture
+  // 2:1 was put on every console, 1.4 to 3 times too wide, and the fabrication printers' was squeezed to a third), in a
+  // canvas at least 256 px tall and at most 2048 wide.
+  const screens = await p.evaluate(() => shipDecks.screens());
+  assert.ok(screens.length >= 45, `only ${screens.length} screens aboard`);
+  for (const s of screens) {
+    const off = (s.picture[0] / s.picture[1]) / (s.w / s.h), at = `${s.shows}'s screen on deck ${s.deck + 1}, ${s.w.toFixed(2)} x ${s.h.toFixed(2)} m,`;
+    assert.ok(off > 0.9 && off < 1.1, `${at} has a picture ${s.picture.map(Math.round).join(' x ')}`);
+    assert.ok(s.canvas[1] >= 256 && s.canvas[0] <= 2048, `${at} is drawn in a canvas ${s.canvas.join(' x ')}`);
+  }
   // A first visit starts on the bridge at Earth, behind the captain's chair facing the bow, the helm listed beside it.
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');

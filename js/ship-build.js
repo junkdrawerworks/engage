@@ -138,7 +138,9 @@ export function buildShip(THREE, scene, kit) {
       m.rotation.order = 'YXZ'; m.rotation.y = PLANE[dir]; m.rotation.x = -tilt;
       return m;
     };
-    const scr = (cx, cy, cz, w, h, dir, kind, tilt = 0) => plane(cx, cy, cz, w, h, dir, kit.screen(kind), tilt);
+    // A screen `w` by `h` (m), drawn by the room's script at that shape (`kit.screen` and `kit.station` are given each
+    // screen's width over its height, and its height).
+    const scr = (cx, cy, cz, w, h, dir, kind, tilt = 0) => plane(cx, cy, cz, w, h, dir, kit.screen(kind, w / h, h), tilt);
     const cyl = (cx, cz, r, ya, yb, k, solid = 1, mat) => {
       const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, yb - ya, 24), mat || LM(k)), cx, (ya + yb) / 2, cz);
       if (solid) cols.push([cx - r, cz - r, cx + r, cz + r]);
@@ -153,14 +155,14 @@ export function buildShip(THREE, scene, kit) {
       cb(cx, cz, w, d, 0, 0.86, '#2b323c');
       cb(cx, cz, w + 0.06, d + 0.06, 0.86, 0.92, '#3d4653', 0);
       glow(cx + fx * 0.32, cz + fz * 0.32, al ? 0.02 : len * 0.9, al ? len * 0.9 : 0.02, 0.5, 0.54, mat ? RS : col(RS).lerp(col('#2b323c'), 0.7));
-      return plane(cx - fx * 0.04, 1.16, cz - fz * 0.04, len * 0.86, 0.43, dir, mat || kit.screen(kind), 0.42);
+      return plane(cx - fx * 0.04, 1.16, cz - fz * 0.04, len * 0.86, 0.43, dir, mat || kit.screen(kind, 2 * len, 0.43), 0.42);
     };
     // A console that opens one of the rooms off the bridge (its id in js/rooms.js; 'bridge' for the helm). Its
     // screen shows the room's picture and name. With `wall`, it is a screen on the wall at (cx, cz) and no desk.
     // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, the room it stands
     // in, and its screen, which a tap on a phone opens.
     const station = (cx, cz, len, dir, id, { wall = false, h = 0.9, y = 1.6 } = {}) => {
-      const mesh = wall ? plane(cx, y, cz, len, h, dir, kit.station(id)) : con(cx, cz, len, dir, null, kit.station(id));
+      const mesh = wall ? plane(cx, y, cz, len, h, dir, kit.station(id, len / h, h)) : con(cx, cz, len, dir, null, kit.station(id, 2 * len, 0.43));
       stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh });
     };
     const chair = (cx, cz, dir, k = '#3b4a63', big = 0) => {
@@ -416,7 +418,7 @@ export function buildShip(THREE, scene, kit) {
       },
       fab(r) {
         const x0 = r.x, z0 = r.z;
-        for (const x of [x0 + 2.2, x0 + r.w - 2.2]) { cb(x, z0 + 0.75, 2.1, 1.3, 0, 2.1, '#c3cad2'); glow(x, z0 + 1.41, 1.3, 0.02, 0.85, 1.65, '#ffb36b'); scr(x + 0.85, 1.35, z0 + 1.42, 0.28, 0.4, 'S', 'sys'); }
+        for (const x of [x0 + 2.2, x0 + r.w - 2.2]) { cb(x, z0 + 0.75, 2.1, 1.3, 0, 2.1, '#c3cad2'); glow(x, z0 + 1.41, 1.3, 0.02, 0.85, 1.65, '#ffb36b'); scr(x + 0.85, 1.35, z0 + 1.42, 0.3, 0.4, 'S', 'print'); }
         station(x0 + r.w / 2, z0 + 3.4, 2.4, 'S', 'shipyard');
         shelf(x0 + r.w - 0.45, z0 + 2.4, x0 + r.w - 0.05, z0 + 5.4, 2);
       },
