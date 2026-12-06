@@ -1000,6 +1000,30 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await kc.close();
 }
 
+// With the sound on, a lift ride as the first thing pressed plays the lift and starts the hum (it played nothing: the
+// sound started only from a walk key, the pad, a touch on the view or a room on the plans), and the numpad's 1 to 3
+// choose a deck in a lift as the number row's do. (What plays is checked by what the page says it played.)
+{
+  const uc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await uc.addInitScript(() => {
+    localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: true } }));
+    localStorage.setItem('engage.ship', JSON.stringify({ d: 0, x: 16, z: 9, yaw: 0, pitch: 0 })); // in deck 1's lift
+    window.engageHeard = [];
+  });
+  const p = watch(await uc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Lift');
+  await p.click('#lift-pick button[data-deck="1"]');
+  await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
+  const heard = await p.evaluate(() => engageHeard.slice());
+  assert.ok(heard.includes('lift') && heard.includes('hum'), `a lift ride as the first thing pressed played ${JSON.stringify(heard)}, not the lift and the hum`);
+  await p.waitForTimeout(600); // the fade clears
+  await p.keyboard.press('Numpad3');
+  await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail('3 on the numpad, in a lift, didn’t ride to deck 3'));
+  await uc.close();
+}
+
 // In a half-screen window the page is one column and scrolls. The arrows walk and turn her while the view is on screen,
 // clicked or not, and scroll the page once it has scrolled away; P scrolls to the plans, and a room picked there brings
 // the view back on screen. With the view clicked, the page's own keys (Space, the first key many press in a

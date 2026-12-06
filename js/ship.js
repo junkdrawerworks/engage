@@ -664,6 +664,7 @@ function jump(d, ri) {
 function ride(d) {
   if (fading) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
   if (d === P.d) return;
+  sound.start(); // a ride may be the first thing pressed: the hum comes up with the lift
   sound.lift(d > P.d);
   transit(() => { setDeck(d); updateHere(false, true); save(); }, 650);
 }
@@ -898,14 +899,14 @@ new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offs
 // (css/ship.css): the header above it grows with the text size.
 new ResizeObserver(() => view.style.setProperty('--view-top', `${Math.round(view.getBoundingClientRect().top + scrollY)}px`)).observe(document.querySelector('.top'));
 
-// Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
-// or a room on the deck plans has it (P puts it there), from the first moment. The arrows go by the rule the page's own
-// keys go by (below): while the view is on screen, or the mouse is locked to it, they walk and turn her from the first
-// moment too; scrolled away from it (to the plans below it, in one column) they scroll the page, clicked or not. Walking
-// with W A S D or the arrows hands the view the keyboard, as a click would, and from the plans brings it back on screen
-// if they had scrolled it away.
+// Keys: the letters (W A S D, Shift, E, P and the deck numbers, on the number row or the numpad) work whenever nothing
+// else on the page has the keyboard, or a room on the deck plans has it (P puts it there), from the first moment. The
+// arrows go by the rule the page's own keys go by (below): while the view is on screen, or the mouse is locked to it,
+// they walk and turn her from the first moment too; scrolled away from it (to the plans below it, in one column) they
+// scroll the page, clicked or not. Walking with W A S D or the arrows hands the view the keyboard, as a click would,
+// and from the plans brings it back on screen if they had scrolled it away.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
-const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
+const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // The page's own keys do nothing aboard, but while the view has the keyboard and is on screen they don't scroll the page
 // out from under you either (Space is the first key many press in a first-person view). Scrolled away from it (to the
@@ -931,7 +932,7 @@ addEventListener('keydown', e => {
   // to one would speak of that room too.
   if (e.code === 'KeyE') { e.preventDefault(); if (fading) return; if (near) openStation(near); else sayWhy(); return; }
   if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
-  if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
+  if (/^(Digit|Numpad)[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code.slice(-1) - 1); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
