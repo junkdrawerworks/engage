@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
@@ -173,6 +173,8 @@ test('the stars outside are as bright and as big as on the viewscreen', () => {
   assert.ok(starLook(7).light < starLook(6).light && starLook(7).size < starLook(6).size);
   assert.equal(starLook(12).size, 1.6);
   assert.equal(starLook(-27).size, 30);
+  // And a star is a sun, with a disc and glare, as near as it is on the viewscreen.
+  assert.equal(NEAR_PC, Number(readFileSync(new URL('../js/sky.js', import.meta.url), 'utf8').match(/const NEAR_PC = ([\d.]+)/)[1]));
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test

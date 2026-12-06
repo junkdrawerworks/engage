@@ -13,7 +13,7 @@ import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -315,8 +315,9 @@ function dropPlanet() {
   planetMesh = null;
 }
 // The planet below (its mesh, painted texture and all) and which world it is; the paint jobs started and the skies
-// made, for tests; what the sky was made from; and the way to her star in ship space, which lights the planet.
-let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0];
+// made, for tests; what the sky was made from; the way to her star in ship space, which lights the planet; and the
+// catalogue's names for the suns outside.
+let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], suns = [];
 function buildSky() {
   if (!cat) return;
   skies++;
@@ -327,12 +328,14 @@ function buildSky() {
   const home = outside.offset || (outside.at === 0 ? axes.f.map(v => v / AU_PER_PC) : P(outside.at).map(v => -v / Math.hypot(...P(outside.at)) * 1e-5));
   const camAbs = P(outside.at).map((v, k) => v + home[k]);
   // The stars, as bright as they look from here, drawn as the viewscreen draws them (starLook): a soft core and a faint
-  // skirt, each star's light added in full to what's behind it.
-  const pos = [], colr = [], size = [], dpr = ren?.getPixelRatio() ?? 1;
+  // skirt, each star's light added in full to what's behind it. A star within 0.01 pc of her (about 2,000 AU) is a sun
+  // instead, as on the viewscreen: the one she holds at, and any close by it (Toliman at Alpha Centauri). One she holds
+  // at from farther off (light years out from the Pleiades) is a star among the others.
+  const pos = [], colr = [], size = [], nearby = [], dpr = ren?.getPixelRatio() ?? 1;
   for (let i = 0; i < cat.count; i++) {
-    if (i === outside.at) continue;
     const d = P(i).map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
-    if (dist < 1e-6) continue;
+    if (!(dist > 0)) continue;
+    if (dist < NEAR_PC) { nearby.push({ i, d, dist }); continue; }
     const m = cat.absmag[i] + 5 * Math.log10(dist / 10);
     if (m > 7) continue;
     const s = toShip(axes, d.map(v => v / dist)), look = starLook(m);
@@ -359,20 +362,15 @@ function buildSky() {
       side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
     })));
   }
-  // The star she holds at: a disc as big as it really looks from here, and its glare.
-  const toStar = home.map(v => -v), au = Math.hypot(...home) * AU_PER_PC;
+  // The suns, the one she holds at first. The way to that star lights the cabins, if it is near enough to be a sun, and
+  // the planet below; and the card says where it is.
+  nearby.sort((a, b) => (b.i === outside.at) - (a.i === outside.at) || a.i - b.i);
+  for (const s of nearby) addSun(s.i, toShip(axes, s.d.map(v => v / s.dist)), s.dist);
+  suns = nearby.map(s => cat.names[s.i]);
+  const toStar = home.map(v => -v);
   const sunDir = toShip(axes, toStar.map(v => v / (Math.hypot(...toStar) || 1)));
-  const rgb = [cat.color[outside.at * 3], cat.color[outside.at * 3 + 1], cat.color[outside.at * 3 + 2]];
-  const theta = Math.min(0.2, (cat.radius[outside.at] || 1) * 0.00465 / Math.max(au, 1e-6));
-  const hex = new THREE.Color(...rgb);
-  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(1), color: hex, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(0), color: hex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-  const at = new THREE.Vector3(...sunDir).multiplyScalar(SKY * 0.9);
-  disc.position.copy(at); glare.position.copy(at);
-  const discSize = Math.max(28, 2 * SKY * 0.9 * Math.tan(theta) * 1.2);
-  disc.scale.setScalar(discSize); glare.scale.setScalar(Math.max(600, discSize * 9));
-  sky.add(glare, disc);
   sunLight.position.set(...sunDir);
+  sunLight.intensity = nearby.some(s => s.i === outside.at) ? 0.25 : 0;
   sunNow = sunDir;
   // Below her, a planet of this star's own where the survey has one (Earth at Sol): painted once for each world, and
   // kept (only its light turned) while she holds at the same star, so a turn of her bow doesn't blank it.
@@ -405,6 +403,19 @@ function glowTex(hard) {
   else { gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.08, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   return (glowCache[hard] = new THREE.CanvasTexture(c));
+}
+// A sun, star `i` seen `dist` parsecs off the way `dir` (her own space): a disc in its colour as big as it really looks
+// from there, and its glare. Every sun is made here, so they all look alike.
+function addSun(i, dir, dist) {
+  const theta = Math.min(0.2, (cat.radius[i] || 1) * 0.00465 / Math.max(dist * AU_PER_PC, 1e-6));
+  const hex = new THREE.Color(cat.color[i * 3], cat.color[i * 3 + 1], cat.color[i * 3 + 2]);
+  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(1), color: hex, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(0), color: hex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+  const at = new THREE.Vector3(...dir).multiplyScalar(SKY * 0.9);
+  disc.position.copy(at); glare.position.copy(at);
+  const discSize = Math.max(28, 2 * SKY * 0.9 * Math.tan(theta) * 1.2);
+  disc.scale.setScalar(discSize); glare.scale.setScalar(Math.max(600, discSize * 9));
+  sky.add(glare, disc);
 }
 function addPlanet(map) {
   const { w, h, color, cloud } = map, data = new Uint8Array(w * h * 4);
@@ -821,6 +832,7 @@ window.shipDecks = {
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
   // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
+  get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
   get milkyWay() { return milky && { mipmaps: milky.generateMipmaps, linear: milky.minFilter === THREE.LinearFilter && milky.magFilter === THREE.LinearFilter }; },
   get skies() { return skies; }, // skies made, and planets painted, since the page opened
   get paints() { return paints; },

@@ -227,6 +227,10 @@ export function bearingOf([x, y, z]) {
   return z > 0 ? 'to starboard' : 'to port';
 }
 
+// A star nearer her than this, in parsecs (about 2,000 AU), is drawn as a sun with a disc and glare, not a point among
+// the stars: the viewscreen's rule (NEAR_PC in js/sky.js).
+export const NEAR_PC = 0.01;
+
 // How a star of apparent magnitude `m` is drawn out the windows, by the viewscreen's own rule (STAR_VS in js/sky.js):
 // from its light against a star at the limit, f = 10^(−0.4 (m − limit)), its light (0 to 1, full from about magnitude
 // 3.5) and its size in CSS pixels (a magnitude 6 star 2.3 px at a fifth of full light, Sirius 14.5 px). The limit, 6.5,
