@@ -53,12 +53,12 @@
    doesn't fit there either does "Engineering" break at its soft hyphen; the same on the plans' tabs. */
 .lift-pick { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; background: rgba(5, 7, 13, 0.86); border: var(--bw) solid rgba(255, 181, 74, 0.55); max-width: calc(100% - 24px); }
 .lift-k { padding: 0 6px 0 8px; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
-.lift-pick button, .deck-tabs button { min-height: 44px; padding: 4px 12px; border-radius: 11px; border: var(--bw) solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
-  font: 600 calc(12 * var(--px))/1.15 var(--display); letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.lift-pick button, .deck-tabs button { min-height: 44px; color: var(--text); font: 600 calc(12 * var(--px))/1.15 var(--display); letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.lift-pick button { padding: 4px 12px; border-radius: 11px; border: var(--bw) solid var(--line); background: rgba(255, 255, 255, 0.04); }
 .lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 2px; }
 .lift-pick button span, .deck-tabs button span { display: inline-block; }
-.lift-pick button[aria-current="true"], .deck-tabs button[aria-pressed="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
-.lift-pick button:hover, .deck-tabs button:hover { border-color: var(--cyan); }
+.lift-pick button[aria-current="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
+.lift-pick button:hover { border-color: var(--cyan); }
 /* At a larger text size most names wrap somewhere, so each deck's number sits over its name, and all three read alike. */
 :root[data-text] .lift-pick button b, :root[data-text] .deck-tabs button b { display: block; margin: 0; }
 /* In a narrow view the three decks share its width, whatever the pointer. */
@@ -101,8 +101,14 @@
 .plans-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .plans-head h2 { margin: 0; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
 .plans-head p { margin: 0; color: var(--muted); font-size: calc(12 * var(--px)); }
-.deck-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0; }
-.deck-tabs button { padding: 4px 3px; }
+/* The plans' tabs read as a drawing's tabs, not as the lift's buttons: the sheet shown in amber, underlined, on a rule
+   under all three; the others quieter. Off your own deck's sheet, a line says where you are. */
+.deck-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0; border-bottom: var(--bw) solid var(--line); }
+.deck-tabs button { margin-bottom: calc(-1 * var(--bw)); padding: 4px 3px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+.deck-tabs button b { color: inherit; }
+.deck-tabs button[aria-pressed="true"] { color: var(--amber); border-bottom-color: var(--amber); }
+.deck-tabs button:hover { color: var(--cyan); }
+.sheet-off { margin: -2px 0 10px; color: var(--muted); font-size: calc(12 * var(--px)); }
 .plan-box { border-radius: 12px; overflow: hidden; border: var(--bw) solid var(--line-strong); background: #050a16; }
 
 /* A plan, drawn like the ship's own displays */

@@ -523,7 +523,7 @@ function block() {
   const rows = [
     ['Vessel', ship ? withRegistry(ship) : 'Unnamed: name her in Bridge settings'],
     ['Class', 'Lodestar'],
-    ['Deck', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
+    ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
     ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
   ];
   $('block').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
@@ -536,6 +536,10 @@ function markHere() {
     g.classList.toggle('here', on);
     if (on) g.setAttribute('aria-current', 'location'); else g.removeAttribute('aria-current');
   }
+  // Another deck's sheet shown: where you are, so a tab isn't taken for a ride there.
+  const off = sheet !== P.d && curRoom >= 0;
+  $('sheet-off').hidden = !off;
+  $('sheet-off').textContent = off ? `You’re on deck ${P.d + 1}: ${PLAN[P.d].rooms[curRoom].name}.` : '';
   placeMe();
 }
 // The marker for where you stand, on the sheet of the deck you're on.

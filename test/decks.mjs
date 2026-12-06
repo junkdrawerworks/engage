@@ -568,6 +568,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.locator('#view').focus();
   await p.keyboard.press('p');
   assert.match(await focused(), /^1-01 Command spine/, 'P from the view didn’t hand the plans the keyboard');
+  // The tabs only show another deck's sheet, and look it: no line says so on your own deck's; on another's a line says
+  // where you are, and the title block names the sheet shown, not a deck you are on. Gone once you're on that deck.
+  const offLine = () => p.evaluate(() => { const el = document.getElementById('sheet-off'); return el.checkVisibility() ? el.textContent : null; });
+  assert.equal(await offLine(), null, 'a line says you’re elsewhere on your own deck’s sheet');
+  await p.click('#deck-tabs button[data-deck="1"]');
+  assert.equal(await offLine(), 'You’re on deck 1: Command spine.', 'deck 2’s sheet doesn’t say where you are');
+  assert.match(await p.locator('#block').innerText(), /SHEET\s+2 of 3, Habitat/);
+  assert.doesNotMatch(await p.locator('#block').innerText(), /^DECK/m);
+  assert.notEqual(await p.locator('#deck-tabs button[aria-pressed="true"]').evaluate(b => getComputedStyle(b).borderBottomColor), 'rgba(0, 0, 0, 0)', 'the sheet shown has no underline');
+  assert.equal(await p.locator('#deck-tabs button[aria-pressed="true"]').evaluate(b => getComputedStyle(b).backgroundColor), 'rgba(0, 0, 0, 0)', 'the tabs are drawn as the lift’s buttons');
+  await p.evaluate(() => shipDecks.jump(1, 5)); // the medbay
+  await p.waitForFunction(() => shipDecks.room?.name === 'Medbay', null, { timeout: 5000 });
+  assert.equal(await offLine(), null, 'the line stayed once you were on the deck shown');
   await ac.close();
 }
 
