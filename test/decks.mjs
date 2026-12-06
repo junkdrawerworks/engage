@@ -153,21 +153,22 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.goto(base + 'ship.html');
   await decksReady();
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');
-  // E with no console in front says why, in the prompt's place, for a moment: on the bridge, beside the captain's chair
-  // facing port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in
-  // there opens a room. At the helm E still opens it.
+  // E with no console in front says why, in the prompt's place, for a moment, and to a screen reader by the status line
+  // (the line on the view isn't in the page's reading until it shows): on the bridge, beside the captain's chair facing
+  // port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in there
+  // opens a room. At the helm E still opens it.
   const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const said = () => p.evaluate(() => { const s = document.getElementById('said'); return s && s.checkVisibility() ? [s.textContent, s.getAttribute('role')] : null; });
+  const said = () => p.evaluate(() => { const s = document.getElementById('said'); return s && s.checkVisibility() ? [s.textContent, document.getElementById('say').textContent.trim()] : null; });
   await p.evaluate(() => shipDecks.place(0, 39, 13, 0));
   await frame2();
   await p.locator('#view').focus();
   await p.keyboard.press('e');
-  assert.deepEqual(await said(), ['Walk up to a console showing a room, and face it.', 'status'], 'E with no console in front said nothing');
+  assert.deepEqual(await said(), ['Walk up to a console showing a room, and face it.', 'Walk up to a console showing a room, and face it.'], 'E with no console in front said nothing');
   assert.match(p.url(), /ship\.html$/);
   await p.waitForFunction(() => !document.getElementById('said').checkVisibility(), null, { timeout: 3000 }).catch(() => assert.fail('the line E gave stayed up'));
   await p.evaluate(() => shipDecks.place(1, 7, 9.7, 0)); // crew cabin A
   await p.keyboard.press('e');
-  assert.deepEqual(await said(), ['Nothing in here opens a room. The deck plans take you to one that does.', 'status'], 'E in a cabin said nothing');
+  assert.deepEqual(await said(), ['Nothing in here opens a room. The deck plans take you to one that does.', 'Nothing in here opens a room. The deck plans take you to one that does.'], 'E in a cabin said nothing');
   const helm = stations.find(s => s.id === 'bridge');
   await p.evaluate(s => shipDecks.place(s.d, s.x - 1.2, s.z, -Math.PI / 2), helm); // its screen faces west
   await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });

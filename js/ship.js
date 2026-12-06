@@ -688,13 +688,15 @@ function step(dt) {
 let near = null;
 const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
 const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw);
-// E with no console in front says why, for a moment, in the prompt's place: to walk up to one, or, in a room with none,
-// that the plans take you to one that does. In a lift its decks are there to press instead. Another E says it again,
-// and a console coming into reach, or another room, puts it away.
+// E with no console in front says why, for a moment, in the prompt's place (and to a screen reader by the status line):
+// to walk up to one, or, in a room with none, that the plans take you to one that does. In a lift its decks are there
+// to press instead. Another E says it again, and a console coming into reach, or another room, puts it away.
 let saidTimer = 0;
 function sayWhy() {
   if (!$('lift-pick').hidden) return;
-  $('said').textContent = PLAN[P.d].rooms[curRoom]?.aboard.length ? 'Walk up to a console showing a room, and face it.' : 'Nothing in here opens a room. The deck plans take you to one that does.';
+  const why = PLAN[P.d].rooms[curRoom]?.aboard.length ? 'Walk up to a console showing a room, and face it.' : 'Nothing in here opens a room. The deck plans take you to one that does.';
+  $('said').textContent = why;
+  say(why); // the line on the view isn't in the page's reading until it shows, so it isn't a status line itself
   clearTimeout(saidTimer);
   saidTimer = setTimeout(unsay, 2500);
   hint();
