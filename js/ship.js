@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -554,22 +554,11 @@ function step(dt) {
   return dist;
 }
 
-// The console in front of you, if any: in the room you're in, within reach, on its screen's side, and you looking at it.
+// The console in front of you, if any: in the room you're in, its screen within reach, you on its screen's side and
+// looking at it; of two, the one you look at (consoleAt in js/ship-plan.js).
 let near = null;
-function nearStation() {
-  const [fx, fz] = facing(P.yaw), here = PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
-  let best = null, bestD = Infinity;
-  for (const st of ship.decks[P.d].stations) {
-    if (st.room !== here) continue; // through a wall
-    const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz);
-    if (d > 2.3 || d < 1e-3) continue;
-    const [sx, sz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[st.dir];
-    if (-(dx * sx + dz * sz) < 0.15) continue; // behind it
-    if ((dx * fx + dz * fz) / d < 0.35) continue; // not looking at it
-    if (d < bestD) { best = st; bestD = d; }
-  }
-  return best;
-}
+const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
+const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw);
 function showPrompt(st) {
   if (st === near) return;
   near = st;

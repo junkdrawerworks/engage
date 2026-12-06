@@ -157,6 +157,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Command spine');
     assert.equal(await p.evaluate(() => shipDecks.near), null, `${id}'s console is offered through the wall, from the spine`);
   }
+  // The prompt goes by the screen you look at, not by the console nearest your feet: the Kobayashi Maru's 3.6 m wall
+  // screen from near its south end and from across the briefing room, and of the observation lounge's two consoles side
+  // by side, the one whose screen is before you.
+  for (const [x, z, yaw, id] of [[19.2, 9.7, 1.1, 'maru'], [20.5, 9.6, Math.PI / 2, 'maru'], [17.55, 18.15, 2.182, 'tonight'], [17.45, 18.45, 1.134, 'system']]) {
+    await p.evaluate(([x, z, yaw]) => shipDecks.place(0, x, z, yaw), [x, z, yaw]);
+    await frame2();
+    assert.equal(await p.evaluate(() => shipDecks.near), id, `at ${x}, ${z} facing ${yaw} the prompt isn't for ${id}`);
+  }
   // A room tapped on the plans while the lift's fade is still running takes you to that room: not to the lift's deck at
   // the room's spot, which is crew cabin B's wall for communications.
   await p.evaluate(() => shipDecks.place(0, 16, 9, 0));

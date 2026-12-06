@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -61,6 +61,30 @@ test('every room off the bridge has its console aboard, once, and the helm is on
   assert.deepEqual([...aboard].sort(), [...ROOMS.filter(r => r.id !== 'decks').map(r => r.id), 'bridge'].sort());
   assert.equal(PLAN[ABOARD.get('bridge').deck].rooms[ABOARD.get('bridge').room].name, 'Bridge');
   assert.equal(ROOMS.find(r => r.id === 'decks').href, 'ship.html');
+});
+
+test('the console you are at is the screen you look at, in reach of its nearest point', () => {
+  // The briefing room's 3.6 m wall screen, facing east, and two 1.2 m desk screens a metre apart facing east.
+  const maru = { id: 'maru', x: 18.09, z: 7.5, dir: 'E', len: 3.6, wall: true, room: 3 };
+  const sys = { id: 'system', x: 16.42, z: 17.4, dir: 'E', len: 1.2, wall: false, room: 7 }, sky = { ...sys, id: 'tonight', z: 19.4 };
+  // Near its south end, 1.2 m from its corner and 2.2 m from its middle, looking at it: in reach of its end.
+  assert.equal(consoleAt([maru], 3, 19.2, 9.7, 1.1)?.id, 'maru');
+  // From across the room, 2.4 m back, facing it: a wall screen reaches 3 m; a desk's only 2.3.
+  assert.equal(consoleAt([maru], 3, 20.5, 9.6, Math.PI / 2)?.id, 'maru');
+  assert.equal(consoleAt([{ ...maru, wall: false }], 3, 20.5, 9.6, Math.PI / 2), null);
+  // Behind it, through a wall, or looking away: none.
+  assert.equal(consoleAt([maru], 3, 18, 7.5, Math.PI / 2), null);
+  assert.equal(consoleAt([maru], 0, 19.2, 7.5, Math.PI / 2), null);
+  assert.equal(consoleAt([maru], 3, 19.2, 7.5, -Math.PI / 2), null);
+  // Of two side by side, the one whose screen the middle of the view crosses, though the other is nearer your feet.
+  assert.equal(consoleAt([sys, sky], 7, 17.55, 18.15, 2.182)?.id, 'tonight');
+  assert.equal(consoleAt([sys, sky], 7, 17.45, 18.45, 1.134)?.id, 'system');
+  const at = atConsole(sky, 17.55, 18.15, 2.182);
+  assert.ok(at.cross && at.look > 0.99 && Math.abs(at.d - 1.30) < 0.01, JSON.stringify(at));
+  // Looking between them, the one most nearly ahead, though the other is nearer.
+  const [a, b] = [sys, sky].map(s => atConsole(s, 17.6, 18.3, Math.PI / 2 + 0.25));
+  assert.ok(!a.cross && !b.cross && a.d < b.d && b.look > a.look, JSON.stringify([a, b]));
+  assert.equal(consoleAt([sys, sky], 7, 17.6, 18.3, Math.PI / 2 + 0.25)?.id, 'tonight');
 });
 
 test('you arrive in each room a step inside its door, or where it says, inside the room', () => {

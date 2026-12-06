@@ -155,10 +155,12 @@ export function buildShip(THREE, scene, kit) {
     };
     // A console that opens one of the rooms off the bridge (its id in js/rooms.js; 'bridge' for the helm). Its
     // screen shows the room's picture and name. With `wall`, it is a screen on the wall at (cx, cz) and no desk.
+    // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, and the room it
+    // stands in.
     const station = (cx, cz, len, dir, id, { wall = false, h = 0.9, y = 1.6 } = {}) => {
       if (wall) plane(cx, y, cz, len, h, dir, kit.station(id));
       else con(cx, cz, len, dir, null, kit.station(id));
-      stations.push({ id, x: cx, z: cz, dir, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)) });
+      stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)) });
     };
     const chair = (cx, cz, dir, k = '#3b4a63', big = 0) => {
       const [fx, fz] = DIRS[dir], s = big ? 0.72 : 0.5;

@@ -112,6 +112,39 @@ export function yawToward(dx, dz) { return Math.atan2(-dx, -dz); }
 // The way a yaw looks, as [dx, dz].
 export function facing(yaw) { return [-Math.sin(yaw), -Math.cos(yaw)]; }
 
+// ---------- At a console ----------
+
+// The way each console's screen faces, toward whoever stands at it.
+export const FACES = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+// A console (as js/ship-build.js keeps it: its middle x, z, the way its screen faces, its screen's width `len`, and
+// whether it's on a wall) seen from (x, z) looking along yaw, or null when it's out of reach or you're behind it. Its
+// reach is to the nearest point of its screen, not its middle, so a long screen is in reach from its ends: 2.3 m for a
+// desk's, 3 m for a screen on a wall, and you in front of its face by 0.15 m at least. `look` is how nearly ahead that
+// point is (1 straight ahead, 0 square to the side), and `cross` whether the middle of the view crosses the screen.
+export function atConsole(st, x, z, yaw) {
+  const [sx, sz] = FACES[st.dir], ax = -sz, az = sx, half = st.len / 2;
+  const along = (px, pz) => (px - st.x) * ax + (pz - st.z) * az;
+  const u = Math.max(-half, Math.min(half, along(x, z)));
+  const dx = st.x + ax * u - x, dz = st.z + az * u - z, d = Math.hypot(dx, dz);
+  if (d > (st.wall ? 3 : 2.3) || d < 1e-3 || -(dx * sx + dz * sz) < 0.15) return null;
+  const [fx, fz] = facing(yaw), toward = fx * sx + fz * sz, out = -((st.x - x) * sx + (st.z - z) * sz); // out: how far in front
+  const cross = toward < -1e-9 && Math.abs(along(x + fx * out / -toward, z + fz * out / -toward)) <= half;
+  return { d, look: (dx * fx + dz * fz) / d, cross };
+}
+// The console you're at, of those in the room you stand in (none through a wall): in reach, its screen's nearest point
+// within about 70 degrees of where you look, and of those the one whose screen the middle of the view crosses, or else
+// the one most nearly ahead.
+export function consoleAt(stations, room, x, z, yaw) {
+  let best = null, bestAt = null;
+  for (const st of stations) {
+    if (st.room !== room) continue;
+    const at = atConsole(st, x, z, yaw);
+    if (!at || at.look < 0.35) continue;
+    if (!best || at.cross > bestAt.cross || (at.cross === bestAt.cross && at.look > bestAt.look)) { best = st; bestAt = at; }
+  }
+  return best;
+}
+
 // ---------- The deck plans ----------
 
 // The sheet's window on the grid: every deck fits it.
