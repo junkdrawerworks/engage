@@ -151,16 +151,15 @@ export function buildShip(THREE, scene, kit) {
       cb(cx, cz, w, d, 0, 0.86, '#2b323c');
       cb(cx, cz, w + 0.06, d + 0.06, 0.86, 0.92, '#3d4653', 0);
       glow(cx + fx * 0.32, cz + fz * 0.32, al ? 0.02 : len * 0.9, al ? len * 0.9 : 0.02, 0.5, 0.54, RS);
-      plane(cx - fx * 0.04, 1.16, cz - fz * 0.04, len * 0.86, 0.43, dir, mat || kit.screen(kind), 0.42);
+      return plane(cx - fx * 0.04, 1.16, cz - fz * 0.04, len * 0.86, 0.43, dir, mat || kit.screen(kind), 0.42);
     };
     // A console that opens one of the rooms off the bridge (its id in js/rooms.js; 'bridge' for the helm). Its
     // screen shows the room's picture and name. With `wall`, it is a screen on the wall at (cx, cz) and no desk.
-    // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, and the room it
-    // stands in.
+    // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, the room it stands
+    // in, and its screen, which a tap on a phone opens.
     const station = (cx, cz, len, dir, id, { wall = false, h = 0.9, y = 1.6 } = {}) => {
-      if (wall) plane(cx, y, cz, len, h, dir, kit.station(id));
-      else con(cx, cz, len, dir, null, kit.station(id));
-      stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)) });
+      const mesh = wall ? plane(cx, y, cz, len, h, dir, kit.station(id)) : con(cx, cz, len, dir, null, kit.station(id));
+      stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh });
     };
     const chair = (cx, cz, dir, k = '#3b4a63', big = 0) => {
       const [fx, fz] = DIRS[dir], s = big ? 0.72 : 0.5;

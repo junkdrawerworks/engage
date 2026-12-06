@@ -337,6 +337,31 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const open = await q.locator('#prompt-go').boundingBox();
   assert.ok(open && open.height >= 44, 'Open is too small to tap');
   assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
+  // A console's screen is a button too: 1.4 m from the survey's console, looking at its screen (which says TAP TO
+  // OPEN), a tap on the middle of the view opens the survey. Turned to a wall, a tap there opens nothing, and a drag
+  // across the screen turns the view and opens nothing.
+  const survey = stations.find(s => s.id === 'survey'), at = (yaw, pitch) => q.evaluate(([s, yaw, pitch]) => shipDecks.place(s.d, s.x + 1.4, s.z, yaw, pitch), [survey, yaw, pitch]);
+  const touch = async (dx = 0) => {
+    const b = await q.locator('#view').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 3 }] });
+    for (let k = 1; k <= 3 && dx; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + k * dx / 3, y, id: 3 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const look = Math.atan2(1.16 - 1.62, 1.44); // down at the middle of its screen
+  await q.evaluate(() => document.getElementById('view').scrollIntoView());
+  await at(0, look); // facing the lab's north wall
+  await touch();
+  await q.waitForTimeout(600);
+  assert.match(q.url(), /ship\.html$/, 'a tap on a wall opened a room');
+  await at(Math.PI / 2, look);
+  await touch(60);
+  await q.waitForTimeout(600);
+  assert.match(q.url(), /ship\.html$/, 'a drag across a console’s screen opened its room');
+  assert.ok(Math.abs((await q.evaluate(() => shipDecks.state)).yaw - Math.PI / 2) > 0.1, 'a drag across a console’s screen didn’t turn her');
+  await at(Math.PI / 2, look);
+  await Promise.all([q.waitForURL(/survey\.html$/, { timeout: 5000 }), touch()]).catch(async () => assert.fail(`a tap on the survey's screen left the page at ${q.url()}`));
+  await q.goto(base + 'ship.html');
+  await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   await q.setViewportSize({ width: 844, height: 390 });
   await q.waitForFunction(() => shipDecks.fov > 70, null, { timeout: 5000 });
   const sideways = await q.evaluate(() => shipDecks.fov);

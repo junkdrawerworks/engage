@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -577,6 +577,18 @@ function openStation(st) {
   sound.blip(660);
   location.href = hrefFor(st.id);
 }
+// A tap on a phone at (x, y) on the view: on a console's screen in the room you stand in, and in its reach, it opens
+// that console's room, as E does. The ray goes from where her eye is now, the frame not yet drawn.
+const ray = new THREE.Raycaster(), tapAt = new THREE.Vector2();
+function tapped(x, y) {
+  if (fading || cardOpen()) return;
+  const r = cv.getBoundingClientRect(), sts = ship.decks[P.d].stations;
+  tapAt.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2);
+  placeCam(); cam.updateMatrixWorld();
+  ray.setFromCamera(tapAt, cam);
+  const hit = ray.intersectObjects(sts.map(s => s.mesh))[0], st = hit && sts.find(s => s.mesh === hit.object);
+  if (st && st.room === roomHere() && atConsole(st, P.x, P.z, P.yaw)) openStation(st);
+}
 
 // ---------- Looking ----------
 // looked: on a touch screen, a drag has turned the view or a thumb has been on the pad, and the hint has done its job.
@@ -616,7 +628,8 @@ cv.addEventListener('pointerdown', e => {
   active = true;
   if (e.pointerType !== 'touch') view.focus({ preventScroll: true }); // a phone has no keys, and would keep a focus ring
   if (e.pointerType === 'mouse' && lockOK) { lock(); return; }
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  // Where and when it began: a touch or a pen that barely moves and lifts within a moment is a tap, not a look.
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, tap: e.pointerType === 'touch' || e.pointerType === 'pen' };
   try { cv.setPointerCapture(e.pointerId); } catch { /* fine */ }
   hint();
 });
@@ -628,7 +641,11 @@ cv.addEventListener('pointermove', e => {
   drag.x = e.clientX; drag.y = e.clientY;
 });
 const endDrag = e => { if (drag && e.pointerId === drag.id) { drag = null; hint(); } };
-cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointerup', e => {
+  const d = drag;
+  endDrag(e);
+  if (d?.tap && e.pointerId === d.id && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 10 && e.timeStamp - d.t0 < 350) tapped(e.clientX, e.clientY);
+});
 cv.addEventListener('pointercancel', endDrag);
 if (ren) view.tabIndex = 0; // with nothing to draw, there's nothing there to walk with the keys
 view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a lit console, tap its button; in a lift, tap a deck.'
@@ -733,6 +750,11 @@ new ResizeObserver(resize).observe(view);
 resize();
 
 let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0;
+// Her eye where she stands, bobbing a little as she walks.
+function placeCam() {
+  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
+  cam.rotation.set(P.pitch, P.yaw, 0);
+}
 function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
@@ -753,8 +775,7 @@ function loop(now) {
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   if (t - lastScr > 0.15) { lastScr = t; for (const k of ['sys', 'sci', 'med']) redraw(k, t); }
   showPrompt(nearStation());
-  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
-  cam.rotation.set(P.pitch, P.yaw, 0);
+  placeCam();
   sky.position.copy(cam.position);
   placeMe();
   if (moved && now - lastKept > 2000) save();
@@ -811,7 +832,7 @@ window.shipDecks = {
   get room() { return PLAN[P.d].rooms[curRoom] || null; },
   get near() { return near?.id || null; },
   get outside() { return { star: outsideSaid?.star ?? null, planet: outsideSaid?.planet ?? null, at: outside.at }; },
-  stations: d => ship.decks[d ?? P.d].stations.map(s => ({ ...s })),
+  stations: d => ship.decks[d ?? P.d].stations.map(({ mesh, ...s }) => s),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,
   place(d, x, z, yaw = P.yaw, pitch = 0) { setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
