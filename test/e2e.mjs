@@ -7473,7 +7473,6 @@ await page.emulateMedia({ reducedMotion: null });
   assert.match(await p.locator('#req-state').innerText(), /^Filled today with the USS Meridian\./);
   assert.equal(await p.locator('#ships li').count(), 1);
   assert.match(await p.locator('#ships li').innerText(), /Filled the requisition of/);
-  const race = await p.locator('#ships a').getAttribute('href');
   const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('engage.shipyard.v1')));
   assert.deepEqual([kept.designs.length, kept.designs[0].name, kept.designs[0].registry, kept.filled[day] === kept.designs[0].id], [1, 'Meridian', 'NCC-80412', true]);
   // Changing her and saving keeps one ship, not two; New design starts another.
@@ -7481,6 +7480,8 @@ await page.emulateMedia({ reducedMotion: null });
   assert.equal(await p.locator('#keep').innerText(), 'SAVE CHANGES');
   await p.tap('#keep');
   assert.equal(await p.locator('#ships li').count(), 1);
+  // Her race link is read after the save: it races her as she is now, not as she was first kept.
+  const race = await p.locator('#ships a').getAttribute('href');
   await p.tap('#fresh');
   assert.equal(await p.inputValue('#name'), '');
   // Her race on the warp scale: her name in the bottom lane, at her cruising warp.
