@@ -394,7 +394,9 @@ function buildSky() {
   if (near) { const st = near; near = null; showPrompt(st); }
 }
 let milky = null;
-new THREE.TextureLoader().load('img/milkyway.png', t => { milky = t; buildSky(); });
+// Smoothed, with no mipmaps, as the viewscreen uploads it: where the map's two edges meet (right ascension 12h) the
+// angle the band is looked up by jumps, and from mipmaps the smallest would be taken there, a dark line across it.
+new THREE.TextureLoader().load('img/milkyway.png', t => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; milky = t; buildSky(); });
 const glowCache = [];
 function glowTex(hard) {
   if (glowCache[hard]) return glowCache[hard];
@@ -818,6 +820,8 @@ window.shipDecks = {
   get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
+  // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
+  get milkyWay() { return milky && { mipmaps: milky.generateMipmaps, linear: milky.minFilter === THREE.LinearFilter && milky.magFilter === THREE.LinearFilter }; },
   get skies() { return skies; }, // skies made, and planets painted, since the page opened
   get paints() { return paints; },
   // What three.js holds on the graphics card: geometries, textures and shader programs.

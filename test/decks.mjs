@@ -51,6 +51,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const decksReady = () => p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   await p.goto(base + 'ship.html');
   await decksReady();
+  // The Milky Way's map is drawn without mipmaps, as the viewscreen draws it: from them, the smallest was taken where its
+  // two edges meet (right ascension 12h), and a dark hairline crossed the band there.
+  await p.waitForFunction(() => shipDecks.milkyWay, null, { timeout: 30000 });
+  assert.deepEqual(await p.evaluate(() => shipDecks.milkyWay), { mipmaps: false, linear: true }, 'the Milky Way is drawn from mipmaps');
   const { ROOMS: LIST } = await import('../js/rooms.js');
   const stations = await p.evaluate(() => [0, 1, 2].flatMap(d => shipDecks.stations(d).map(s => ({ ...s, d }))));
   assert.deepEqual(stations.map(s => s.id).sort(), [...LIST.filter(r => r.id !== 'decks').map(r => r.id), 'bridge'].sort(), 'a room off the bridge has no console aboard');
