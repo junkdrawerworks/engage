@@ -517,7 +517,9 @@ function drawPlan(d) {
   markHere();
 }
 new ResizeObserver(() => { const w = $('plan').clientWidth; if (w && Math.abs(w - drawnW) > 0.5) drawPlan(sheet); }).observe($('plan'));
-new MutationObserver(() => drawPlan(sheet)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'] });
+// Every setting changed (the sound with M among them) sets the text size again: only a new one draws the sheet again.
+new MutationObserver(ms => { if (ms.some(m => m.oldValue !== document.documentElement.getAttribute('data-text'))) drawPlan(sheet); })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'], attributeOldValue: true });
 function block() {
   const ship = outside.ship;
   const rows = [
@@ -889,8 +891,9 @@ $('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if
 // tabs and the lift's buttons keep it), so the view isn't scrolled to and you can go on along the plans.
 $('plan').addEventListener('keydown', e => {
   const g = e.target.closest('.rm');
-  if (!g || (e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
-  e.preventDefault();
+  if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); // Space held doesn't scroll the page either
+  if (e.repeat) return;
   sound.start();
   jump(+g.dataset.deck, +g.dataset.room);
 });

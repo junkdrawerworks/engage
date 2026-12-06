@@ -577,10 +577,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForTimeout(600); // the fade clears
   await p.keyboard.press('Space');
   await p.waitForFunction(() => shipDecks.room?.name === 'Lift', null, { timeout: 5000 }).catch(() => assert.fail('Space on the lift didn’t take you there'));
+  // Space held there doesn't scroll the page.
+  await p.evaluate(() => { window.repeats = []; addEventListener('keydown', e => { if (e.repeat) repeats.push(e.defaultPrevented); }); });
+  await p.keyboard.down('Space'); await p.keyboard.down('Space'); await p.keyboard.up('Space');
+  assert.deepEqual(await p.evaluate(() => repeats), [true], 'Space held on a room scrolls the page');
   await p.evaluate(() => { localStorage.setItem('engage.prefs', JSON.stringify({ text: 'largest' })); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); });
   await p.waitForFunction(() => document.documentElement.dataset.text === 'largest');
   assert.match(await focused(), /^1-05 Lift/, 'the sheet drawn again for a new text size dropped the keyboard');
   assert.equal(await p.locator('#plan .rm[aria-current="location"]').getAttribute('data-room'), '4');
+  // A setting that isn't the text size (the sound, with M; every setting sets the text size again) leaves the sheet as
+  // it is drawn.
+  await p.evaluate(() => { document.querySelector('#plan svg').dataset.kept = '1'; });
+  await p.keyboard.press('m'); await p.keyboard.press('m');
+  assert.equal(await p.evaluate(() => document.querySelector('#plan svg').dataset.kept), '1', 'the sound turned off and on drew the sheet again');
   await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
   await p.locator('#view').focus();
   await p.keyboard.press('p');
