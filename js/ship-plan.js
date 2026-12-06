@@ -8,8 +8,8 @@
 // console in that room; 'bridge' is the helm itself. A room may say where you arrive from the plans, `at` [x, z], and
 // what you look at from there, `look` [x, z], where a step inside its door would face a wall or a screen.
 
-import { HELD, planetByName, artFor, seedOf } from './worlds.js';
-import { filesForStar, worldByName } from './classes.js';
+import { HELD, planetByName, artFor, seedOf, standable } from './worlds.js';
+import { filesForStar, worldByName, grows } from './classes.js';
 
 export const GRID_W = 48, GRID_D = 27, DOOR = 2;
 
@@ -261,6 +261,22 @@ export function belowHer(name, star) {
   if (!label) return null;
   const planet = planetByName(label)?.planet || null;
   return { name: label, planet, filed: (planet && worldByName(planet.name)) || files[0] || null, art: planet ? artFor(planet, star) : files[0].cls.art, seed: seedOf(planet?.name || label) };
+}
+
+// The link a console opens its room by, at where she is: `href` is the room's own link, and `here` { star, home, below }
+// the catalogue's name for the star she holds at, whether that is Sol, and belowHer's planet below (or null). The
+// transporter beams down to the planet below where it has ground; the lab grows a creature for it where it can; the
+// survey lab opens its file; the system view opens at her star, flown in to the planet; and away from home,
+// astrometrics, Earth's sky tonight and the radio room turn to her star. Every other room, and each of these with
+// nothing to point at, opens as ever. These are the links the rooms already take from one another.
+export function roomLink(id, href, { star, home, below }) {
+  const enc = encodeURIComponent, planet = below?.planet, filed = below?.filed;
+  if (id === 'away') return planet && standable(planet) ? `${href}#world=${enc(planet.name)}` : href;
+  if (id === 'xeno') return filed && grows(filed.world) ? `${href}#world=${enc(filed.world.name)}` : href;
+  if (id === 'survey') return filed ? `${href}#${enc(filed.cls.id)}` : href;
+  if (id === 'system') return `${href}#star=${enc(star)}${planet ? `&planet=${enc(planet.name)}` : ''}`;
+  if (id === 'astrometrics' || id === 'tonight' || id === 'radio') return home ? href : `${href}#star=${enc(star)}`;
+  return href;
 }
 
 // The bridge's own start: facing Orion, the Sun behind (as js/app.js has it).

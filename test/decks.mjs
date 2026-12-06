@@ -86,6 +86,17 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // Painted as the viewscreen and the system view paint it, from the same seed.
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
+  // The consoles open their rooms at where she is. In Earth orbit the transporter beams down to Earth and the system view
+  // flies in to it; Earth's sky tonight, astrometrics and the survey open as ever.
+  const linksIn = async (d, name) => {
+    const ri = PLAN[d].rooms.findIndex(r => r.name === name), s = PLAN[d].spawn[ri];
+    await p.evaluate(([d, x, z, yaw]) => shipDecks.place(d, x, z, yaw), [d, s.x, s.z, s.yaw]);
+    return p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href')));
+  };
+  assert.deepEqual(await linksIn(2, 'Transporter room'), ['away.html#world=Earth']);
+  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['system.html#star=Sol&planet=Earth', 'tonight.html']);
+  assert.deepEqual(await linksIn(0, 'Astrometrics'), ['astrometrics.html', 'temporal.html', 'missions.html']);
+  assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html', 'xeno.html']);
   // The view is about 84 degrees across on a PC (and on a phone it follows the phone's shape: below).
   const pcFov = await p.evaluate(() => shipDecks.fov);
   assert.ok(Math.abs(pcFov - 84) < 1, `the view is ${pcFov.toFixed(1)} degrees across on a PC`);
@@ -181,6 +192,18 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // Her star lights the cabins in its own colour: a red dwarf's light is redder than the Sun's.
   assert.deepEqual(await p.evaluate(() => shipDecks.sunlight), { intensity: 0.25, color: proximaColour }, 'Proxima Centauri lights the cabins in another colour');
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Proxima b', art: 'earth', seed: 8286 }, 'Proxima b isn’t painted as the viewscreen paints it');
+  // At Proxima Centauri the transporter beams down to Proxima b below, its console and the room's card alike; the lab grows
+  // for it and the survey opens its file; the system view flies in to it; astrometrics, Earth's sky tonight and the radio
+  // room turn to her star. A room with nothing to point at (the temporal archive) opens as ever.
+  const away = stations.find(s => s.id === 'away'), [ax, az] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[away.dir];
+  await p.evaluate(([s, ax, az]) => shipDecks.place(s.d, s.x + ax * 1.2, s.z + az * 1.2, Math.atan2(ax, az)), [away, ax, az]);
+  await p.waitForFunction(() => shipDecks.near === 'away', null, { timeout: 5000 });
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'away.html#world=Proxima%20b', 'the transporter doesn’t beam down to the planet below');
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['away.html#world=Proxima%20b']);
+  assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html#M', 'xeno.html#world=Proxima%20b']);
+  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['system.html#star=Proxima%20Centauri&planet=Proxima%20b', 'tonight.html#star=Proxima%20Centauri']);
+  assert.deepEqual(await linksIn(0, 'Astrometrics'), ['astrometrics.html#star=Proxima%20Centauri', 'temporal.html', 'missions.html']);
+  assert.deepEqual(await linksIn(0, 'Communications'), ['radio.html#star=Proxima%20Centauri', 'contact.html', 'distress.html']);
   // The bridge flying her between Sol and Proxima Centauri in another tab: each new sky, its planet in view through the
   // bridge's starboard windows, leaves nothing behind on the graphics card (the planet's old texture went with it).
   const bridgeSaves = change => p.evaluate(change => { const s = JSON.parse(localStorage.getItem('engage.v1')); Object.assign(s, change); localStorage.setItem('engage.v1', JSON.stringify(s)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, change);
@@ -213,15 +236,18 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const sys = stations.find(s => s.id === 'system'), [sx, sz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[sys.dir];
   await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]);
   await p.waitForFunction(() => shipDecks.near === 'system', null, { timeout: 5000 });
-  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Proxima%20Centauri');
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Proxima%20Centauri&planet=Proxima%20b');
   await bridgeSaves({ at: 0, offset: null });
-  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Sol', 'the system view’s console still links to the last star');
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Sol&planet=Earth', 'the system view’s console still links to the last star');
   // Stars go by the bridge's names: Epsilon Eridani, not the catalogue's Ran, and the Pleiades in the middle of a
   // sentence, not Alcyone. The system view's link keeps the catalogue's name, which is what that room looks up.
   await bridgeSaves({ at: ran });
   assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at Epsilon Eridani\b/);
   assert.equal(await p.evaluate(() => shipDecks.outside.star), 'Epsilon Eridani');
-  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Ran');
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Ran&planet=%C3%86gir');
+  // Ægir, below her there, is a giant with no ground to stand on: the transporter opens as ever.
+  assert.deepEqual(await linksIn(2, 'Transporter room'), ['away.html']);
+  await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]); // back in the lounge
   await bridgeSaves({ at: alcyone });
   assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at the Pleiades$/);
   // The suns outside are the stars within 0.01 pc of her (about 2,000 AU), as on the viewscreen. At Alpha Centauri, held
@@ -627,7 +653,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm']);
   await p.locator('#plan .rm[data-room="7"] rect').tap({ force: true });
   await p.waitForFunction(() => document.getElementById('here-name').textContent === 'Observation lounge', null, { timeout: 5000 });
-  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['system.html#star=Sol', 'tonight.html']);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['system.html#star=Sol&planet=Earth', 'tonight.html']);
   assert.deepEqual(errors, [], 'errors without WebGL');
   await p.route('**/js/ship.js', r => r.fulfill({ status: 404, body: '' }));
   await p.reload();

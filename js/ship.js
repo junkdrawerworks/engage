@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -175,9 +175,10 @@ const redraw = (k, t = 0) => { const s = SCR[k]; try { DRAW[k](s.g, s.c.width, s
 // Each room off the bridge, as its console shows it: its picture from js/rooms.js, its name and its line.
 const HELM = { id: 'bridge', href: './', name: 'Helm', line: 'Set course for a real star, choose a warp factor and engage.', icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>' };
 function roomById(id) { return id === 'bridge' ? HELM : ROOMS.find(r => r.id === id); }
+// Once the stars are charted, at where she is: the transporter beams down to the planet below, and so on (roomLink).
 const hrefFor = id => {
-  if (id === 'system' && cat) return `system.html#star=${encodeURIComponent(cat.names[outside.at])}`;
-  return roomById(id)?.href || './';
+  const href = roomById(id)?.href || './';
+  return cat ? roomLink(id, href, { star: cat.names[outside.at], home: outside.at === 0, below }) : href;
 };
 // Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
 function drawIcon(g, markup, x, y, size, color) {
@@ -388,7 +389,7 @@ function buildSky() {
   updateHere(true);
   block();
   redraw('nav'); redraw('log'); redraw('sci');
-  // The console in front of you shows its link afresh (the system view's names the star she holds at).
+  // The console in front of you shows its link afresh, for where she is now.
   if (near) { const st = near; near = null; showPrompt(st); }
 }
 let milky = null;

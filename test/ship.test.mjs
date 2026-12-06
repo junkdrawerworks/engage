@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -216,6 +216,35 @@ test('the planet below is the bridge’s own, painted the same', () => {
   const hr = belowHer('HIP 114189', starOf('HIP 114189'));
   assert.deepEqual([hr.name, hr.planet, hr.art, hr.seed, hr.filed.cls.id], ['HR 8799 b, c, d and e', null, hr.filed.cls.art, seedOf('HR 8799 b, c, d and e'), 'T']);
   assert.equal(belowHer('Vega', starOf('Vega')), null);
+});
+
+// The consoles open their rooms at where she is, by the links the rooms already take from one another.
+test('a console opens its room at where she is', () => {
+  const cat = buildCatalog(readFileSync(new URL('../data/stars.bin', import.meta.url)).buffer, JSON.parse(readFileSync(new URL('../data/stars.json', import.meta.url), 'utf8')));
+  const at = name => { const i = cat.byName.get(name); return { star: name, home: i === 0, below: belowHer(name, { lum: cat.lum[i], temp: cat.temp[i] }) }; };
+  const links = here => Object.fromEntries(ROOMS.filter(r => r.id !== 'decks').map(r => [r.id, roomLink(r.id, r.href, here)]));
+  const plain = Object.fromEntries(ROOMS.filter(r => r.id !== 'decks').map(r => [r.id, r.href]));
+  // Proxima Centauri: Proxima b below, with ground, on the survey's Class M file, a world the lab grows for.
+  assert.deepEqual(links(at('Proxima Centauri')), {
+    ...plain, away: 'away.html#world=Proxima%20b', xeno: 'xeno.html#world=Proxima%20b', survey: 'survey.html#M',
+    system: 'system.html#star=Proxima%20Centauri&planet=Proxima%20b', astrometrics: 'astrometrics.html#star=Proxima%20Centauri',
+    tonight: 'tonight.html#star=Proxima%20Centauri', radio: 'radio.html#star=Proxima%20Centauri',
+  });
+  // In Earth orbit: Earth below, on no survey file; Earth's sky, astrometrics and the radio room are at home already.
+  assert.deepEqual(links(at('Sol')), { ...plain, away: 'away.html#world=Earth', system: 'system.html#star=Sol&planet=Earth' });
+  // Epsilon Eridani (Ran): Ægir below is a giant, no ground and nothing the lab grows for, but on the Class J file.
+  const ran = links(at('Ran'));
+  assert.deepEqual([ran.away, ran.xeno, ran.survey, ran.system], ['away.html', 'xeno.html', 'survey.html#J', 'system.html#star=Ran&planet=%C3%86gir']);
+  // HR 8799's four giants, under one survey label the planet table hasn't got: their file, and her star, but no planet.
+  const hr = links(at('HIP 114189'));
+  assert.deepEqual([hr.away, hr.survey, hr.system], ['away.html', 'survey.html#T', 'system.html#star=HIP%20114189']);
+  // Vega: no planet at all.
+  assert.deepEqual(links(at('Vega')), { ...plain, system: 'system.html#star=Vega', astrometrics: 'astrometrics.html#star=Vega', tonight: 'tonight.html#star=Vega', radio: 'radio.html#star=Vega' });
+  // The planets with ground are the five the bridge holds in orbit of (HELD in js/worlds.js), and the lab grows for three
+  // of them (not Luyten b, nor Earth, which is on no file).
+  const stars = Object.keys(HELD).concat(['Ran', 'Pollux', 'Copernicus', 'Helvetios', 'τ Boötis', 'ε Indi', 'β Pictoris', 'HIP 114189', 'Gliese 667C']);
+  assert.deepEqual(stars.filter(s => links(at(s)).away !== 'away.html').sort(), Object.keys(HELD).sort());
+  assert.deepEqual(stars.filter(s => links(at(s)).xeno !== 'xeno.html').sort(), ['Copernicus', 'Proxima Centauri', 'TRAPPIST-1', 'Teegarden\'s Star']);
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test
