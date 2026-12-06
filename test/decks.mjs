@@ -57,6 +57,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // A first visit starts on the bridge at Earth, behind the captain's chair facing the bow, the helm listed beside it.
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
+  assert.equal(await p.locator('#here-deck').textContent(), 'Deck 1, Command · 1-02');
+  // The note under the view says what the keys do (the arrows beside W and S turn her; they don't step aside).
+  assert.match(await p.locator('#walk-note').innerText(), /^W A S D walk, Shift runs and ← → turn\. Click the view to look with the mouse; Esc frees it\./);
   // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the
   // plans, the transporter room's (facing its pads from the far corner) and the briefing room's (down the table) among them.
   const { PLAN } = await import('../js/ship-plan.js');
@@ -165,6 +168,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
+  assert.match(await q.locator('#walk-note').innerText(), /in a lift, tap a deck\.$/, 'the phone’s note under the view leaves out the lift');
   // Held upright a phone sees the bridge's consoles and the windows, not a slice of one console; on its side, no fisheye.
   const upright = await q.evaluate(() => shipDecks.fov);
   assert.ok(upright >= 58, `the view is ${upright.toFixed(1)} degrees across on a phone held upright`);

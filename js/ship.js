@@ -85,7 +85,7 @@ const sound = {
   },
 };
 
-setUpRoom({ sound, keys: [['W A S D', 'Walk (the arrow keys too)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Free the mouse for the deck plans'], ['1 to 3', 'Choose a deck, in a lift']] });
+setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Free the mouse for the deck plans'], ['1 to 3', 'Choose a deck, in a lift']] });
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -222,7 +222,7 @@ function drawStation(id) {
   nameLines.slice(0, 2).forEach((l, i) => g.fillText(l, 162, 72 + i * 34));
   g.fillStyle = C.muted; g.font = `17px ${BODY}`;
   wrap(g, r.line, 330).slice(0, 3).forEach((l, i) => g.fillText(l, 162, 72 + Math.min(2, nameLines.length) * 34 + 6 + i * 22));
-  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? 'TAP OPEN' : 'PRESS E', 22, h - 30);
+  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? (id === 'bridge' ? 'TAP TO TAKE THE HELM' : 'TAP TO OPEN') : 'PRESS E', 22, h - 30);
   s.tex.needsUpdate = true;
 }
 function stationMat(id) {
@@ -431,7 +431,7 @@ function updateHere(force = false) {
   if (ri < 0 || (ri === curRoom && !force)) return;
   curRoom = ri;
   const r = dk.rooms[ri];
-  $('here-deck').textContent = `Deck ${P.d + 1} ${dk.name} · ${r.no}`;
+  $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
   $('here-name').textContent = r.name;
   $('here-desc').textContent = describe(r);
   $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
@@ -576,7 +576,8 @@ const endDrag = e => { if (drag && e.pointerId === drag.id) { drag = null; hint(
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 view.tabIndex = 0;
-view.setAttribute('aria-label', 'Your ship in first person. Walk with W A S D or the arrow keys; E opens the room at a lit console.');
+view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a lit console, tap its button; in a lift, tap a deck.'
+  : 'Your ship in first person. W A S D walk, Shift runs and the left and right arrows turn. Click to look with the mouse; Esc frees it. At a lit console, E opens its room.');
 view.addEventListener('focus', () => { active = true; });
 // Anything else taking the keyboard (the Keys card's close button among them) frees the mouse and stops her.
 view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });
@@ -601,7 +602,7 @@ const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = p
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse;
-if (coarse) $('walk-note').textContent = 'Walk with the pad and drag to look. At a lit console, tap Open.';
+if (coarse) $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a lit console, tap its button; in a lift, tap a deck.';
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they

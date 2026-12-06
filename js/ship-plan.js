@@ -17,11 +17,11 @@ export const DECKS = [
       { name: 'Command spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 32, d: 4, desc: 'The fore-aft passage, with the bridge at the bow end.' },
       { name: 'Bridge', short: 'Bridge', type: 'bridge', x: 36, z: 6, w: 9, d: 14, desc: 'The helm, the captain’s chair and windows on three sides. Out the bow is wherever the viewscreen was looking.', aboard: ['bridge'] },
       { name: 'Ready room', short: 'Ready', type: 'office', x: 28, z: 5, w: 8, d: 6, desc: 'The captain’s office, with the log on the wall.', aboard: ['longway'] },
-      { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'Twelve seats, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'], at: [25.6, 9.5], look: [18, 7.5] },
+      { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'The long table, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'], at: [25.6, 9.5], look: [18, 7.5] },
       { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
       { name: 'Communications', short: 'Comms', type: 'comms', x: 4, z: 5, w: 10, d: 6, desc: 'Subspace radio, hails and distress calls.', aboard: ['radio', 'contact', 'distress'] },
       { name: 'Astrometrics', short: 'Astro', type: 'astro', x: 4, z: 15, w: 12, d: 7, desc: 'The star chart, a dial of years and the real ships far from home.', aboard: ['astrometrics', 'temporal', 'missions'] },
-      { name: 'Observation lounge', short: 'Lounge', type: 'lounge', x: 16, z: 15, w: 14, d: 7, desc: 'A full-width window on the starboard side.', aboard: ['system', 'tonight'] },
+      { name: 'Observation lounge', short: 'Lounge', type: 'lounge', x: 16, z: 15, w: 14, d: 7, desc: 'A full-width window on the starboard side, and a bar.', aboard: ['system', 'tonight'] },
       { name: 'Captain’s quarters', short: 'Captain', type: 'quarters', x: 30, z: 15, w: 6, d: 6, desc: 'A private cabin behind the bridge.' },
     ],
     doors: [['v', 36, 12], ['h', 31, 11], ['h', 22, 11], ['h', 15, 11], ['h', 8, 11], ['h', 9, 15], ['h', 22, 15], ['h', 32, 15]],
@@ -29,7 +29,7 @@ export const DECKS = [
   {
     name: 'Habitat',
     rooms: [
-      { name: 'Habitat spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 38, d: 4, desc: 'Cabins, the medbay, the garden and the mess.' },
+      { name: 'Habitat spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 38, d: 4, desc: 'Cabins, the medbay, the gym, the garden and the mess.' },
       { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
       { name: 'Crew cabin A', short: 'Cabin A', type: 'quarters', x: 4, z: 6, w: 5, d: 5, desc: 'A crew cabin with a window to port.' },
       { name: 'Crew cabin B', short: 'Cabin B', type: 'quarters', x: 9, z: 6, w: 5, d: 5, desc: 'A crew cabin with a window to port.' },
