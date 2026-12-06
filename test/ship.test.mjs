@@ -474,3 +474,30 @@ test('the decks’ page asks at once for every module they load', () => {
   // Among the first things the page asks for, with its fonts.
   assert.ok(head.indexOf('rel="modulepreload"') < head.indexOf('rel="stylesheet"'));
 });
+
+// Walls hold however slow the frame: js/ship.js's step() moves her at most 0.12 m between pushes (its sub-steps), and
+// from anywhere she fits on any deck a move that long, any way, ends in the same room or through a doorway, never across
+// a wall, out of the hull or inside the furniture. A single push of about 0.33 m can cross a wall: the margin this keeps
+// is what a new seat, a step-up or a round collider must not eat into. If step()'s 0.12 m changes, STEP changes with it.
+test('a sub-step can never carry her through a wall or into the furniture', async () => {
+  const ship = await built(), RAD = 0.3, STEP = 0.12, G = 0.2;
+  for (const dk of PLAN) {
+    const { segs, cols } = ship.decks[dk.di], door = new Set(dk.edges.filter(e => e.dr).map(e => `${e.o}${e.x},${e.z}`));
+    const fits = (x, z) => dk.cell(Math.floor(x), Math.floor(z)) >= 0 && clearance(x, z, segs, cols) >= RAD - 1e-9;
+    for (let x = G / 2; x < GRID_W; x += G) for (let z = G / 2; z < GRID_D; z += G) {
+      if (!fits(x, z)) continue;
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8, p = { x: x + Math.cos(a) * STEP, z: z + Math.sin(a) * STEP };
+        pushOut(p, segs, cols, RAD);
+        const from = dk.cell(Math.floor(x), Math.floor(z)), to = dk.cell(Math.floor(p.x), Math.floor(p.z)), where = `deck ${dk.di + 1} from ${x.toFixed(2)}, ${z.toFixed(2)}`;
+        assert.ok(to >= 0, `${where}: a sub-step left the hull`);
+        assert.ok(!cols.some(c => p.x > c[0] && p.x < c[2] && p.z > c[1] && p.z < c[3]), `${where}: a sub-step ended inside the furniture`);
+        if (to !== from) {
+          // Into another room only across a doorway's line.
+          const v = Math.floor(x) !== Math.floor(p.x), line = v ? `v${Math.max(Math.floor(x), Math.floor(p.x))},${Math.floor(z)}` : `h${Math.floor(x)},${Math.max(Math.floor(z), Math.floor(p.z))}`;
+          assert.ok(door.has(line), `${where}: a sub-step went through a wall into ${dk.rooms[to].name}`);
+        }
+      }
+    }
+  }
+});

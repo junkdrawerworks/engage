@@ -692,6 +692,8 @@ function step(dt) {
   if (m < 0.02) return 0;
   const run = k.has('ShiftLeft') || k.has('ShiftRight'), v = (run ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
   mx = mx / m * dist; mz = mz / m * dist;
+  // In steps of 0.12 m at most, each pushed out of the walls and the furniture: a single push of about a third of a
+  // metre can cross a wall, and test/ship.test.mjs keeps the margin for this step.
   const n = Math.ceil(dist / 0.12), dk = PLAN[P.d], { segs, cols } = ship.decks[P.d], x0 = P.x, z0 = P.z;
   for (let i = 0; i < n; i++) {
     const ox = P.x, oz = P.z;
