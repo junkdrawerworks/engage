@@ -152,20 +152,40 @@ export const VIEW = { x: 2.5, z: 2.5, w: 44, d: 22 };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// The size a room's name is written at so it fits its rectangle (in metres of the plan), and which name: its full
-// name where that fits at a readable size, or else its short one.
-export function labelFor(r) {
-  const fit = s => Math.min(0.95, (r.w - 0.7) / (s.length * 0.62), r.d * 0.28);
-  let text = r.name, size = fit(text);
-  if (size < 0.5) { text = r.short; size = fit(text); }
-  return { text, size: Math.max(0.42, size) };
+// How wide a line of the plans' lettering is, in ems: Chakra Petch's advance widths at weight 600 (measured in the
+// browser and rounded up) for the letters the rooms' names use, and 0.72, wider than any of them, for anything else.
+const EM = { ' ': 0.27, '’': 0.23, "'": 0.23, '-': 0.43, 0: 0.65, 1: 0.38, 2: 0.57, 3: 0.6, 4: 0.58, 5: 0.6, 6: 0.62, 7: 0.52, 8: 0.64, 9: 0.62,
+  a: 0.57, b: 0.6, c: 0.55, d: 0.6, e: 0.58, f: 0.4, g: 0.6, h: 0.59, i: 0.27, j: 0.3, k: 0.56, l: 0.26, m: 0.86, n: 0.59, o: 0.59, p: 0.6, q: 0.59,
+  r: 0.41, s: 0.53, t: 0.41, u: 0.59, v: 0.51, w: 0.73, x: 0.55, y: 0.59, z: 0.52,
+  A: 0.64, B: 0.67, C: 0.65, D: 0.68, E: 0.6, F: 0.57, G: 0.67, H: 0.69, I: 0.3, L: 0.56, M: 0.8, O: 0.7, R: 0.67, S: 0.63, T: 0.58 };
+export const emWidth = s => [...String(s)].reduce((a, c) => a + (EM[c] ?? 0.72), 0);
+
+// How a room is labelled on a sheet `px` CSS pixels to the metre, with names no smaller than `minPx` CSS pixels (the
+// reader's text size): its full name where that fits across the room at that size or larger (up to 0.95 m, as the
+// plans always had it), else its short name, else its number alone; each tried first clear of the walls by 0.35 m a
+// side, then by 0.15. `size` is in metres of the plan; `no` is the number to write under the name, where it would be 9
+// px or more (two thirds of the name) and the room is deep enough for both lines, or null (the room's own name, its
+// number and its consoles are always in its title and in the card beside the plans).
+export function labelFor(r, px = 7.8, minPx = 11) {
+  const fit = (s, m) => (r.w - m) * px / emWidth(s);
+  for (const [text, isNo] of [[r.name, false], [r.short, false], [r.no, true]]) {
+    for (const m of [0.7, 0.3]) {
+      const most = fit(text, m);
+      if (most < minPx) continue;
+      const size = Math.max(minPx, Math.min(most, 0.95 * px)), small = size * 0.66;
+      const no = !isNo && small >= 9 && emWidth(r.no) * small <= (r.w - 0.3) * px && 2 * size <= (r.d - 0.6) * px ? r.no : null;
+      return { text, size: size / px, no, isNo };
+    }
+  }
+  return { text: r.no, size: fit(r.no, 0.3) / px, no: null, isNo: true }; // nothing fits at the reader's size: as large as fits
 }
 
 // A deck's plan as SVG: each room a rectangle you can click (data-room), the walls drawn from the same edges the 3D
 // walls are built from (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints
 // (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until it's placed. With `names`,
-// each room is labelled with its name and number.
-export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '' } = {}) {
+// each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at least) on a
+// dark plate, so the furniture's lines don't cross it.
+export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11 } = {}) {
   let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '';
   for (const e of dk.edges) {
     if (e.dr) continue;
@@ -178,12 +198,18 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '' } = 
   for (const r of dk.rooms) {
     let text = '';
     if (names) {
-      const { text: t, size } = labelFor(r), cx = r.x + r.w / 2, cy = r.z + r.d / 2;
-      text = `<text x="${cx}" y="${n(cy - size * 0.1)}" font-size="${n(size)}" text-anchor="middle">${esc(t)}</text>`
-        + `<text class="no" x="${cx}" y="${n(cy + size * 0.85)}" font-size="${n(size * 0.66)}" text-anchor="middle">${r.no}</text>`;
+      // Capitals stand 0.7 of the size above the line, and the number's line is two thirds of the name's: one line
+      // sits on the room's middle, two share it.
+      const { text: t, size: s, no, isNo } = labelFor(r, px, minPx), cx = r.x + r.w / 2, cy = r.z + r.d / 2;
+      const y1 = no ? cy - 0.04 * s : cy + 0.35 * s, y2 = cy + 0.74 * s;
+      const pw = Math.min(r.w - 0.1, Math.max(emWidth(t) * s, no ? emWidth(no) * s * 0.66 : 0) + 0.5);
+      const top = y1 - 0.95 * s, ph = Math.min(r.d - 0.1, (no ? y2 : y1) + 0.25 * s - top), up = v => Math.ceil(v * 1000) / 1000; // sizes rounded up, never under the reader's
+      text = `<rect class="plate" x="${n(cx - pw / 2)}" y="${n(top)}" width="${n(pw)}" height="${n(ph)}" rx=".2"/>`
+        + `<text${isNo ? ' class="no"' : ''} x="${cx}" y="${n(y1)}" font-size="${up(s)}" text-anchor="middle">${esc(t)}</text>`
+        + (no ? `<text class="no" x="${cx}" y="${n(y2)}" font-size="${up(s * 0.66)}" text-anchor="middle">${no}</text>` : '');
     }
     rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}"><title>${esc(r.name)} (${r.no})</title>`
-      + `<rect x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>${text}</g>`;
+      + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>${text}</g>`;
   }
   const { x, z, w, d } = VIEW;
   return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="img" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`

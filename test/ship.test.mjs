@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -109,13 +109,36 @@ test('the plans have a room for each room, each named where it fits', () => {
     const svg = planSVG(dk, { fur: [[1, 1, 2, 2]] });
     assert.equal(svg.match(/<g class="rm/g).length, dk.rooms.length);
     assert.match(svg, /class="me"/);
-    for (const r of dk.rooms) {
-      const { text, size } = labelFor(r);
-      assert.ok(size >= 0.42 && text.length * 0.62 * size <= r.w + 0.2, `${r.name}'s label doesn't fit`);
-    }
   }
   assert.doesNotMatch(planSVG(PLAN[0], { names: false }), /<text/);
   assert.match(markerAt(1, 2, 0), /^translate\(1\.00 2\.00\) rotate\(-90\.0\)$/);
+});
+
+// The plans' names are sized in CSS pixels, not metres: a PC's side column draws the sheet 344 px wide, 7.8 px to the
+// metre, where names sized in metres came out at 7.4 px and numbers at 4.9 px, whatever the text size. At 7.8 px to the
+// metre every name is 11 px or more (the usual text size), 12.5 at Large and 14 at Largest, and fits across its room,
+// and a 390 px phone (7.3) and a 768 px tablet (15.5) the same; a number goes under a name only where it would be 9 px
+// or more. On the tablet's sheet the full names come back.
+test('the plans’ names are a size you can read, and fit their rooms', () => {
+  const rooms = PLAN.flatMap(dk => dk.rooms);
+  assert.ok(Math.abs(emWidth('Communications') - 7.84) < 0.1, 'the lettering is measured wrong');
+  for (const px of [7.3, 7.8, 15.5]) for (const minPx of [11, 12.5, 14]) for (const r of rooms) {
+    const { text, size, no } = labelFor(r, px, minPx), at = `${r.name} at ${px} px to the metre and ${minPx} px text:`;
+    assert.ok(size * px >= minPx - 1e-9, `${at} "${text}" is written at ${(size * px).toFixed(1)} px`);
+    assert.ok(emWidth(text) * size <= r.w - 0.3 + 1e-9, `${at} "${text}" is wider than the room`);
+    assert.ok([r.name, r.short, r.no].includes(text));
+    if (no) assert.ok(size * px * 0.66 >= 9 && 2 * size <= r.d - 0.6, `${at} its number is written where it doesn't fit`);
+  }
+  const full = px => rooms.filter(r => labelFor(r, px, 11).text === r.name).map(r => r.name);
+  assert.ok(full(15.5).length > full(7.8).length, 'the tablet’s sheet doesn’t bring the full names back');
+  for (const r of rooms) if (r.w >= 7 || r.type === 'lift') assert.ok(full(15.5).includes(r.name), `${r.name} isn't named in full on a tablet`);
+  assert.ok(!labelFor(rooms[0], 7.8, 11).no, 'a number 7 px tall is written under a name');
+  // As the sheet draws it: at the size chosen, on a plate inside the room.
+  const svg = planSVG(PLAN[0], { px: 7.8, minPx: 14 }), comms = PLAN[0].rooms.find(r => r.name === 'Communications');
+  const g = svg.match(/<g class="rm[^"]*" data-deck="0" data-room="5".*?<\/g>/)[0];
+  assert.match(g, new RegExp(`<text x="9" y="[\\d.]+" font-size="${Math.ceil(14 / 7.8 * 1000) / 1000}" text-anchor="middle">Comms</text>`));
+  const [, x, y, w, h] = g.match(/<rect class="plate" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
+  assert.ok(x >= comms.x && y >= comms.z && x + w <= comms.x + comms.w && y + h <= comms.z + comms.d, 'the name’s plate runs out of its room');
 });
 
 test('a walker is held out of the walls and the furniture', () => {

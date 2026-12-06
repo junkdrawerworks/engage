@@ -121,7 +121,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // The plans: another deck's sheet, and a room on it tapped, is a jump there.
   await p.click('#deck-tabs button[data-deck="2"]');
   assert.equal(await p.locator('#plan .rm').count(), 7);
-  await p.locator('#plan .rm[data-room="4"] rect').click({ force: true });
+  await p.locator('#plan .rm[data-room="4"] .fl').click({ force: true });
   await p.waitForFunction(() => shipDecks.room?.name === 'Main engineering', null, { timeout: 5000 });
   assert.equal(await p.locator('#where-on').textContent(), 'Main engineering3-05');
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['engineering.html', 'warp.html']);
@@ -377,7 +377,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // The plans are below the view on a phone: a room tapped there brings the view back up with the fade, so you see
   // where you arrive.
   await q.evaluate(() => document.getElementById('plans-head').scrollIntoView());
-  await q.locator('#plan .rm[data-room="7"] rect').tap({ force: true });
+  await q.locator('#plan .rm[data-room="7"] .fl').tap({ force: true });
   await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
   await q.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
@@ -487,6 +487,49 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   }
 }
 
+// The deck plans' names are a size you can read: 11 CSS pixels at least at the usual text size and 14 at Bridge
+// settings' Largest, on a PC's side column and on a phone alike (they were 7.4 px and their numbers 4.9 px, whatever
+// the text size), each inside its room. A new text size from another tab, and a window made narrower, draw the sheet
+// again for it, the marker for where you are still on it.
+{
+  const names = p => p.evaluate(() => {
+    const k = document.querySelector('#plan svg').getBoundingClientRect().width / 44, box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, h: r.height }; };
+    return [...document.querySelectorAll('#plan .rm')].flatMap(g => [...g.querySelectorAll('text')].map((t, i) => ({ room: g.querySelector('title').textContent, text: t.textContent, under: i > 0, px: +t.getAttribute('font-size') * k, box: box(t), in: box(g.querySelector('.fl')) })));
+  });
+  const check = async (p, at, minPx) => {
+    for (const d of [0, 1, 2]) {
+      await p.click(`#deck-tabs button[data-deck="${d}"]`);
+      for (const n of await names(p)) {
+        const least = n.under ? 9 : minPx; // a number under its room's name: 9 px at least
+        assert.ok(n.px >= least - 0.01 && n.box.h >= least, `${at}, "${n.text}" in ${n.room} is ${n.px.toFixed(1)} px (its box ${n.box.h.toFixed(1)} px tall)`);
+        assert.ok(n.box.l >= n.in.l - 0.5 && n.box.r <= n.in.r + 0.5 && n.box.t >= n.in.t - 0.5 && n.box.b <= n.in.b + 0.5, `${at}, "${n.text}" runs out of ${n.room}: ${JSON.stringify(n)}`);
+      }
+    }
+    await p.click('#deck-tabs button[data-deck="0"]');
+  };
+  for (const [w, h, text] of [[1280, 800, 'standard'], [1280, 800, 'largest'], [390, 844, 'standard'], [390, 844, 'largest']]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, ...(w < 500 ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {}), serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    await c.addInitScript(t => localStorage.setItem('engage.prefs', JSON.stringify({ text: t })), text);
+    const p = watch(await c.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await check(p, `at ${w} px, ${text} text`, text === 'largest' ? 14 : 11);
+    if (w === 1280 && text === 'standard') {
+      await p.evaluate(() => { localStorage.setItem('engage.prefs', JSON.stringify({ text: 'largest' })); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); });
+      await p.waitForFunction(() => document.documentElement.dataset.text === 'largest');
+      await check(p, 'at 1280 px, Largest chosen in another tab', 14);
+      const before = (await names(p)).find(n => n.room.startsWith('Communications')).px;
+      await p.setViewportSize({ width: 900, height: 800 }); // one column: the sheet the page's width
+      await p.waitForFunction(px => { const t = [...document.querySelectorAll('#plan text')].find(t => t.closest('.rm').querySelector('title').textContent.startsWith('Communications')); return +t.getAttribute('font-size') * document.querySelector('#plan svg').getBoundingClientRect().width / 44 > px + 2; }, before, { timeout: 3000 })
+        .catch(() => assert.fail('a wider sheet kept the names at the size they had'));
+      assert.equal(await p.locator('#plan .me').evaluate(m => m.style.display), '', 'the marker for where you are went when the sheet was drawn again');
+      assert.ok((await names(p)).some(n => n.text === 'Communications'), 'the wider sheet doesn’t name Communications in full');
+    }
+    await c.close();
+  }
+}
+
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
 // tab or a lift button: a click there hands the keyboard back to the view. The Keys card stops her: with the mouse
 // locked and W held, ? frees the mouse (so the card's close button can be clicked) and nothing behind it moves.
@@ -519,7 +562,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await hint(), null, 'the look hint shows with a console’s prompt');
   await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
   await walked('before anything was clicked');
-  await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
+  await p.locator('#plan .rm[data-room="7"] .fl').click({ force: true });
   await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
   await p.waitForTimeout(500); // the fade lifts
   await walked('after a room picked on the plans');
@@ -610,7 +653,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => scrollTo(0, 0));
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
-  await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
+  await p.locator('#plan .rm[data-room="7"] .fl').click({ force: true });
   await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room picked on the plans left the view off screen (top ${await p.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px)`));
   await p.evaluate(() => scrollTo(0, 0));
@@ -753,7 +796,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#plan .rm').count(), 9);
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
   assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm']);
-  await p.locator('#plan .rm[data-room="7"] rect').tap({ force: true });
+  await p.locator('#plan .rm[data-room="7"] .fl').tap({ force: true });
   await p.waitForFunction(() => document.getElementById('here-name').textContent === 'Observation lounge', null, { timeout: 5000 });
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['system.html#star=Sol&planet=Earth', 'tonight.html']);
   assert.deepEqual(errors, [], 'errors without WebGL');

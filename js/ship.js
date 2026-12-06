@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -499,15 +499,22 @@ const save = () => { keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3),
 addEventListener('pagehide', save);
 
 // ---------- The plans and the card beside them ----------
-let sheet = 0;
+let sheet = 0, drawnW = 0;
 const furOf = d => ship.decks[d].cols;
+// The rooms' names are written for the sheet's size on screen and the reader's text size (Bridge settings): 11 CSS
+// pixels at least at the usual size, 12.5 at Large and 14 at Largest. The sheet is drawn again when either changes.
+const MIN_PX = { large: 12.5, largest: 14 };
 function drawPlan(d) {
   sheet = d;
-  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}: tap a room to go there` });
+  drawnW = $('plan').clientWidth;
+  const px = drawnW ? drawnW / VIEW.w : 7.8, minPx = MIN_PX[document.documentElement.dataset.text] || 11;
+  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}: tap a room to go there`, px, minPx });
   for (const b of $('deck-tabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.deck === d));
   block();
   markHere();
 }
+new ResizeObserver(() => { const w = $('plan').clientWidth; if (w && Math.abs(w - drawnW) > 0.5) drawPlan(sheet); }).observe($('plan'));
+new MutationObserver(() => drawPlan(sheet)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'] });
 function block() {
   const ship = outside.ship;
   const rows = [
