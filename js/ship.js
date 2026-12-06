@@ -699,3 +699,6 @@ window.shipDecks = {
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
 };
+
+// Opened first, straight from a link, the decks keep Engage's offline copy too.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

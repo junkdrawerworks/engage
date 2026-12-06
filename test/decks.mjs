@@ -13,7 +13,9 @@ let pw;
 try { pw = require('playwright'); } catch { pw = require(join(execSync('npm root -g').toString().trim(), 'playwright')); }
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+let down = false; // the server gone too: in some Chromium builds the browser's offline switch alone doesn't stop the service worker's requests
 const server = createServer(async (req, res) => {
+  if (down) { req.socket.destroy(); return; }
   let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (path.endsWith('/')) path += 'index.html';
   try { const body = await readFile(join(root, path)); res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'text/html' }); res.end(body); } catch { res.writeHead(404); res.end(); }
@@ -37,7 +39,7 @@ const LOCK = () => {
 // windows is the sky from wherever the bridge left her, with the star's own planet below where the survey has one,
 // and the plans' title block names her as Bridge settings does.
 {
-  const sc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const sc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   await sc.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); });
   const p = await sc.newPage();
   p.on('pageerror', e => problems.push(e.message));
@@ -130,7 +132,7 @@ const LOCK = () => {
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
   await sc.close();
-  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await ph.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); });
   const q = await ph.newPage();
   q.on('pageerror', e => problems.push(e.message));
@@ -156,7 +158,7 @@ const LOCK = () => {
 // tab or a lift button: a click there hands the keyboard back to the view. The Keys card stops her: with the mouse
 // locked and W held, ? frees the mouse (so the card's close button can be clicked) and nothing behind it moves.
 {
-  const kc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const kc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   await kc.addInitScript(SEED);
   await kc.addInitScript(LOCK);
   const p = watch(await kc.newPage());
@@ -207,7 +209,7 @@ const LOCK = () => {
 // own keys (Space, the first key many press in a first-person view, Page Down, End) leave the page where it is, and so
 // does the wheel while the mouse is locked to the view; with the mouse free, the wheel still scrolls.
 {
-  const hc = await browser.newContext({ viewport: { width: 960, height: 800 } });
+  const hc = await browser.newContext({ viewport: { width: 960, height: 800 }, serviceWorkers: 'block' });
   await hc.addInitScript(SEED);
   await hc.addInitScript(LOCK);
   const p = watch(await hc.newPage());
@@ -239,6 +241,26 @@ const LOCK = () => {
   await p.mouse.wheel(0, 400);
   await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('the wheel no longer scrolls the page with the mouse free'));
   await hc.close();
+}
+
+// Opened first, straight from a link, the decks keep Engage's offline copy: with no network and the server down, they
+// open from it and build the ship. (The other checks keep the service worker out, so the copy isn't filled each time.)
+{
+  const oc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await oc.addInitScript(SEED);
+  const p = watch(await oc.newPage());
+  await p.goto(base + 'ship.html');
+  const until = async (ok, ms, what) => { for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await new Promise(r => setTimeout(r, 100)); } };
+  await until(() => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())), 10000, 'the decks never started the offline copy');
+  // The worker is active only once its copy is whole.
+  await until(() => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active), 30000, 'the offline copy was never filled');
+  down = true;
+  await oc.setOffline(true);
+  await p.goto(base + 'ship.html').catch(() => {});
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(() => assert.fail('the decks did not open offline'));
+  await oc.setOffline(false);
+  down = false;
+  await oc.close();
 }
 
 assert.deepEqual(problems, [], 'problems on the decks');
