@@ -1,6 +1,8 @@
 // The decks' plan, without a browser:  node --test test/ship.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
@@ -112,4 +114,54 @@ test('her bow points where the viewscreen looks, and her axes are square', () =>
   assert.deepEqual(toShip(ax, ax.f).map(v => +v.toFixed(12)), [1, 0, 0]);
   assert.ok(ax.u[2] > 0, 'up is not toward the celestial north');
   assert.equal(DECKS.length, 3);
+});
+
+// Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test
+// can't tell which is in front). Built for real from js/ship-build.js with three.js, no page: no lit face (the door
+// jambs' strips, the consoles' and the tables' glow) shares its plane with a wall's, a pocket's or an open door panel's
+// face, and no panel's lit seam with its panel's. Faces no eye can see (facing up above eye level, down below it) don't count.
+test('nothing lit flickers against what it is set into', async () => {
+  const ctx = { exports: {}, module: {} };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../js/three.min.js', import.meta.url), 'utf8'), ctx);
+  const THREE = ctx.exports, { buildShip, DECK_STEP } = await import('../js/ship-build.js');
+  const M = () => new THREE.MeshBasicMaterial(), scene = new THREE.Scene();
+  const ship = buildShip(THREE, scene, { screen: M, station: M, sign: M, dot: null, plasma: new THREE.Texture() });
+  // Each face as { a: its axis, s: the way it looks along it, d: its plane, u0..u1 and v0..v1: its extent }.
+  const quads = mesh => {
+    const p = mesh.geometry.attributes.position.array, n = mesh.geometry.attributes.normal.array, out = [];
+    for (let i = 0; i < p.length; i += 18) { // a quad is two triangles, six corners
+      const a = [0, 1, 2].find(k => Math.abs(n[i + k]) > 0.999);
+      if (a === undefined) continue;
+      const at = k => [0, 1, 2, 3, 4, 5].map(j => p[i + j * 3 + (a + k) % 3]);
+      out.push({ a, s: Math.sign(n[i + a]), d: p[i + a], u0: Math.min(...at(1)), u1: Math.max(...at(1)), v0: Math.min(...at(2)), v1: Math.max(...at(2)) });
+    }
+    return out;
+  };
+  const boxFaces = o => {
+    const b = new THREE.Box3().setFromObject(o), lo = b.min.toArray(), hi = b.max.toArray();
+    return [0, 1, 2].flatMap(a => [-1, 1].map(s => ({ a, s, d: s < 0 ? lo[a] : hi[a], u0: lo[(a + 1) % 3], u1: hi[(a + 1) % 3], v0: lo[(a + 2) % 3], v1: hi[(a + 2) % 3] })));
+  };
+  ship.decks.forEach((dk, di) => {
+    const floor = -di * DECK_STEP, seen = f => f.a !== 1 || (f.s > 0 ? f.d - floor < 1.55 : f.d - floor > 1.7);
+    const clash = (f, g) => seen(f) && f.a === g.a && f.s === g.s && Math.abs(f.d - g.d) < 1e-4
+      && Math.min(f.u1, g.u1) - Math.max(f.u0, g.u0) > 1e-4 && Math.min(f.v1, g.v1) - Math.max(f.v0, g.v0) > 1e-4;
+    const merged = dk.grp.children.filter(m => m.isMesh && m.geometry.attributes.color);
+    const lit = quads(merged.find(m => m.material.type === 'MeshBasicMaterial' && !m.material.transparent));
+    const solid = new Map();
+    for (const f of quads(merged.find(m => m.material.type === 'MeshLambertMaterial'))) { const k = `${f.a}${f.s}${Math.round(f.d * 100)}`; solid.set(k, [...(solid.get(k) || []), f]); }
+    const near = f => [-1, 0, 1].flatMap(e => solid.get(`${f.a}${f.s}${Math.round(f.d * 100) + e}`) || []);
+    const where = f => `deck ${di + 1}, ${'xyz'[f.a]} = ${f.d.toFixed(3)} at ${f.u0.toFixed(2)}, ${f.v0.toFixed(2)}`;
+    for (const f of lit) assert.ok(!near(f).some(g => clash(f, g)), `a lit face flickers against a wall: ${where(f)}`);
+    for (const dr of dk.doors) {
+      dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.travel; }); // open, as near a door it is
+      scene.updateMatrixWorld(true);
+      for (const m of dr.p) {
+        const seam = m.children[0], panel = (m.remove(seam), boxFaces(m));
+        m.add(seam);
+        for (const f of panel) assert.ok(!lit.some(g => clash(f, g)), `an open door flickers against its jamb's strip: ${where(f)}`);
+        for (const f of boxFaces(seam)) assert.ok(!panel.some(g => clash(f, g)), `a door's seam flickers against its panel: ${where(f)}`);
+      }
+    }
+  });
 });

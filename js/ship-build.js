@@ -419,18 +419,22 @@ export function buildShip(THREE, scene, kit) {
       },
     };
 
-    // Doors: pockets the panels slide into, the panels with a lit seam, and over each on the corridor side a sign.
+    // Doors: pockets the panels slide into, the panels with a lit seam, and over each on the corridor side a sign. The
+    // pockets run from 1 to 2 m either side of the door's middle; each jamb's lit strip stands just in front of its
+    // pocket (0.98 to 1 m) and each panel, open, just in front of that (`travel`), so no two faces share a plane, where
+    // the two would flicker against each other as you walk. Each panel's seam stops just short of its end for the same
+    // reason.
     for (const dr of doors) {
       const v = dr.o === 'v', { cx, cz } = dr, room = rooms[dr.room], acc = T[room.type].s;
-      dr.ax = v ? 'z' : 'x'; dr.open = 0; dr.tgt = 0;
+      dr.ax = v ? 'z' : 'x'; dr.open = 0; dr.tgt = 0; dr.travel = 0.97;
       for (const s of [-1, 1]) {
         cb(v ? cx : cx + s * 1.5, v ? cz + s * 1.5 : cz, v ? 0.24 : 1, v ? 1 : 0.24, 0, H, '#5b6470');
-        glow(v ? cx : cx + s * 1.01, v ? cz + s * 1.01 : cz, v ? 0.26 : 0.02, v ? 0.02 : 0.26, 0, 2.3, acc);
+        glow(v ? cx : cx + s * 0.99, v ? cz + s * 0.99 : cz, v ? 0.26 : 0.02, v ? 0.02 : 0.26, 0, 2.3, acc);
       }
       dr.p = [-1, 1].map(s => {
         const m = add(new THREE.Mesh(new THREE.BoxGeometry(v ? 0.1 : 1, 2.3, v ? 1 : 0.1), LM('#8b95a2')), v ? cx : cx + s * 0.5, 1.15, v ? cz + s * 0.5 : cz);
         const seam = new THREE.Mesh(new THREE.BoxGeometry(v ? 0.12 : 0.03, 2.1, v ? 0.03 : 0.12), BM(acc));
-        seam.position.set(v ? 0 : -s * 0.485, 0, v ? -s * 0.485 : 0);
+        seam.position.set(v ? 0 : -s * 0.48, 0, v ? -s * 0.48 : 0);
         m.add(seam);
         return m;
       });

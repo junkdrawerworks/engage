@@ -678,7 +678,7 @@ function loop(now) {
     if (tg && !dr.tgt && ready) sound.door();
     dr.tgt = tg;
     dr.open += Math.sign(tg - dr.open) * Math.min(Math.abs(tg - dr.open), dt * 3.2);
-    dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * 0.98; });
+    dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * dr.travel; });
   }
   for (const a of ship.anims) a(dt, t);
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
