@@ -283,7 +283,17 @@ function bowSaid() {
 }
 function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
 
-function clearSky() { for (const o of [...sky.children]) { sky.remove(o); o.geometry?.dispose(); o.material?.map?.dispose?.(); o.material?.dispose?.(); } }
+// Everything the last sky made goes, its planet's texture with it (that sits in the shader's uniforms, not in the
+// material's map); the glow textures stay, being shared from one sky to the next.
+function clearSky() {
+  for (const o of [...sky.children]) {
+    sky.remove(o); o.geometry?.dispose();
+    const m = o.material;
+    if (m?.map && !glowCache.includes(m.map)) m.map.dispose();
+    m?.uniforms?.map?.value?.dispose?.();
+    m?.dispose?.();
+  }
+}
 let planetMesh = null, paintJob = 0;
 function buildSky() {
   if (!cat) return;
@@ -743,6 +753,8 @@ window.shipDecks = {
   get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
+  // What three.js holds on the graphics card: geometries, textures and shader programs.
+  get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };
 
 // Opened first, straight from a link, the decks keep Engage's offline copy too.

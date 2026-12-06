@@ -157,6 +157,18 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
   assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
+  // The bridge flying her between Sol and Proxima Centauri in another tab: each new sky, its planet in view through the
+  // bridge's starboard windows, leaves nothing behind on the graphics card (the planet's old texture went with it).
+  const bridgeSaves = change => p.evaluate(change => { const s = JSON.parse(localStorage.getItem('engage.v1')); Object.assign(s, change); localStorage.setItem('engage.v1', JSON.stringify(s)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, change);
+  await p.evaluate(() => shipDecks.place(0, 41, 17.5, Math.atan2(-0.72, -0.62), -0.29));
+  const flown = [];
+  for (const k of [1, 2, 3, 4]) {
+    await bridgeSaves({ at: k % 2 ? 0 : proxima, offset: null });
+    await p.waitForFunction(k => shipDecks.planetShown && shipDecks.outside.planet === (k % 2 ? 'Earth' : 'Proxima b'), k, { timeout: 15000 });
+    await frame2();
+    flown.push(await p.evaluate(() => shipDecks.gl));
+  }
+  assert.deepEqual(flown[3], flown[1], `each new sky left something on the graphics card: ${JSON.stringify(flown)}`);
   // A save the bridge would mend doesn't stop the decks: with a null and junk in the log and a star past the
   // catalogue's end, they start, and she is at Sol with Earth below, as the bridge would have her.
   await p.evaluate(() => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: 999999, log: [null, 'x', 42, { star: 'Vega' }] })));
