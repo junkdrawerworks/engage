@@ -270,6 +270,12 @@ const LOCK = () => {
   await p.keyboard.press('ArrowDown');
   await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('ArrowDown no longer scrolls the page before the view is clicked'));
   assert.deepEqual(await p.evaluate(() => shipDecks.state), was, 'ArrowDown walked before the view was clicked');
+  // Walking with W hands the view the keyboard, as a click would: then Space doesn't scroll the page from under her.
+  await p.evaluate(() => scrollTo(0, 0));
+  await p.keyboard.press('KeyW');
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => scrollY), 0, 'Space scrolled the page after she walked with W');
   await p.evaluate(() => scrollTo(0, 0));
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });

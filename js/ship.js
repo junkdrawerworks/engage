@@ -597,7 +597,7 @@ if (coarse) $('walk-note').textContent = 'Walk with the pad and drag to look. At
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
-// still scroll the page.
+// still scroll the page. Walking with W A S D hands the view the keyboard, as a click would.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
 // The page's own keys do nothing aboard, but while the view has the keyboard they don't scroll the page out from under
@@ -610,7 +610,7 @@ addEventListener('keydown', e => {
   if (mine && PAGE.has(e.code)) { e.preventDefault(); return; }
   if (e.repeat && !WALK.has(e.code)) return;
   if (!mine && !(LETTERS.has(e.code) && free())) return;
-  if (WALK.has(e.code)) { e.preventDefault(); keys.add(e.code); sound.start(); return; }
+  if (WALK.has(e.code)) { e.preventDefault(); if (!mine && e.code.startsWith('Key')) view.focus({ preventScroll: true }); keys.add(e.code); sound.start(); return; }
   if (e.code === 'KeyE') { e.preventDefault(); openStation(near); return; }
   if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
   if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
