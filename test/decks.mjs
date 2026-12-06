@@ -433,8 +433,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 
 // In a half-screen window the page is one column and scrolls. Until the view is clicked the arrow keys still scroll
 // it; P scrolls to the plans, and a room picked there brings the view back on screen. With the view clicked, the page's
-// own keys (Space, the first key many press in a first-person view, Page Down, End) leave the page where it is, and so
-// does the wheel while the mouse is locked to the view; with the mouse free, the wheel still scrolls.
+// own keys (Space, the first key many press in a first-person view, Page Down, End) leave the page where it is while the
+// view is on screen, and scroll it as ever once it has scrolled away; the wheel leaves the page where it is while the
+// mouse is locked to the view, and with the mouse free it still scrolls.
 {
   const hc = await browser.newContext({ viewport: { width: 960, height: 800 }, serviceWorkers: 'block' });
   await hc.addInitScript(SEED);
@@ -465,6 +466,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.waitForTimeout(400);
     assert.equal(await p.evaluate(() => scrollY), 0, `${k} scrolled the page out from under you`);
   }
+  // Scrolled away from the view (P, to the plans below it), the view still has the keyboard, but the page's keys scroll
+  // the page again: End to its foot, and Home back up to the view.
+  await p.keyboard.press('p');
+  await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'view');
+  await p.keyboard.press('End');
+  await p.waitForFunction(() => scrollY >= document.documentElement.scrollHeight - innerHeight - 1, null, { timeout: 3000 })
+    .catch(async () => assert.fail(`End didn’t scroll the page from the plans to its foot (at ${await p.evaluate(() => scrollY)} px)`));
+  await p.keyboard.press('Home');
+  await p.waitForFunction(() => scrollY === 0, null, { timeout: 3000 }).catch(async () => assert.fail(`Home didn’t bring the page back up to the view (at ${await p.evaluate(() => scrollY)} px)`));
   await p.mouse.click(480, 300);
   await p.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 3000 });
   await p.mouse.wheel(0, 400);
