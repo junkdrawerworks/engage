@@ -159,11 +159,12 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // She arrived as the bridge brings her in, facing the star (the viewscreen's heading, which is her bow) and a little
   // off it, so the bridge's card says the star is off the bow.
   const AU_PER_PC = 206264.8;
-  const { proxima, toProxima, ran, alcyone, toAlcyone, rigil, toRigil } = await p.evaluate(async () => {
+  const { proxima, toProxima, proximaColour, ran, alcyone, toAlcyone, rigil, toRigil } = await p.evaluate(async () => {
     const c = await (await import('./js/catalog.js')).loadCatalog(), out = {};
     for (const [k, name] of [['proxima', 'Proxima Centauri'], ['ran', 'Ran'], ['alcyone', 'Alcyone'], ['rigil', 'Rigil Kentaurus']]) {
       const i = c.byName.get(name), P = [...c.pos.slice(i * 3, i * 3 + 3)], l = Math.hypot(...P);
       out[k] = i; out[`to${k[0].toUpperCase()}${k.slice(1)}`] = P.map(v => v / l); // the way to it from Sol
+      out[`${k}Colour`] = [...c.color.slice(i * 3, i * 3 + 3)].map(v => +v.toFixed(3));
     }
     return out;
   });
@@ -175,6 +176,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
   assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
+  // Her star lights the cabins in its own colour: a red dwarf's light is redder than the Sun's.
+  assert.deepEqual(await p.evaluate(() => shipDecks.sunlight), { intensity: 0.25, color: proximaColour }, 'Proxima Centauri lights the cabins in another colour');
   // The bridge flying her between Sol and Proxima Centauri in another tab: each new sky, its planet in view through the
   // bridge's starboard windows, leaves nothing behind on the graphics card (the planet's old texture went with it).
   const bridgeSaves = change => p.evaluate(change => { const s = JSON.parse(localStorage.getItem('engage.v1')); Object.assign(s, change); localStorage.setItem('engage.v1', JSON.stringify(s)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, change);
@@ -227,6 +230,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // with no glare, and the card says where it is: off the bow, which faces it.
   await bridgeSaves({ at: alcyone, offset: toAlcyone.map(v => -v * 885000 / AU_PER_PC), yaw: Math.atan2(toAlcyone[1], toAlcyone[0]), pitch: Math.asin(toAlcyone[2]) });
   assert.deepEqual(await p.evaluate(() => shipDecks.suns), [], 'the Pleiades’ star, 14 light years off, is drawn as a sun');
+  assert.equal(await p.evaluate(() => shipDecks.sunlight.intensity), 0, 'the Pleiades’ star, 14 light years off, lights the cabins');
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: the Pleiades off the bow\.$/);
   // A save the bridge would mend doesn't stop the decks: with a null and junk in the log and a star past the
   // catalogue's end, they start, and she is at Sol with Earth below, as the bridge would have her.

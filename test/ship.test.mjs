@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
+import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
   for (const dk of PLAN) {
@@ -175,6 +176,23 @@ test('the stars outside are as bright and as big as on the viewscreen', () => {
   assert.equal(starLook(-27).size, 30);
   // And a star is a sun, with a disc and glare, as near as it is on the viewscreen.
   assert.equal(NEAR_PC, Number(readFileSync(new URL('../js/sky.js', import.meta.url), 'utf8').match(/const NEAR_PC = ([\d.]+)/)[1]));
+});
+
+// The bridge holds at an ordinary star where its disc is 1.25 degrees in radius (holdDistanceAU in js/physics.js): Vega's
+// is then 2.5 degrees across out the windows, as on the viewscreen. The decks once drew it at about half that.
+test('a sun’s disc is drawn as wide as it really looks', () => {
+  // Where the disc's picture is half bright, as a share of its radius, from its own gradient.
+  let half = 1;
+  for (let k = 1; k < DISC.length; k++) {
+    const [r0, a0] = DISC[k - 1], [r1, a1] = DISC[k];
+    if (a0 >= 0.5 && a1 < 0.5) { half = r0 + (r1 - r0) * (a0 - 0.5) / (a0 - a1); break; }
+  }
+  const D = 4500, radius = 2.4, theta = radius * SUN_RADIUS_AU / holdDistanceAU(radius);
+  assert.ok(Math.abs(theta - 1.25 * Math.PI / 180) < 1e-4);
+  const drawn = sunDisc(theta, D) * half, truly = 2 * D * Math.tan(theta);
+  assert.ok(Math.abs(drawn / truly - 1) < 0.1, `Vega's disc is drawn ${(drawn / truly).toFixed(2)} times its true width`);
+  // A sun far off still shows a disc.
+  assert.equal(sunDisc(1e-6, D), 28);
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test

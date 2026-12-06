@@ -231,6 +231,13 @@ export function bearingOf([x, y, z]) {
 // the stars: the viewscreen's rule (NEAR_PC in js/sky.js).
 export const NEAR_PC = 0.01;
 
+// A sun's disc, as a picture: solid to nine tenths of its radius and fading to nothing at its rim (the stops of a radial
+// gradient, [where, how bright]), so half bright at 0.95 of it. sunDisc is how wide to draw it, `D` units off, for that
+// half-bright edge to land on the sun's true angular radius `theta` (radians), as the viewscreen draws a disc; at least
+// 28 units, so a far sun's disc still shows.
+export const DISC = [[0, 1], [0.9, 1], [1, 0]];
+export const sunDisc = (theta, D) => Math.max(28, 2 * D * Math.tan(theta) / 0.95);
+
 // How a star of apparent magnitude `m` is drawn out the windows, by the viewscreen's own rule (STAR_VS in js/sky.js):
 // from its light against a star at the limit, f = 10^(−0.4 (m − limit)), its light (0 to 1, full from about magnitude
 // 3.5) and its size in CSS pixels (a magnitude 6 star 2.3 px at a fifth of full light, Sirius 14.5 px). The limit, 6.5,
