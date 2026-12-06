@@ -161,6 +161,21 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.goto(base + 'ship.html');
   await decksReady();
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');
+  // E in the dark of a move doesn't open the console she is leaving (the prompt stayed up under the fade, and E opened
+  // the warp scale): she lands where she was going. From the view during a jump, and from a room on the plans (Enter,
+  // then E).
+  for (const plans of [false, true]) {
+    await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
+    await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+    if (plans) { await p.locator('#plan .rm[data-room="5"]').focus(); await p.keyboard.press('Enter'); } // the cargo bay
+    else { await p.locator('#view').focus(); await p.evaluate(() => shipDecks.jump(0, 7)); } // the observation lounge
+    await p.waitForTimeout(100);
+    await p.keyboard.press('e');
+    const to = plans ? 'Cargo bay' : 'Observation lounge', how = plans ? 'Enter on the plans' : 'a jump';
+    await p.waitForFunction(to => shipDecks.room?.name === to, to, { timeout: 5000 }).catch(() => assert.fail(`E in the dark of ${how} opened ${p.url()}, the console she was leaving`));
+    await p.waitForTimeout(600);
+    assert.match(p.url(), /ship\.html$/, `E in the dark of ${how} opened ${p.url()}, the console she was leaving`);
+  }
   // E with no console in front says why, in the prompt's place, for a moment, and to a screen reader by the status line
   // (the line on the view isn't in the page's reading until it shows): on the bridge, beside the captain's chair facing
   // port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in there

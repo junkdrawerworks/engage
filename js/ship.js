@@ -631,13 +631,14 @@ const fadeEl = $('fade');
 // One move at a time: a move asked for while another is still fading takes its place, and the controls come back only
 // once the last one has landed. A lift ride never splits a jump: one asked for in the dark is refused, and one asked for
 // as the fade clears (the lift's decks show at its darkest) waits for it to clear (pendingRide). Any other move first
-// forgets it.
+// forgets it. No console is offered while it fades (E, Open and a tap on a screen would act on where she was), and the
+// new spot's comes up as it clears.
 let moving = null, pendingRide = null;
 function transit(fn, ms = 260) {
   pendingRide = null;
   if (moving) { clearTimeout(moving.t); moving = null; }
   if (still.matches || !ren) { fn(); fading = false; hint(); return; } // nothing to fade with no view
-  fading = true; fadeEl.style.opacity = '1'; hint();
+  fading = true; fadeEl.style.opacity = '1'; showPrompt(null); hint(); // no console is offered in the dark of a move
   const m = moving = { landed: false, t: setTimeout(() => {
     fn(); m.landed = true; fadeEl.style.opacity = '0';
     m.t = setTimeout(() => {
@@ -926,7 +927,9 @@ addEventListener('keydown', e => {
     if (!mine && !e.code.startsWith('Shift')) { const fromPlans = inPlans(document.activeElement); view.focus({ preventScroll: true }); if (fromPlans) bringView(); }
     keys.add(e.code); sound.start(); return;
   }
-  if (e.code === 'KeyE') { e.preventDefault(); if (near) openStation(near); else sayWhy(); return; }
+  // E in the dark of a move does nothing: the console in front is the one she is leaving, and a line about walking up
+  // to one would speak of that room too.
+  if (e.code === 'KeyE') { e.preventDefault(); if (fading) return; if (near) openStation(near); else sayWhy(); return; }
   if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
   if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
 });
@@ -1056,7 +1059,7 @@ function loop(now) {
   // and the moving screens (drawn once, at a moment's values).
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
-  showPrompt(nearStation());
+  showPrompt(fading ? null : nearStation()); // the new spot's console comes up as the fade clears
   placeCam();
   if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);
