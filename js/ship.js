@@ -863,6 +863,9 @@ $('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({
 // What sits under the row along the top of the view sits under it however tall it is (a long name at a large text size
 // takes two lines beside the button).
 new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offsetHeight}px`)).observe($('view-top'));
+// Where the view starts on the page, for a phone on its side, whose view takes the rest of the first screen
+// (css/ship.css): the header above it grows with the text size.
+new ResizeObserver(() => view.style.setProperty('--view-top', `${Math.round(view.getBoundingClientRect().top + scrollY)}px`)).observe(document.querySelector('.top'));
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // or a room on the deck plans has it (P puts it there), from the first moment; the arrows only once the view has it

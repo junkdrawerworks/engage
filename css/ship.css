@@ -15,6 +15,15 @@
    and the pad in it) keeps 24 px from the sides, upright and on a small phone's side alike; from 760 px wide the page's
    own margin already gives it that. */
 @media (pointer: coarse) and (max-width: 759px) { .ship-page .view { margin-inline: 8px; width: auto; } }
+/* A phone on its side, or any short wide screen: a compact header, and the view the rest of the first screen, pad and
+   all, whatever the text size (--view-top is where the view starts on the page, from js/ship.js), with the note on how
+   to walk just below. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ship-page .top { padding-top: calc(6px + var(--safe-t)); padding-bottom: 6px; }
+  .ship-page .top .eyebrow { display: none; }
+  .ship-page .title h1 { margin: 0; font-size: calc(18 * var(--px)); }
+  .ship-page .view { height: calc(100svh - var(--view-top, 60px) - 8px); min-height: 0; }
+}
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .view.locked canvas { cursor: none; }
 .view.drag canvas { cursor: grab; }

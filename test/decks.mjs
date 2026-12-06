@@ -445,6 +445,27 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await ph.close();
 }
 
+// A phone on its side: the header goes compact and the view takes the rest of the first screen, so the pad is whole on
+// it, its foot inside the screen with room to spare, at the usual text size and at Largest (on a small phone it ran
+// 13 px off the bottom, and at Largest on any phone on its side), with nothing scrolling sideways.
+{
+  for (const [w, h, text] of [[844, 390, 'standard'], [740, 360, 'largest']]) {
+    const lc = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await lc.addInitScript(SEED);
+    await lc.addInitScript(t => localStorage.setItem('engage.prefs', JSON.stringify({ text: t })), text);
+    const p = watch(await lc.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(200);
+    const m = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); return { pad: b('pad').bottom, view: b('view').bottom, inner: innerHeight, wide: document.documentElement.scrollWidth > innerWidth, eyebrow: document.getElementById('ship-eyebrow').checkVisibility() }; });
+    assert.ok(m.pad <= m.inner - 8 && m.view <= m.inner, `at ${w} x ${h}, ${text} text, the pad's foot is at ${m.pad} px and the view's at ${m.view} in a screen ${m.inner} px tall`);
+    assert.equal(m.wide, false, `at ${w} x ${h}, ${text} text, the page scrolls sideways`);
+    assert.equal(m.eyebrow, false, `at ${w} x ${h} the header isn't compact`);
+    await lc.close();
+  }
+}
+
 // Swipes near the screen's edges, on a phone with gesture navigation, where a swipe from either side is Back: the page
 // doesn't overscroll sideways (Chrome's own swipe to go back), the view (the drag that looks) and the pad in it keep
 // 24 px from the screen's sides upright and on a small phone's side, and a Back that comes while a finger is on the view
