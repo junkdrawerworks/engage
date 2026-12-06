@@ -901,6 +901,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(s => shipDecks.place(0, s.x + 1.2, s.z, Math.PI / 2), longway); // its screen faces east
   await p.waitForFunction(() => shipDecks.near === 'longway', null, { timeout: 5000 });
   assert.equal(await hint(), null, 'the look hint shows with a console’s prompt');
+  // The arrows too, from the start with nothing clicked, as the note under the view and the Keys card say (they did
+  // nothing until the view was clicked or W pressed): ← held turns her.
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  const yaw0 = (await at()).yaw;
+  await p.keyboard.down('ArrowLeft'); await p.waitForTimeout(500); await p.keyboard.up('ArrowLeft');
+  const turned = (await at()).yaw - yaw0;
+  assert.ok(turned > 0.3, `← held half a second before anything was clicked turned her ${turned.toFixed(2)} rad`);
+  await p.evaluate(() => document.activeElement.blur()); // nothing has the keyboard again, for W
   await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
   await walked('before anything was clicked');
   await p.locator('#plan .rm[data-room="7"] .fl').click({ force: true });
@@ -969,11 +977,12 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await kc.close();
 }
 
-// In a half-screen window the page is one column and scrolls. Until the view is clicked the arrow keys still scroll
-// it; P scrolls to the plans, and a room picked there brings the view back on screen. With the view clicked, the page's
-// own keys (Space, the first key many press in a first-person view, Page Down, End) leave the page where it is while the
-// view is on screen, and scroll it as ever once it has scrolled away; the wheel leaves the page where it is while the
-// mouse is locked to the view, and with the mouse free it still scrolls.
+// In a half-screen window the page is one column and scrolls. The arrows walk and turn her while the view is on screen,
+// clicked or not, and scroll the page once it has scrolled away; P scrolls to the plans, and a room picked there brings
+// the view back on screen. With the view clicked, the page's own keys (Space, the first key many press in a
+// first-person view, Page Down, End) leave the page where it is while the view is on screen, and scroll it as ever once
+// it has scrolled away; the wheel leaves the page where it is while the mouse is locked to the view, and with the mouse
+// free it still scrolls.
 {
   const hc = await browser.newContext({ viewport: { width: 960, height: 800 }, serviceWorkers: 'block' });
   await hc.addInitScript(SEED);
@@ -982,9 +991,12 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   const was = await p.evaluate(() => shipDecks.state);
-  await p.keyboard.press('ArrowDown');
-  await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('ArrowDown no longer scrolls the page before the view is clicked'));
-  assert.deepEqual(await p.evaluate(() => shipDecks.state), was, 'ArrowDown walked before the view was clicked');
+  await p.keyboard.down('ArrowDown'); await p.waitForTimeout(400); await p.keyboard.up('ArrowDown');
+  const backed = await p.evaluate(() => shipDecks.state);
+  assert.ok(Math.hypot(backed.x - was.x, backed.z - was.z) > 0.2, '↓ with the view on screen, before it was clicked, didn’t walk her');
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => scrollY), 0, '↓ with the view on screen scrolled the page');
+  await p.evaluate(() => document.activeElement.blur()); // nothing has the keyboard again, for W
   // Walking with W hands the view the keyboard, as a click would: then Space doesn't scroll the page from under her.
   await p.evaluate(() => scrollTo(0, 0));
   await p.keyboard.press('KeyW');
@@ -994,6 +1006,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => scrollTo(0, 0));
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
+  // Scrolled away from the view, the arrows scroll the page and don't move her.
+  await p.waitForTimeout(400);
+  const away = await p.evaluate(() => [shipDecks.state, scrollY]);
+  await p.keyboard.press('ArrowUp');
+  await p.waitForFunction(y => scrollY < y, away[1], { timeout: 3000 }).catch(() => assert.fail('↑ with the view scrolled away didn’t scroll the page'));
+  await p.waitForTimeout(400);
+  const up = await p.evaluate(() => scrollY);
+  await p.keyboard.press('ArrowDown');
+  await p.waitForFunction(y => scrollY > y, up, { timeout: 3000 }).catch(() => assert.fail('↓ with the view scrolled away didn’t scroll the page'));
+  assert.deepEqual(await p.evaluate(() => shipDecks.state), away[0], 'the arrows moved her with the view scrolled away');
   await p.locator('#plan .rm[data-room="7"] .fl').click({ force: true });
   await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room picked on the plans left the view off screen (top ${await p.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px)`));

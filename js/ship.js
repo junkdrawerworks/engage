@@ -894,11 +894,14 @@ new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offs
 new ResizeObserver(() => view.style.setProperty('--view-top', `${Math.round(view.getBoundingClientRect().top + scrollY)}px`)).observe(document.querySelector('.top'));
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
-// or a room on the deck plans has it (P puts it there), from the first moment; the arrows only once the view has it
-// (clicked, or the mouse locked to it), so until then they still scroll the page. Walking with W A S D hands the view
-// the keyboard, as a click would, and from the plans brings it back on screen if they had scrolled it away.
+// or a room on the deck plans has it (P puts it there), from the first moment. The arrows go by the rule the page's own
+// keys go by (below): while the view is on screen, or the mouse is locked to it, they walk and turn her from the first
+// moment too; scrolled away from it (to the plans below it, in one column) they scroll the page, clicked or not. Walking
+// with W A S D or the arrows hands the view the keyboard, as a click would, and from the plans brings it back on screen
+// if they had scrolled it away.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
+const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // The page's own keys do nothing aboard, but while the view has the keyboard and is on screen they don't scroll the page
 // out from under you either (Space is the first key many press in a first-person view). Scrolled away from it (to the
 // plans below it, in one column), they scroll the page as ever, back to it among other places.
@@ -911,11 +914,12 @@ addEventListener('keydown', e => {
   if (typing(e) || cardOpen()) return;
   const mine = active || locked();
   if (mine && PAGE.has(e.code) && (locked() || onScreen())) { e.preventDefault(); return; }
+  if (ARROWS.has(e.code) && !locked() && !onScreen()) return;
   if (e.repeat && !WALK.has(e.code)) return;
-  if (!mine && !(LETTERS.has(e.code) && free())) return;
+  if (!mine && !((LETTERS.has(e.code) || ARROWS.has(e.code)) && free())) return;
   if (WALK.has(e.code)) {
     e.preventDefault();
-    if (!mine && e.code.startsWith('Key')) { const fromPlans = inPlans(document.activeElement); view.focus({ preventScroll: true }); if (fromPlans) bringView(); }
+    if (!mine && !e.code.startsWith('Shift')) { const fromPlans = inPlans(document.activeElement); view.focus({ preventScroll: true }); if (fromPlans) bringView(); }
     keys.add(e.code); sound.start(); return;
   }
   if (e.code === 'KeyE') { e.preventDefault(); if (near) openStation(near); else sayWhy(); return; }
