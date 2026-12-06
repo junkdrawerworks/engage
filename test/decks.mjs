@@ -129,6 +129,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => { shipDecks.place(2, 40.5, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW'); });
   const held = await p.evaluate(() => shipDecks.state);
   assert.ok(held.x <= 42 - 0.29 && held.x > 40, `walked through the bulkhead to ${held.x}`);
+  // Pressed against it with W held, she goes nowhere, and her eye doesn't bob as if she walked (it bobbed its full 5 cm
+  // while she stood pinned against a wall or a desk, and where she stood was saved every 2 s).
+  await p.evaluate(() => shipDecks.place(2, 41.68, 13, -Math.PI / 2));
+  await p.waitForTimeout(300);
+  await p.keyboard.down('KeyW');
+  const pinned = await p.evaluate(() => new Promise(r => { const out = []; const f = () => { out.push(shipDecks.eye); if (out.length < 12) requestAnimationFrame(f); else r(out); }; requestAnimationFrame(f); }));
+  await p.keyboard.up('KeyW');
+  assert.ok(Math.max(...pinned) - Math.min(...pinned) < 0.002, `her eye bobs while she walks into a wall and goes nowhere: ${Math.min(...pinned).toFixed(4)} to ${Math.max(...pinned).toFixed(4)} m`);
   // Slow frames don't slow her: two seconds of W down the command spine in frames of a tenth of a second (10 a second)
   // cover what they do at 60 a second, and end inside the spine. (She moves in short steps, so the walls still hold.)
   const legs = await p.evaluate(() => [1 / 60, 0.1].map(dt => { shipDecks.place(0, 8, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW', dt); return { ...shipDecks.state, room: shipDecks.room?.name }; }));

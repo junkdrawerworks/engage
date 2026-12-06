@@ -677,15 +677,19 @@ function step(dt) {
   if (m < 0.02) return 0;
   const run = k.has('ShiftLeft') || k.has('ShiftRight'), v = (run ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
   mx = mx / m * dist; mz = mz / m * dist;
-  const n = Math.ceil(dist / 0.12), dk = PLAN[P.d], { segs, cols } = ship.decks[P.d];
+  const n = Math.ceil(dist / 0.12), dk = PLAN[P.d], { segs, cols } = ship.decks[P.d], x0 = P.x, z0 = P.z;
   for (let i = 0; i < n; i++) {
     const ox = P.x, oz = P.z;
     P.x += mx / n; P.z += mz / n;
     pushOut(P, segs, cols, RAD);
     if (dk.cell(Math.floor(P.x), Math.floor(P.z)) < 0) { P.x = ox; P.z = oz; }
   }
+  // What she really covered: pressed against a wall or a desk she goes nowhere, so her eye doesn't bob as if she walked
+  // and there's nothing new to keep; sliding along one, she bobs at the pace she goes.
+  const got = Math.hypot(P.x - x0, P.z - z0);
+  if (got < 1e-4) return 0;
   moved = true;
-  return dist;
+  return got;
 }
 
 // The console in front of you, if any: in the room you're in, its screen within reach, you on its screen's side and
