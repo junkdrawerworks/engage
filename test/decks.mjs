@@ -1027,6 +1027,36 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await uc.close();
 }
 
+// A spot saved inside the furniture (a stale save, or any save once a seat or a console moves) is settled as the decks
+// open: in the ready room clear of The long way home's desk, where W walked her through its wall into the briefing
+// room, and at the transporter room's arrival spot rather than the middle of its platform, where she was held fast.
+// And when the browser won't keep where she stands, a line under the view says so, until it can again.
+{
+  const { PLAN, wallSegments, clearance } = await import('../js/ship-plan.js');
+  for (const [d, x, z, yaw, name] of [[0, 28.42, 9.4, Math.PI / 2, 'Ready room'], [2, 9, 6.2, 0, 'Transporter room']]) {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    await c.addInitScript(s => localStorage.setItem('engage.ship', JSON.stringify(s)), { d, x, z, yaw, pitch: 0 });
+    const p = watch(await c.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    const s = await p.evaluate(() => ({ ...shipDecks.state, room: shipDecks.room?.name, boxes: shipDecks.furniture() }));
+    const gap = clearance(s.x, s.z, wallSegments(PLAN[d]), s.boxes);
+    assert.ok(s.d === d && s.room === name && gap >= 0.3 - 1e-6, `a spot saved inside the furniture at ${x}, ${z} on deck ${d + 1} opened at ${s.x.toFixed(2)}, ${s.z.toFixed(2)} in ${s.room}, ${gap.toFixed(2)} m clear`);
+    await p.evaluate(() => shipDecks.walk(1, 'KeyW'));
+    assert.equal(await p.evaluate(() => shipDecks.room?.name), name, `a second of W from the spot saved at ${x}, ${z} carried her through a wall`);
+    if (d === 0) {
+      assert.equal(await p.locator('#unsaved').isVisible(), false, 'a line says where she stands isn’t kept, though it is');
+      await p.evaluate(() => { window.setItemWas = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('No', 'SecurityError'); }; shipDecks.jump(0, 7); });
+      await p.waitForFunction(() => document.getElementById('unsaved')?.checkVisibility(), null, { timeout: 5000 }).catch(() => assert.fail('a jump the browser wouldn’t keep said nothing'));
+      assert.equal(await p.locator('#unsaved').innerText(), 'This browser isn’t letting the decks save: where you stand won’t be kept.');
+      await p.evaluate(() => { Storage.prototype.setItem = setItemWas; shipDecks.jump(0, 5); });
+      await p.waitForFunction(() => !document.getElementById('unsaved').checkVisibility(), null, { timeout: 5000 }).catch(() => assert.fail('the line stayed once where she stands was kept again'));
+    }
+    await c.close();
+  }
+}
+
 // In a half-screen window the page is one column and scrolls. The arrows walk and turn her while the view is on screen,
 // clicked or not, and scroll the page once it has scrolled away; P scrolls to the plans, and a room picked there brings
 // the view back on screen. With the view clicked, the page's own keys (Space, the first key many press in a

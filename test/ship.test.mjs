@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt, settle, clearance } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -222,6 +222,48 @@ test('a walker is held out of the walls and the furniture', () => {
   const r = { x: 36, z: 13 };
   pushOut(r, segs, []);
   assert.deepEqual([r.x, r.z], [36, 13]);
+});
+
+// The ship built for real from js/ship-build.js with three.js, no page, once, for the tests that need its furniture.
+let builtShip = null;
+async function built() {
+  if (builtShip) return builtShip;
+  const ctx = { exports: {}, module: {} };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../js/three.min.js', import.meta.url), 'utf8'), ctx);
+  const THREE = ctx.exports, { buildShip } = await import('../js/ship-build.js'), M = () => new THREE.MeshBasicMaterial();
+  return (builtShip = buildShip(THREE, new THREE.Scene(), { screen: M, station: M, sign: M, dot: null, plasma: new THREE.Texture() }));
+}
+
+// A saved spot inside the furniture (a stale save, or any save once a seat or a console moves) walked her through its
+// wall into the next room, or held her fast. On load it is settled: kept where a body fits, else the nearest spot
+// within a metre in the same room where one does, else that room's arrival spot.
+test('a saved spot is settled where she fits', async () => {
+  const cols = (await built()).decks.map(dk => dk.cols), segs = PLAN.map(wallSegments);
+  const room = s => PLAN[s.d].rooms[PLAN[s.d].cell(Math.floor(s.x), Math.floor(s.z))]?.name;
+  const clear = s => clearance(s.x, s.z, segs[s.d], cols[s.d]);
+  // Inside The long way home's desk in the ready room: beside it, in the ready room, facing as she was.
+  const desk = settle({ d: 0, x: 28.42, z: 9.4, yaw: 1.2, pitch: 0.2 }, cols);
+  assert.equal(room(desk), 'Ready room');
+  assert.ok(clear(desk) >= 0.3 - 1e-9 && Math.hypot(desk.x - 28.42, desk.z - 9.4) <= 1, `the desk's spot settled at ${JSON.stringify(desk)}, ${clear(desk).toFixed(3)} m clear`);
+  assert.deepEqual([desk.yaw, desk.pitch], [1.2, 0.2]);
+  // The middle of the transporter platform, 2 m in from its edge: the room's arrival spot, facing the pads.
+  const pads = settle({ d: 2, x: 9, z: 6.2, yaw: 0, pitch: 0.3 }, cols);
+  assert.equal(room(pads), 'Transporter room');
+  assert.deepEqual(pads, { d: 2, ...PLAN[2].spawn[2], pitch: 0 });
+  // On a wall line: just inside the room whose square it is in.
+  const wall = settle({ d: 0, x: 14, z: 9, yaw: 0, pitch: 0 }, cols);
+  assert.equal(room(wall), 'Lift');
+  assert.ok(Math.abs(wall.x - 14.3) < 0.01 && wall.z === 9, JSON.stringify(wall));
+  // A spot where she fits is kept as it was, the pitch held to what the mouse can look and a yaw that isn't a number
+  // the room's arrival one.
+  assert.deepEqual(settle({ d: 0, x: 37.4, z: 13.3, yaw: 2, pitch: 3.1 }, cols), { d: 0, x: 37.4, z: 13.3, yaw: 2, pitch: 1.35 });
+  assert.deepEqual(settle({ d: 0, x: 37.4, z: 13.3, yaw: 'x', pitch: -9 }, cols), { d: 0, x: 37.4, z: 13.3, yaw: PLAN[0].spawn[1].yaw, pitch: -1.35 });
+  assert.equal(settle({ d: 0, x: 37.4, z: 13.3, yaw: 2, pitch: NaN }, cols).pitch, 0);
+  // Not a spot in a room aboard: off the grid, between rooms, not a number, no such deck, or no save at all.
+  for (const s of [{ d: 0, x: 99, z: 9 }, { d: 0, x: 2, z: 2 }, { d: 0, x: NaN, z: 9 }, { d: 0, x: 10, z: Infinity }, { d: 7, x: 10, z: 13 }, { d: 0.5, x: 10, z: 13 }, { x: 10, z: 13 }, null, 'x', [], 42]) assert.equal(settle(s, cols), null, JSON.stringify(s));
+  // Every room's arrival spot fits, and is kept as it is.
+  for (const dk of PLAN) dk.spawn.forEach((a, i) => assert.deepEqual(settle({ d: dk.di, ...a, pitch: 0 }, cols), { d: dk.di, ...a, pitch: 0 }, `${dk.rooms[i].name}'s arrival spot moved`));
 });
 
 test('her bow points where the viewscreen looks, and her axes are square', () => {

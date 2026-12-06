@@ -5,14 +5,14 @@
 // the plans. Where you stand is kept under engage.ship, so coming back finds you where you left.
 /* global THREE */
 import { setUpRoom, typing, cardOpen } from './room.js';
-import { keep, watch } from './store.js';
+import { keep, unkept, watch } from './store.js';
 import { readShip, withRegistry } from './myship.js';
 import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -90,7 +90,6 @@ setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D'
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
-const num = x => typeof x === 'number' && Number.isFinite(x);
 // By the bridge's rules (js/ship-plan.js), and asked again once the catalogue is in, to drop a star it hasn't got.
 const bridgeState = () => ({ ...outsideFrom(read(BRIDGE), cat?.count), ship: readShip() });
 let cat = null;
@@ -493,13 +492,22 @@ function addPlanet(map) {
 // ---------- Where you are ----------
 // A first visit: on the bridge behind the captain's chair, facing the bow and a little to starboard, so the chair, the
 // helm and ops are before you with the windows and the planet below beyond them.
+// Coming back, where you stood, settled clear of anything that stands there now (settle in js/ship-plan.js).
 const P = { d: 0, x: 37.4, z: 13.3, yaw: yawToward(1, 0.38), pitch: -0.1 };
-{
-  const s = read(KEY);
-  if (s && Number.isInteger(s.d) && PLAN[s.d] && num(s.x) && num(s.z) && PLAN[s.d].cell(Math.floor(s.x), Math.floor(s.z)) >= 0) Object.assign(P, { d: s.d, x: s.x, z: s.z, yaw: num(s.yaw) ? s.yaw : P.yaw, pitch: num(s.pitch) ? s.pitch : 0 });
-}
-let curRoom = -1, moved = false, lastKept = 0;
-const save = () => { keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3), yaw: +P.yaw.toFixed(4), pitch: +P.pitch.toFixed(4) }); moved = false; lastKept = performance.now(); };
+Object.assign(P, settle(read(KEY), ship.decks.map(dk => dk.cols), RAD));
+// Where you stand is kept now and then (every 2 s while you move, at every jump or ride, on leaving). When the browser
+// won't keep it, a line under the view says so, in the bridge's words, until it can again.
+let curRoom = -1, moved = false, lastKept = 0, unsaved = '';
+const unsavedEl = Object.assign(document.createElement('p'), { className: 'unsaved', id: 'unsaved', hidden: true });
+$('walk-note').after(unsavedEl);
+const save = () => {
+  const why = keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3), yaw: +P.yaw.toFixed(4), pitch: +P.pitch.toFixed(4) });
+  moved = false; lastKept = performance.now();
+  if (why === unsaved) return;
+  unsaved = why;
+  unsavedEl.textContent = unkept(why, 'the decks', 'where you stand');
+  unsavedEl.hidden = !why;
+};
 addEventListener('pagehide', save);
 
 // ---------- The plans and the card beside them ----------

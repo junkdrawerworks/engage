@@ -294,6 +294,45 @@ export function wallSegments(dk) {
   return segs;
 }
 
+// How far (x, z) is from the nearest wall line near it (`segs`, as wallSegments gives them) and the nearest box of
+// `cols`, in metres (a wall more than a square off counts as a square off).
+export function clearance(x, z, segs, cols) {
+  const gap = ([x0, z0, x1, z1]) => Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z)));
+  let least = 1;
+  const ix = Math.floor(x), iz = Math.floor(z);
+  for (let a = ix - 1; a <= ix + 1; a++) for (let b = iz - 1; b <= iz + 1; b++) for (const s of segs.get(`${a},${b}`) || []) least = Math.min(least, gap(s));
+  for (const c of cols) least = Math.min(least, gap(c));
+  return least;
+}
+
+// Where she stands, from engage.ship as it was kept (`save`: { d, x, z, yaw, pitch }), with `cols` each deck's boxes she
+// can't walk through: kept where a body of radius `rad` fits (in a room, and `rad` from every wall line and box), else
+// the nearest spot within a metre in the same room where one does (looked for in rings 5 cm apart), else that room's
+// arrival spot, facing as you arrive. A save inside a piece of furniture, which an old save becomes when the furniture
+// moves, otherwise walks her through its wall into the next room or holds her fast. The yaw is kept if it is a number
+// (else the room's arrival one) and the pitch held to what the mouse can look (±1.35). Null for a save that isn't a
+// spot in a room aboard: the first visit's start then stands.
+const WALLS = [];
+export function settle(save, cols, rad = 0.3) {
+  const s = save && typeof save === 'object' && !Array.isArray(save) ? save : {}, num = v => typeof v === 'number' && Number.isFinite(v);
+  const dk = Number.isInteger(s.d) ? PLAN[s.d] : null;
+  if (!dk || !num(s.x) || !num(s.z)) return null;
+  const room = dk.cell(Math.floor(s.x), Math.floor(s.z));
+  if (room < 0) return null;
+  const segs = WALLS[s.d] || (WALLS[s.d] = wallSegments(dk)), boxes = cols?.[s.d] || [], arrive = dk.spawn[room];
+  const fits = (x, z) => dk.cell(Math.floor(x), Math.floor(z)) === room && clearance(x, z, segs, boxes) >= rad - 1e-9;
+  const yaw = num(s.yaw) ? s.yaw : arrive.yaw, pitch = num(s.pitch) ? Math.max(-1.35, Math.min(1.35, s.pitch)) : 0;
+  if (fits(s.x, s.z)) return { d: s.d, x: s.x, z: s.z, yaw, pitch };
+  for (let i = 1; i <= 20; i++) {
+    const r = i * 0.05, n = Math.ceil(2 * Math.PI * r / 0.05);
+    for (let k = 0; k < n; k++) {
+      const a = 2 * Math.PI * k / n, x = s.x + r * Math.cos(a), z = s.z + r * Math.sin(a);
+      if (fits(x, z)) return { d: s.d, x, z, yaw, pitch };
+    }
+  }
+  return { d: s.d, x: arrive.x, z: arrive.z, yaw: arrive.yaw, pitch: 0 };
+}
+
 // ---------- Outside ----------
 
 // The ship's axes in the catalogue's (x toward the March equinox, z toward the north celestial pole): her bow points
