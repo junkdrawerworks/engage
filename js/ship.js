@@ -14,6 +14,7 @@ import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
 import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
+import { guardEdges } from './edge-guard.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000;
@@ -735,8 +736,23 @@ function openStation(st) {
   if (!st) return;
   save();
   sound.blip(660);
-  location.href = hrefFor(st.id);
+  go(hrefFor(st.id));
 }
+// Leaving for a room. Within a second of a finger on the view or the pad, the edge guard's history entry for a slip is
+// the current one (see guardEdges below): the room takes its place rather than going on top of it, so Back from the room
+// comes straight back here and one more Back leaves the decks, as without the guard.
+function go(href) {
+  if (history.state?.__edgeGuard) location.replace(href); else location.href = href;
+}
+// The same for a link followed with a plain click or tap (Open, a console's link in the card, the Bridge link, the
+// footer's): the click goes on to the link's own listeners (Open's saves where she stands).
+document.addEventListener('click', e => {
+  if (!history.state?.__edgeGuard || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest?.('a[href]');
+  if (!a || a.target || a.hasAttribute('download') || (a.hash && a.pathname === location.pathname && a.origin === location.origin)) return;
+  e.preventDefault();
+  go(a.href);
+}, true);
 // A tap on a phone at (x, y) on the view: on a console's screen in the room you stand in, and in its reach, it opens
 // that console's room, as E does. The ray goes from where her eye is now, the frame not yet drawn.
 const ray = new THREE.Raycaster(), tapAt = new THREE.Vector2();
@@ -837,6 +853,10 @@ const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = p
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse || !ren;
+// On a phone with gesture navigation a swipe from either side of the screen is Back. A Back that comes while a finger is
+// on the view or the pad, or within a second of the browser taking the touch from it, is a slip: she stays where she is
+// (the house kit's js/edge-guard.js, which holds one history entry for a slip in that time and none otherwise).
+if (coarse && ren) guardEdges({ surfaces: [cv, padEl] });
 if (coarse) {
   $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck. The deck plans below take you to any room.';
   $('plans-how').textContent = 'Tap a room to go there.';

@@ -209,5 +209,6 @@ Save a copy writes one JSON file, and every file in this format will keep restor
 - `js/ship-plan.js`: the ship's plan, rooms, doors and which rooms off the bridge have a console where, and everything worked out from it: walls, where you arrive in each room, the deck plans as SVG, keeping a walker out of the walls, and her axes against the sky. Pure, checked by `test/ship.test.mjs`.
 - `js/ship-build.js`: builds the decks in 3D from the plan: floors, walls, windows, doors, lights and each room's furniture.
 - `js/three.min.js`: [three.js](https://threejs.org/) r128 (MIT licence, its notice at the top of the file), which draws the decks.
+- `js/edge-guard.js`: the junkdrawer.works kit's guard for swipes near a phone's edges, where Android's gesture navigation takes a swipe from either side as Back: on the decks a Back that comes while a finger is on the view or the pad, or just after the browser takes the touch from it, leaves you where you were.
 - `fonts/`: Chakra Petch and IBM Plex Sans (SIL Open Font License), served from here so nothing loads from elsewhere.
 - `sw.js`: keeps a copy for using offline.

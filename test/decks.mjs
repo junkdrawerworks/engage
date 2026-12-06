@@ -445,6 +445,65 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await ph.close();
 }
 
+// Swipes near the screen's edges, on a phone with gesture navigation, where a swipe from either side is Back: the page
+// doesn't overscroll sideways (Chrome's own swipe to go back), the view (the drag that looks) and the pad in it keep
+// 24 px from the screen's sides upright and on a small phone's side, and a Back that comes while a finger is on the view
+// or the pad, or within a second of the browser taking the touch from it, is a slip that leaves her where she was. At
+// any other time one Back leaves. A room opened from a console within that second (a finger just off the pad) takes the
+// slip's history entry, so Back from the room comes straight back to the decks, and one more Back leaves them.
+{
+  const ec = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await ec.addInitScript(SEED);
+  const p = watch(await ec.newPage());
+  const cdp = await ec.newCDPSession(p);
+  const tap = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+  const middle = async sel => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  // The page before the decks is on another origin, as a page Back leads to usually is (Back to this origin's picture of
+  // the icon, which can't take part in the pages' cross-fade, raises an error about it).
+  const before = base.replace('localhost', '127.0.0.1') + 'icon.svg';
+  await p.goto(before);
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.deepEqual(await p.evaluate(() => [getComputedStyle(document.documentElement).overscrollBehaviorX, getComputedStyle(document.getElementById('view')).touchAction]), ['none', 'none'], 'the page overscrolls sideways, or the view takes the browser’s gestures');
+  for (const [w, h] of [[390, 844], [360, 780], [740, 360]]) {
+    await p.setViewportSize({ width: w, height: h });
+    const [l, r] = await p.evaluate(() => { const v = document.getElementById('view').getBoundingClientRect(); return [v.left, innerWidth - v.right]; });
+    assert.ok(l >= 24 && r >= 24, `at ${w} x ${h} the view is ${l} px from the screen's left and ${r} px from its right`);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2)); // the command spine, nothing to open in front
+  await p.locator('#view').scrollIntoViewIfNeeded();
+  await tap(...await middle('#view'));
+  const here = await p.evaluate(() => shipDecks.state);
+  await p.evaluate(() => { const cv = document.getElementById('ship-view'), b = cv.getBoundingClientRect(), at = { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: b.left + 30, clientY: b.top + b.height / 2 }; cv.dispatchEvent(new PointerEvent('pointerdown', at)); cv.dispatchEvent(new PointerEvent('pointercancel', at)); });
+  await p.goBack();
+  await p.waitForTimeout(300);
+  assert.match(p.url(), /ship\.html$/, 'a Back just after the browser took a touch from the view left the decks');
+  assert.deepEqual(await p.evaluate(() => shipDecks.state), here, 'a Back just after the browser took a touch from the view moved her');
+  await p.waitForFunction(() => !history.state?.__edgeGuard, null, { timeout: 3000 }).catch(() => assert.fail('the slip’s history entry stayed'));
+  await p.waitForTimeout(300);
+  await p.goBack();
+  assert.equal(p.url(), before, 'one Back a moment after the slip didn’t leave the decks');
+  // A room opened from a console within a second of a finger on the pad, and Back from it.
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await p.locator('#view').scrollIntoViewIfNeeded();
+  await tap(...await middle('#pad')); // the middle of the pad: she doesn't move
+  assert.ok(await p.evaluate(() => !!history.state?.__edgeGuard), 'no slip’s entry after a finger on the pad');
+  await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), tap(...await middle('#prompt-go'))]);
+  await p.waitForFunction(() => window.warpScale, null, { timeout: 15000 });
+  await p.waitForTimeout(500); // as long as a person takes to look, and the page's arrival to settle
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(async () => assert.fail(`Back from the warp scale reached ${p.url()}`));
+  assert.equal(await p.evaluate(() => shipDecks.near), 'warp', 'Back from the warp scale didn’t find her at its console');
+  await p.goBack();
+  assert.equal(p.url(), before, 'Back from a room opened just after a finger on the pad took two Backs to leave the decks');
+  await ec.close();
+}
+
 // On a phone the console's prompt and the lift's three decks sit across the top of the view, under the room's badge:
 // inside the view, clear of the pad, at 390 and 360 px wide and at the usual text size and Bridge settings' largest.
 // Each deck's button is whole and at least 44 px each way, so a tap on 3 rides to deck 3 (a phone has no number keys).

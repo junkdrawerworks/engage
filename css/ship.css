@@ -11,6 +11,10 @@
 .view { position: relative; width: 100%; height: min(72svh, 640px); min-height: 320px; border-radius: 20px; overflow: hidden; border: var(--bw) solid var(--line-strong);
   background: #02040a; touch-action: none; user-select: none; -webkit-user-select: none; }
 @media (min-width: 1000px) { .view { height: clamp(460px, calc(100svh - 150px), 860px); } }
+/* On a phone a swipe that starts near either side of the screen can be Android's Back: the view (the drag that looks,
+   and the pad in it) keeps 24 px from the sides, upright and on a small phone's side alike; from 760 px wide the page's
+   own margin already gives it that. */
+@media (pointer: coarse) and (max-width: 759px) { .ship-page .view { margin-inline: 8px; width: auto; } }
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .view.locked canvas { cursor: none; }
 .view.drag canvas { cursor: grab; }
@@ -74,13 +78,17 @@
 .lift-pick button:hover { border-color: var(--cyan); }
 /* At a larger text size most names wrap somewhere, so each deck's number sits over its name, and all three read alike. */
 :root[data-text] .lift-pick button b, :root[data-text] .deck-tabs button b { display: block; margin: 0; }
-/* In a narrow view the three decks share its width, whatever the pointer. */
+/* In a narrow view the three decks share its width, whatever the pointer: each its name's width and an equal part of
+   what's left, so "3 Engineering" keeps to one line in a 390 px phone's view. None gets narrower than its longest word:
+   a name that doesn't fit goes under its number, and only "Engineering" breaks, at its soft hyphen (on the narrowest
+   phones, at the largest text size, any name may break rather than run out of the bar). */
 @media (max-width: 480px) {
   .lift-k { display: none; }
   .lift-pick { left: 12px; right: 12px; transform: none; gap: 4px; padding: 4px; }
-  .lift-pick button { flex: 1 1 0; min-width: 0; padding: 4px 3px; }
+  .lift-pick button { flex: 1 1 auto; padding: 4px 3px; overflow-wrap: break-word; }
 }
-.coarse .lift-pick button { flex: 1 1 0; min-width: 0; padding: 4px 3px; }
+.coarse .lift-pick button { flex: 1 1 auto; padding: 4px 3px; overflow-wrap: break-word; }
+@media (max-width: 339px) { .lift-pick button, .coarse .lift-pick button { min-width: 0; overflow-wrap: anywhere; } }
 
 /* A phone's walking pad */
 .pad { position: absolute; left: 14px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; border: var(--bw) solid var(--line-strong); background: rgba(5, 7, 13, 0.45); touch-action: none; }
@@ -92,7 +100,8 @@
 /* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. */
 @media (max-width: 480px) {
   .prompt-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .prompt-go { padding: 0 12px; letter-spacing: 0.04em; } /* Take the helm leaves its line room */
+  .station-prompt { gap: 8px; padding-left: 10px; }
+  .prompt-go { padding: 0 10px; letter-spacing: 0.04em; } /* Take the helm leaves its line room */
 }
 .walk-note { margin: 8px 2px 0; color: var(--muted); font-size: calc(13 * var(--px)); }
 
