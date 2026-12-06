@@ -341,6 +341,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await decksReady();
   assert.deepEqual(await p.evaluate(() => shipDecks.outside), { star: 'Sol', planet: 'Earth', at: 0 }, 'a star past the catalogue’s end isn’t Sol');
   assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Earth orbit$/i);
+  // On a wide monitor the view widens with the window, the side column staying 380 px wide: at 1920 x 1080 it stopped at
+  // a near-square 878 x 860, with 300 px of empty page either side.
+  await p.setViewportSize({ width: 1920, height: 1080 });
+  const wide = await p.evaluate(() => { const v = document.getElementById('view').getBoundingClientRect(), s = document.querySelector('.side').getBoundingClientRect(); return { w: v.width, h: v.height, side: s.width, left: v.left, right: innerWidth - s.right }; });
+  assert.ok(wide.w / wide.h > 1.5 && Math.abs(wide.side - 380) < 0.5 && Math.abs(wide.left - wide.right) < 1, `at 1920 x 1080 the view is ${Math.round(wide.w)} x ${Math.round(wide.h)} beside a column ${wide.side} px wide, ${Math.round(wide.left)} px in from the left and ${Math.round(wide.right)} px from the right`);
   // On a phone: no sideways scroll, a pad to walk with, and Open to tap at a console.
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');

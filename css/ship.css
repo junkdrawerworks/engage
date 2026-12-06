@@ -1,6 +1,8 @@
 /* The decks. Builds on css/app.css and the survey's header from css/survey.css. */
 
-.ship-page .top, .ship-page main { max-width: 1320px; }
+/* Wider than the other rooms: on a wide monitor the view, which is the room, grows with the window (to about 1400 x 860
+   at 1920 x 1080) while the column beside it stays 380 px. */
+.ship-page .top, .ship-page main { max-width: 1840px; }
 .aboard { display: grid; gap: 14px; margin-top: 4px; }
 @media (min-width: 1000px) { .aboard { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; } }
 
