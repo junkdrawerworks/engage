@@ -804,9 +804,11 @@ cv.addEventListener('pointerup', e => {
   if (d?.tap && e.pointerId === d.id && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 10 && e.timeStamp - d.t0 < 350) tapped(e.clientX, e.clientY);
 });
 cv.addEventListener('pointercancel', endDrag);
-if (ren) view.tabIndex = 0; // with nothing to draw, there's nothing there to walk with the keys
-view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a console showing a room, tap it; in a lift, tap a deck.'
-  : 'Your ship in first person. W A S D walk, Shift runs and the left and right arrows turn. Click to look with the mouse; Esc frees it. At a console showing a room, E opens it.');
+// The view takes keys of its own (W A S D, E, the deck numbers, the arrows), so it is an application: a screen reader
+// hands them on rather than keeping them for its own reading keys. Its name is short; how to walk is in the note under
+// it, its description. With nothing to draw, there's nothing there to walk with the keys (see the end).
+if (ren) { view.tabIndex = 0; view.setAttribute('role', 'application'); view.setAttribute('aria-describedby', 'walk-note'); }
+view.setAttribute('aria-label', 'Your ship, in first person');
 view.addEventListener('focus', () => { active = true; });
 // Anything else taking the keyboard (the Keys card's close button among them) frees the mouse and stops her.
 view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });

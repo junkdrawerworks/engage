@@ -656,6 +656,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await ax('#deck-tabs button[data-deck="0"]'), ['button', 'Deck 1, Command', '']);
   assert.deepEqual((await ax('#deck-tabs')).slice(0, 2), ['group', 'Show the plan of a deck']);
   assert.deepEqual((await ax('aside.side')).slice(0, 2), ['complementary', 'Where you are, and the deck plans']);
+  // The view takes keys of its own, so it is an application (a screen reader then hands them on rather than keeping
+  // them for its reading keys), named shortly and described by the note under it: its name was its whole instructions.
+  assert.deepEqual(await ax('#view'), ['application', 'Your ship, in first person', await p.locator('#walk-note').textContent()]);
   const { ROOMS: LIST } = await import('../js/rooms.js');
   assert.deepEqual(await ax('#here-aboard a[data-room="radio"]'), ['link', 'Subspace radio', LIST.find(r => r.id === 'radio').line]);
   await p.click('#deck-tabs button[data-deck="0"]');
@@ -945,6 +948,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#loading').innerText(), 'This browser can’t draw the decks (they need WebGL). The deck plans still take you to any room, and each room’s consoles are listed beside them.');
   for (const sel of ['#ship-view', '#pad', '#look-hint']) assert.equal(await p.locator(sel).isVisible(), false, `${sel} shows without WebGL`);
   assert.doesNotMatch(await p.locator('#walk-note').innerText(), /W A S D|pad|drag/, 'the note under the view tells you to walk without WebGL');
+  assert.deepEqual(await p.locator('#view').evaluate(v => [v.getAttribute('role'), v.getAttribute('aria-label'), v.tabIndex]), [null, 'Your ship. This browser can’t draw the decks.', -1], 'without WebGL the empty view is offered as something to walk with the keys');
   assert.equal(await p.locator('#plan .rm').count(), 9);
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
   assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm']);
