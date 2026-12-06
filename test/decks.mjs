@@ -185,6 +185,15 @@ const LOCK = () => {
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   await p.waitForTimeout(500);
   await walked('after a lift button');
+  // Walking, her eye bobs a little; stopped, it settles back to 1.62 m.
+  const eyes = async () => p.evaluate(() => new Promise(r => { const out = []; const f = () => { out.push(shipDecks.eye); if (out.length < 12) requestAnimationFrame(f); else r(out); }; requestAnimationFrame(f); }));
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.keyboard.down('KeyW');
+  const bobbing = await eyes();
+  await p.keyboard.up('KeyW');
+  assert.ok(bobbing.some(y => Math.abs(y - 1.62) > 0.002), `no bob as she walked: ${bobbing}`);
+  await p.waitForTimeout(500);
+  assert.ok(Math.abs(await p.evaluate(() => shipDecks.eye) - 1.62) < 1e-9, 'her eye stayed off level after she stopped');
   // With the sound off, nothing says it played: not the doors opening, not the lift.
   await p.evaluate(() => { window.engageHeard = []; shipDecks.place(0, 28, 13, -Math.PI / 2); });
   await p.waitForTimeout(300);
@@ -267,6 +276,22 @@ const LOCK = () => {
   await p.mouse.wheel(0, 400);
   await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('the wheel no longer scrolls the page with the mouse free'));
   await hc.close();
+}
+
+// With Reduce motion her eye doesn't bob as she walks.
+{
+  const rc = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  await rc.addInitScript(SEED);
+  const p = watch(await rc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.keyboard.down('KeyW');
+  const eyes = await p.evaluate(() => new Promise(r => { const out = []; const f = () => { out.push(shipDecks.eye); if (out.length < 12) requestAnimationFrame(f); else r(out); }; requestAnimationFrame(f); }));
+  await p.keyboard.up('KeyW');
+  assert.ok(await p.evaluate(() => shipDecks.state.x) > 8.5, 'she didn’t walk');
+  assert.ok(eyes.every(y => Math.abs(y - 1.62) < 1e-9), `her eye bobbed with Reduce motion on: ${eyes}`);
+  await rc.close();
 }
 
 // Opened first, straight from a link, the decks keep Engage's offline copy: with no network and the server down, they

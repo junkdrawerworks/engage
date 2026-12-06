@@ -649,12 +649,14 @@ function resize() {
 new ResizeObserver(resize).observe(view);
 resize();
 
-let ready = false, last = performance.now(), t = 0, bob = 0, lastScr = 0;
+let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0;
 function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
   const walked = fading || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
+  // Her eye bobs as she walks, easing in and out over about 0.15 s so a stop settles; with Reduce motion it doesn't.
+  bobAmp = still.matches ? 0 : Math.max(0, Math.min(1, bobAmp + (walked ? dt : -dt) / 0.15));
   updateHere();
   const deck = ship.decks[P.d];
   for (const dr of deck.doors) {
@@ -668,7 +670,7 @@ function loop(now) {
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   if (t - lastScr > 0.15) { lastScr = t; for (const k of ['sys', 'sci', 'med']) redraw(k, t); }
   showPrompt(nearStation());
-  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (walked ? Math.sin(bob * 2.2) * 0.025 : 0), P.z);
+  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
   cam.rotation.set(P.pitch, P.yaw, 0);
   sky.position.copy(cam.position);
   const me = $('plan').querySelector('.me');
@@ -708,6 +710,7 @@ window.shipDecks = {
   place(d, x, z, yaw = P.yaw, pitch = 0) { setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
+  get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
 };
