@@ -384,7 +384,9 @@ function addPlanet(map, sunDir) {
 }
 
 // ---------- Where you are ----------
-const P = { d: 0, x: 40.3, z: 14.6, yaw: yawToward(0.75, 0.66), pitch: -0.05 };
+// A first visit: on the bridge behind the captain's chair, facing the bow and a little to starboard, so the chair, the
+// helm and ops are before you with the windows and the planet below beyond them.
+const P = { d: 0, x: 37.4, z: 13.3, yaw: yawToward(1, 0.38), pitch: -0.1 };
 {
   const s = read(KEY);
   if (s && Number.isInteger(s.d) && PLAN[s.d] && num(s.x) && num(s.z) && PLAN[s.d].cell(Math.floor(s.x), Math.floor(s.z)) >= 0) Object.assign(P, { d: s.d, x: s.x, z: s.z, yaw: num(s.yaw) ? s.yaw : P.yaw, pitch: num(s.pitch) ? s.pitch : 0 });
@@ -723,6 +725,7 @@ window.shipDecks = {
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
+  furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]), // what she can't walk through: boxes [x0, z0, x1, z1]
   get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },

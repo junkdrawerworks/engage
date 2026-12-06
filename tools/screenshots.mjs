@@ -702,13 +702,14 @@ if (!only || only === 'courses') {
   await card.context().close();
 }
 
-// The decks: on the bridge in Earth orbit, the helm before the windows and Earth below, beside the plans.
+// The decks: on the bridge in Earth orbit where a first visit starts, behind the captain's chair, the helm and ops
+// before the windows and Earth below, beside the plans.
 if (!only || only === 'decks') {
   const aboard = async page => {
     await page.goto(base + 'ship.html');
     await page.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate(() => shipDecks.place(0, 40.3, 14.6, Math.atan2(-0.75, -0.66), -0.05));
+    await page.evaluate(() => shipDecks.place(0, 37.4, 13.3, Math.atan2(-1, -0.38), -0.1)); // as js/ship.js starts a first visit
     await page.waitForFunction(() => window.shipDecks.planetShown, null, { timeout: 30000 }); // Earth is painted
     await page.evaluate(() => { document.getElementById('look-hint').hidden = true; });
     await page.waitForTimeout(300);

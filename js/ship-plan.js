@@ -5,7 +5,8 @@
 // The plan is laid on a grid of 1 m squares, x running from stern to bow and z from port to starboard. Each room is a
 // rectangle of squares; each door is 2 m wide, on the line between two rooms: 'v' on the line x = X from z to z + 2,
 // 'h' on the line z = Z from x to x + 2. `aboard` lists the rooms off the bridge (js/rooms.js ids) that have a
-// console in that room; 'bridge' is the helm itself.
+// console in that room; 'bridge' is the helm itself. A room may say where you arrive from the plans, `at` [x, z], and
+// what you look at from there, `look` [x, z], where a step inside its door would face a wall or a screen.
 
 export const GRID_W = 48, GRID_D = 27, DOOR = 2;
 
@@ -16,7 +17,7 @@ export const DECKS = [
       { name: 'Command spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 32, d: 4, desc: 'The fore-aft passage, with the bridge at the bow end.' },
       { name: 'Bridge', short: 'Bridge', type: 'bridge', x: 36, z: 6, w: 9, d: 14, desc: 'The helm, the captain’s chair and windows on three sides. Out the bow is wherever the viewscreen was looking.', aboard: ['bridge'] },
       { name: 'Ready room', short: 'Ready', type: 'office', x: 28, z: 5, w: 8, d: 6, desc: 'The captain’s office, with the log on the wall.', aboard: ['longway'] },
-      { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'Twelve seats, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'] },
+      { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'Twelve seats, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'], at: [25.6, 9.5], look: [18, 7.5] },
       { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
       { name: 'Communications', short: 'Comms', type: 'comms', x: 4, z: 5, w: 10, d: 6, desc: 'Subspace radio, hails and distress calls.', aboard: ['radio', 'contact', 'distress'] },
       { name: 'Astrometrics', short: 'Astro', type: 'astro', x: 4, z: 15, w: 12, d: 7, desc: 'The star chart, a dial of years and the real ships far from home.', aboard: ['astrometrics', 'temporal', 'missions'] },
@@ -47,7 +48,7 @@ export const DECKS = [
     rooms: [
       { name: 'Engineering spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 24, d: 4, desc: 'Main engineering at the bow end.' },
       { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
-      { name: 'Transporter room', short: 'Transporter', type: 'transporter', x: 4, z: 4, w: 10, d: 7, desc: 'Six pads, and the controls to beam an away team down.', aboard: ['away'] },
+      { name: 'Transporter room', short: 'Transporter', type: 'transporter', x: 4, z: 4, w: 10, d: 7, desc: 'Six pads, and the controls to beam an away team down.', aboard: ['away'], at: [12.5, 9.8], look: [9, 6.2] },
       { name: 'Fabrication', short: 'Fab', type: 'fab', x: 18, z: 5, w: 10, d: 6, desc: 'Parts printers, and the shipyard’s drawing board.', aboard: ['shipyard'] },
       { name: 'Main engineering', short: 'Engineering', type: 'eng', x: 28, z: 5, w: 14, d: 16, desc: 'The warp core, the master systems table and the warp scale.', aboard: ['engineering', 'warp'] },
       { name: 'Cargo bay', short: 'Cargo', type: 'cargo', x: 4, z: 15, w: 14, d: 8, desc: 'Stores and sample containers.' },
@@ -62,7 +63,8 @@ export const WINDOWED = new Set(['corr', 'bridge', 'office', 'lounge', 'quarters
 
 // One deck worked out: its rooms numbered ("2-04"), which room each square is in, its doors with their middles and
 // the room on the far side from the corridor, every wall segment between two different squares, and where you arrive
-// in each room (a step inside its door, facing in; a corridor, near its stern end facing the bow).
+// in each room (where it says, if it does; else a step inside its door, facing in; a corridor, near its stern end
+// facing the bow).
 export function buildDeck(D, di) {
   const rooms = D.rooms.map((r, i) => ({ ...r, i, deck: di, no: `${di + 1}-${String(i + 1).padStart(2, '0')}`, aboard: r.aboard || [] }));
   const grid = Array.from({ length: GRID_D }, () => new Int16Array(GRID_W).fill(-1));
@@ -86,6 +88,7 @@ export function buildDeck(D, di) {
   for (let x = 0; x <= GRID_W; x++) for (let z = 0; z < GRID_D; z++) edge('v', x, z, cell(x - 1, z), cell(x, z));
   for (let z = 0; z <= GRID_D; z++) for (let x = 0; x < GRID_W; x++) edge('h', x, z, cell(x, z - 1), cell(x, z));
   const spawn = rooms.map(r => {
+    if (r.at) { const [x, z] = r.at, [lx, lz] = r.look || [r.x + r.w / 2, r.z + r.d / 2]; return { x, z, yaw: yawToward(lx - x, lz - z) }; }
     if (r.type === 'corr') return { x: r.x + 2.5, z: r.z + r.d / 2, yaw: -Math.PI / 2 };
     const dr = doors.find(d => d.room === r.i);
     if (!dr) return { x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: 0 };

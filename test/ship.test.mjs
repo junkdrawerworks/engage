@@ -1,7 +1,7 @@
 // The decks' plan, without a browser:  node --test test/ship.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
@@ -58,12 +58,21 @@ test('every room off the bridge has its console aboard, once, and the helm is on
   assert.equal(ROOMS.find(r => r.id === 'decks').href, 'ship.html');
 });
 
-test('you arrive in each room a step inside its door, inside the room', () => {
+test('you arrive in each room a step inside its door, or where it says, inside the room', () => {
   for (const dk of PLAN) dk.rooms.forEach((r, i) => {
     const s = dk.spawn[i];
     assert.equal(dk.cell(Math.floor(s.x), Math.floor(s.z)), i, `${r.name}: you arrive outside it`);
     assert.ok(Number.isFinite(s.yaw));
+    if (!r.at) return;
+    // Where it says, a body's width (0.3 m) clear of its walls, looking at what it says.
+    assert.deepEqual([s.x, s.z], r.at, `${r.name}: you arrive somewhere else`);
+    assert.ok(Math.min(s.x - r.x, r.x + r.w - s.x, s.z - r.z, r.z + r.d - s.z) >= 0.3, `${r.name}: you arrive in its wall`);
+    const [fx, fz] = facing(s.yaw), [lx, lz] = r.look, d = Math.hypot(lx - s.x, lz - s.z);
+    assert.ok(Math.abs(fx - (lx - s.x) / d) < 1e-9 && Math.abs(fz - (lz - s.z) / d) < 1e-9, `${r.name}: you arrive looking elsewhere`);
   });
+  // The transporter room faces you toward its pads, not its console a metre off; the briefing room down its table.
+  const said = PLAN.flatMap(dk => dk.rooms.filter(r => r.at).map(r => r.name));
+  assert.deepEqual(said.sort(), ['Briefing room', 'Transporter room']);
 });
 
 test('the plans have a room for each room, each named where it fits', () => {

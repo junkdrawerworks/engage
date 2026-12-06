@@ -54,8 +54,23 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const { ROOMS: LIST } = await import('../js/rooms.js');
   const stations = await p.evaluate(() => [0, 1, 2].flatMap(d => shipDecks.stations(d).map(s => ({ ...s, d }))));
   assert.deepEqual(stations.map(s => s.id).sort(), [...LIST.filter(r => r.id !== 'decks').map(r => r.id), 'bridge'].sort(), 'a room off the bridge has no console aboard');
-  // A first visit starts on the bridge at Earth, the helm listed beside it.
+  // A first visit starts on the bridge at Earth, behind the captain's chair facing the bow, the helm listed beside it.
+  assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
+  // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the
+  // plans, the transporter room's (facing its pads from the far corner) and the briefing room's (down the table) among them.
+  const { PLAN } = await import('../js/ship-plan.js');
+  const clear = (x, z, boxes) => Math.min(...boxes.map(([x0, z0, x1, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
+  const furniture = await p.evaluate(() => [0, 1, 2].map(d => shipDecks.furniture(d)));
+  assert.ok(clear(37.4, 13.3, furniture[0]) >= 0.3, 'a first visit starts in the furniture');
+  for (const dk of PLAN) dk.rooms.forEach((r, i) => {
+    const s = dk.spawn[i], gap = clear(s.x, s.z, furniture[dk.di]);
+    assert.ok(gap >= 0.3, `you arrive in ${r.name} on deck ${dk.di + 1} ${gap.toFixed(2)} m from its furniture`);
+  });
+  await p.evaluate(() => shipDecks.jump(2, 2));
+  await p.waitForFunction(() => shipDecks.room?.name === 'Transporter room', null, { timeout: 5000 });
+  assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.x, s.z]; }), [12.5, 9.8], 'the plans’ transporter room lands you somewhere else');
+  await p.evaluate(() => shipDecks.place(0, 37.4, 13.3, 0));
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
