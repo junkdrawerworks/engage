@@ -801,13 +801,23 @@ document.addEventListener('mousemove', e => {
   P.yaw -= e.movementX * 0.0022;
   P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - e.movementY * 0.0022));
 });
+// On a phone the console's prompt and the lift's decks lie over the view, and a touch on their words or edges passes to
+// it (css/ship.css): it looks, and is never taken for a tap on a console's screen that lies behind them.
+const overBars = (x, y) => ['prompt', 'lift-pick'].some(id => {
+  if ($(id).hidden) return false;
+  const r = $(id).getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+});
 cv.addEventListener('pointerdown', e => {
   sound.start();
+  // A second finger on the view while one is looking (a left thumb landing just off the pad) leaves the look with the
+  // first. A primary pointer means no other touch is down, so a look whose finger was never seen to lift gives way.
+  if (drag && e.pointerType !== 'mouse' && !e.isPrimary) return;
   active = true;
   if (e.pointerType !== 'touch') view.focus({ preventScroll: true }); // a phone has no keys, and would keep a focus ring
   if (e.pointerType === 'mouse' && lockOK) { lock(); return; }
   // Where and when it began: a touch or a pen that barely moves and lifts within a moment is a tap, not a look.
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, tap: e.pointerType === 'touch' || e.pointerType === 'pen' };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, tap: (e.pointerType === 'touch' || e.pointerType === 'pen') && !overBars(e.clientX, e.clientY) };
   try { cv.setPointerCapture(e.pointerId); } catch { /* fine */ }
   hint();
 });

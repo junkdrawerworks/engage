@@ -527,7 +527,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 
 // On a phone with both thumbs: the left on the pad, the right tapping. A second finger's tap makes no click in the
 // browser (its pointer isn't the primary one), so with a thumb on the pad a tap on a deck in the lift, or on Open at a
-// console, did nothing. Now it rides, or opens, once; and a one-finger tap still rides once.
+// console, did nothing. Now it rides, or opens, once; and a one-finger tap still rides once. And the drags that look.
 {
   const tc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await tc.addInitScript(SEED);
@@ -559,7 +559,36 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 3000 }).catch(() => assert.fail('a one-finger tap on 3 Engineering didn’t ride'));
   await p.waitForTimeout(600);
   assert.equal(await p.evaluate(() => liftClicks), 2, 'a tap in the lift was taken twice, or not at all');
+  // A drag that starts on a console's prompt looks, as anywhere else on the view (the prompt took it, and she didn't
+  // turn), and a tap on its words opens nothing. With one finger looking, a second finger landing on the view (a left
+  // thumb just off the pad) leaves the look with the first (it took it, and the first finger's drag turned her nothing).
+  const yaw = () => p.evaluate(() => shipDecks.state.yaw);
   const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  const [lx, ly] = await middle('#prompt-line'), y0 = await yaw();
+  await touch('touchStart', [[lx - 40, ly, 3]]);
+  for (let k = 1; k <= 6; k++) await touch('touchMove', [[lx - 40 + k * 10, ly, 3]]);
+  await touch('touchEnd', []);
+  assert.ok(Math.abs(await yaw() - y0) > 0.15, `a 60 px drag from the console's prompt turned her ${(await yaw() - y0).toFixed(3)} rad`);
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await touch('touchStart', [[lx, ly, 3]]);
+  await touch('touchEnd', []);
+  await p.waitForTimeout(600);
+  assert.match(p.url(), /ship\.html$/, 'a tap on the prompt’s words opened a room');
+  await p.evaluate(() => shipDecks.place(1, 10, 13, -Math.PI / 2)); // the habitat spine
+  const v = await p.locator('#view').boundingBox(), a = [v.x + v.width * 0.6, v.y + v.height * 0.35], b = [v.x + v.width * 0.35, v.y + v.height * 0.6, 4];
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // moves are handed on once a frame
+  await touch('touchStart', [[...a, 3]]);
+  await touch('touchMove', [[a[0] + 10, a[1], 3]]);
+  await touch('touchStart', [[a[0] + 10, a[1], 3], b]);
+  await settle();
+  const y1 = await yaw();
+  for (let k = 1; k <= 5; k++) { await touch('touchMove', [[a[0] + 10 + k * 10, a[1], 3], b]); await settle(); }
+  const turned = await yaw() - y1;
+  await touch('touchEnd', []);
+  assert.ok(Math.abs(Math.abs(turned) - 0.225) < 0.03, `with a second finger down on the view, the first finger's 50 px turned her ${turned.toFixed(3)} rad`);
   await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
   await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), withThumb('#prompt-go')]).catch(() => assert.fail('a tap on Open with a thumb on the pad didn’t open the warp scale'));

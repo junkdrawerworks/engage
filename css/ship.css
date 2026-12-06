@@ -108,6 +108,10 @@
    clear of both thumbs: the pad's at the foot, and the other drags to look. */
 .coarse .station-prompt, .coarse .lift-pick { top: var(--under); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }
 .coarse .prompt-text { flex: 1; }
+/* Only their buttons take a touch: a drag that starts on the prompt's words or the bar's edges looks, as anywhere else
+   on the view does (js/ship.js never takes a touch there for a tap on a console's screen behind them). */
+.coarse .station-prompt, .coarse .lift-pick { pointer-events: none; }
+.coarse .prompt-go, .coarse .lift-pick button { pointer-events: auto; }
 /* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. */
 @media (max-width: 480px) {
   .prompt-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
