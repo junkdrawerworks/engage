@@ -509,13 +509,25 @@ const keys = new Set(), pad = { f: 0, s: 0 };
 let fading = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
 const fadeEl = $('fade');
 // One move at a time: a move asked for while another is still fading takes its place, and the controls come back only
-// once the last one has landed. (A lift ride is refused during a fade, so it never splits a jump.)
-let moving = null;
+// once the last one has landed. A lift ride never splits a jump: one asked for in the dark is refused, and one asked for
+// as the fade clears (the lift's decks show at its darkest) waits for it to clear (pendingRide). Any other move first
+// forgets it.
+let moving = null, pendingRide = null;
 function transit(fn, ms = 260) {
+  pendingRide = null;
   if (moving) { clearTimeout(moving.t); moving = null; }
   if (still.matches || !ren) { fn(); fading = false; hint(); return; } // nothing to fade with no view
   fading = true; fadeEl.style.opacity = '1'; hint();
-  const m = moving = { t: setTimeout(() => { fn(); fadeEl.style.opacity = '0'; m.t = setTimeout(() => { if (moving === m) { moving = null; fading = false; hint(); } }, 220); }, ms) };
+  const m = moving = { landed: false, t: setTimeout(() => {
+    fn(); m.landed = true; fadeEl.style.opacity = '0';
+    m.t = setTimeout(() => {
+      if (moving !== m) return;
+      moving = null; fading = false; hint();
+      const d = pendingRide;
+      pendingRide = null;
+      if (d !== null && !$('lift-pick').hidden) ride(d);
+    }, 220);
+  }, ms) };
 }
 function setDeck(d) {
   P.d = d; deckNow = d;
@@ -529,7 +541,8 @@ function jump(d, ri) {
   transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); updateHere(); save(); });
 }
 function ride(d) {
-  if (d === P.d || fading) return;
+  if (fading) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
+  if (d === P.d) return;
   sound.lift(d > P.d);
   transit(() => { setDeck(d); updateHere(); save(); }, 650);
 }
@@ -855,7 +868,7 @@ window.shipDecks = {
   stations: d => ship.decks[d ?? P.d].stations.map(({ mesh, ...s }) => s),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,
-  place(d, x, z, yaw = P.yaw, pitch = 0) { setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
+  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all

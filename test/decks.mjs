@@ -192,11 +192,39 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(async () => { shipDecks.ride(1); await new Promise(r => setTimeout(r, 100)); shipDecks.jump(0, 5); });
   await p.waitForTimeout(1300);
   assert.deepEqual(await p.evaluate(() => [shipDecks.state.d, shipDecks.room?.name]), [0, 'Communications'], 'a tap on the plans during a lift ride went astray');
-  // Two quick taps: the first one's fade ending doesn't hand the controls back while the second is still under way
-  // (a lift ride asked for then is refused, as in any fade).
-  await p.evaluate(async () => { shipDecks.jump(0, 4); await new Promise(r => setTimeout(r, 300)); shipDecks.jump(0, 4); await new Promise(r => setTimeout(r, 300)); shipDecks.ride(2); });
+  // Two quick taps 400 ms apart: the first one's fade ending (480 ms after it) doesn't hand the controls back while the
+  // second is still under way: a lift ride asked for 250 ms after the second, in its dark (it lands at 260 ms, on a
+  // timer set first, so it comes after), is refused, as in any fade.
+  await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    shipDecks.jump(0, 4);
+    await wait(400);
+    shipDecks.jump(0, 4);
+    await wait(250);
+    shipDecks.ride(2);
+  });
   await p.waitForTimeout(1400);
   assert.equal(await p.evaluate(() => shipDecks.state.d), 0, 'the controls came back before the second tap had landed');
+  // A lift's deck pressed as the fade clears (its decks show at the fade's darkest) is ridden once the fade has cleared,
+  // not dropped: 30, 100 and 180 ms after they show. Another move made before then forgets it, so it can't fire late.
+  const pressAfter = (ms, then) => p.evaluate(([ms, then]) => new Promise(done => {
+    shipDecks.place(0, 8, 13, -Math.PI / 2);
+    const pick = document.getElementById('lift-pick');
+    const seen = new MutationObserver(() => {
+      if (pick.hidden) return;
+      seen.disconnect();
+      setTimeout(() => { pick.querySelector('button[data-deck="1"]').click(); if (then) shipDecks.jump(0, 7); done(); }, ms);
+    });
+    seen.observe(pick, { attributes: true, attributeFilter: ['hidden'] });
+    shipDecks.jump(0, 4); // deck 1's lift
+  }), [ms, then]);
+  for (const ms of [30, 100, 180]) {
+    await pressAfter(ms);
+    await p.waitForFunction(() => shipDecks.state.d === 1 && shipDecks.room?.name === 'Lift', null, { timeout: 3000 }).catch(() => assert.fail(`deck 2 pressed ${ms} ms after the lift's decks showed wasn't ridden`));
+  }
+  await pressAfter(100, true);
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await p.evaluate(() => [shipDecks.state.d, shipDecks.room?.name]), [0, 'Observation lounge'], 'a lift ride pressed as the fade cleared fired after another move');
   // The sky follows the bridge: holding at Proxima Centauri, under her own name.
   // She arrived as the bridge brings her in, facing the star (the viewscreen's heading, which is her bow) and a little
   // off it, so the bridge's card says the star is off the bow.
