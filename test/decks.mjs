@@ -124,6 +124,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.locator('#plan .rm[data-room="4"] .fl').click({ force: true });
   await p.waitForFunction(() => shipDecks.room?.name === 'Main engineering', null, { timeout: 5000 });
   assert.equal(await p.locator('#where-on').textContent(), 'Main engineering3-05');
+  // The tab names where you stand, as Engage's other rooms name what is on screen (it said The decks wherever she was).
+  assert.equal(await p.title(), 'Main engineering · The decks · Engage');
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['engineering.html', 'warp.html']);
   // Walls hold: two seconds at a run into main engineering's bow bulkhead leaves you inside the room.
   await p.evaluate(() => { shipDecks.place(2, 40.5, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW'); });
@@ -207,6 +209,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.keyboard.press('2');
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Lift');
+  assert.equal(await p.title(), 'Lift, deck 2 · The decks · Engage', 'a lift’s tab doesn’t say its deck');
   assert.equal(await p.locator('#deck-tabs button[aria-pressed="true"]').getAttribute('data-deck'), '1');
   // A console is offered only in its own room: in the command spine, beside the ready room's and communications'
   // walls and looking at where The long way home's and Distress call's consoles stand behind them, nothing is.

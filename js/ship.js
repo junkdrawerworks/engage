@@ -576,6 +576,9 @@ function updateHere(force = false, landed = false) {
     $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
     $('here-name').textContent = r.name;
     $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
+    // The tab names where you stand, as the other rooms name what is on screen; a lift says its deck (the spines' names
+    // say theirs). ship.html's own title is there for the first moment.
+    document.title = `${r.type === 'lift' ? `Lift, deck ${P.d + 1}` : r.name} · The decks · Engage`;
     // Each console's link is named by its room, its line the description (not a 17-word name).
     $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
     markConsole();
