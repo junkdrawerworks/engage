@@ -284,9 +284,11 @@ function bowSaid() {
 function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
 
 // Everything the last sky made goes, its planet's texture with it (that sits in the shader's uniforms, not in the
-// material's map); the glow textures stay, being shared from one sky to the next.
+// material's map); the glow textures stay, being shared from one sky to the next, and so does the planet while it is
+// still the one below her (dropPlanet lets it go when it isn't).
 function clearSky() {
   for (const o of [...sky.children]) {
+    if (o === planetMesh) continue;
     sky.remove(o); o.geometry?.dispose();
     const m = o.material;
     if (m?.map && !glowCache.includes(m.map)) m.map.dispose();
@@ -294,9 +296,18 @@ function clearSky() {
     m?.dispose?.();
   }
 }
-let planetMesh = null, paintJob = 0;
+function dropPlanet() {
+  if (!planetMesh) return;
+  sky.remove(planetMesh); planetMesh.geometry.dispose(); planetMesh.material.uniforms.map.value.dispose(); planetMesh.material.dispose();
+  planetMesh = null;
+}
+// The planet below (its mesh, painted texture and all) and which world it is; the paint jobs started and the skies
+// made, for tests; what the sky was made from; and the way to her star in ship space, which lights the planet.
+let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0];
 function buildSky() {
   if (!cat) return;
+  skies++;
+  skyFrom = { at: outside.at, offset: outside.offset, yaw: outside.yaw, pitch: outside.pitch };
   clearSky();
   const axes = shipAxes(outside.yaw, outside.pitch);
   const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]];
@@ -348,19 +359,25 @@ function buildSky() {
   disc.scale.setScalar(discSize); glare.scale.setScalar(Math.max(600, discSize * 9));
   sky.add(glare, disc);
   sunLight.position.set(...sunDir);
-  // Below her, a planet of this star's own where the survey has one (Earth at Sol).
+  sunNow = sunDir;
+  // Below her, a planet of this star's own where the survey has one (Earth at Sol): painted once for each world, and
+  // kept (only its light turned) while she holds at the same star, so a turn of her bow doesn't blank it.
   const files = outside.at === 0 ? null : filesForStar(cat.names[outside.at]);
   const world = outside.at === 0 ? { name: 'Earth', art: 'earth' } : files?.length ? { name: files[0].world.name, art: files[0].cls.art } : null;
   outsideSaid = { star: starName(outside.at), planet: world?.name || null };
-  planetMesh = null;
-  const job = ++paintJob;
-  if (world && ren) {
-    const seed = [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7);
-    paintSoon(world.art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map, sunDir); });
-  }
+  const seed = world ? [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) : 0;
+  const key = world ? `${world.art} ${world.name} ${seed}` : null;
+  if (key !== planetKey) {
+    dropPlanet();
+    planetKey = key;
+    const job = ++paintJob;
+    if (world && ren) { paints++; paintSoon(world.art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map); }); }
+  } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
   updateHere(true);
   block();
   redraw('nav'); redraw('log'); redraw('sci');
+  // The console in front of you shows its link afresh (the system view's names the star she holds at).
+  if (near) { const st = near; near = null; showPrompt(st); }
 }
 let milky = null;
 new THREE.TextureLoader().load('img/milkyway.png', t => { milky = t; buildSky(); });
@@ -373,7 +390,7 @@ function glowTex(hard) {
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   return (glowCache[hard] = new THREE.CanvasTexture(c));
 }
-function addPlanet(map, sunDir) {
+function addPlanet(map) {
   const { w, h, color, cloud } = map, data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = j * w + i, t = ((h - 1 - j) * w + i) * 4, k = cloud ? cloud[o] / 255 * 0.85 : 0;
@@ -382,7 +399,7 @@ function addPlanet(map, sunDir) {
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.needsUpdate = true; tex.wrapS = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
   const R = 520, m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, sun: { value: new THREE.Vector3(...sunDir) } },
+    uniforms: { map: { value: tex }, sun: { value: new THREE.Vector3(...sunNow) } },
     vertexShader: 'varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'uniform sampler2D map; uniform vec3 sun; varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vP); float l = dot(n, sun); float d = smoothstep(-0.08, 0.5, l); vec3 c = texture2D(map, vU).rgb; float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); gl_FragColor = vec4(c * (0.03 + 1.04 * d) + vec3(0.55, 0.75, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, l), 1.0); }',
   }));
@@ -731,8 +748,16 @@ loadCatalog().then(c => {
   if (ren) $('loading').hidden = true;
   hint();
 }).catch(() => { $('loading').textContent = 'Couldn’t chart the stars outside. Try reloading.'; });
-// The bridge flying her in another tab, or a new name in Bridge settings: the sky and the plans follow.
-watch(BRIDGE, () => { outside = bridgeState(); buildSky(); block(); redraw('map'); });
+// The bridge flying her in another tab, or a new name in Bridge settings: the sky and the plans follow. The sky is made
+// again only when she has moved or turned; a save that does neither (the warp slider, a setting, a log entry, or this
+// tab coming back into view) leaves it as it is, and only the words follow.
+watch(BRIDGE, () => {
+  outside = bridgeState();
+  const f = skyFrom, o = outside;
+  if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
+  else { block(); redraw('nav'); redraw('log'); }
+  redraw('map');
+});
 // The screens' words wait for Engage's own fonts.
 if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const k of Object.keys(SCR)) redraw(k, t); for (const id of stationTex.keys()) drawStation(id); signs.forEach(f => f()); }).catch(() => {});
 
@@ -753,6 +778,8 @@ window.shipDecks = {
   get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
+  get skies() { return skies; }, // skies made, and planets painted, since the page opened
+  get paints() { return paints; },
   // What three.js holds on the graphics card: geometries, textures and shader programs.
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };

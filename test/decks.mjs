@@ -169,6 +169,29 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     flown.push(await p.evaluate(() => shipDecks.gl));
   }
   assert.deepEqual(flown[3], flown[1], `each new sky left something on the graphics card: ${JSON.stringify(flown)}`);
+  // A save that doesn't move her (the warp slider, a new name: the bridge saves for those too) leaves the sky as it is:
+  // the planet doesn't blink out, nothing is painted again, and only the words follow. A turn of her bow makes a new sky
+  // but keeps the planet as it was painted, with nothing more left on the graphics card.
+  const made = () => p.evaluate(() => [shipDecks.skies, shipDecks.paints]);
+  const [skies0, paints0] = await made();
+  await bridgeSaves({ warp: 3, ship: { name: 'Endeavour', registry: 'NCC-71805' } });
+  assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a save that doesn’t move her blanked the planet');
+  assert.deepEqual(await made(), [skies0, paints0], 'a save that doesn’t move her made the sky again');
+  assert.match(await p.locator('#block').innerText(), /USS Endeavour, NCC-71805/);
+  for (const yaw of [2.2, 2.4]) {
+    await bridgeSaves({ yaw });
+    assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a turn of her bow blanked the planet');
+    await frame2();
+  }
+  assert.deepEqual(await made(), [skies0 + 2, paints0], 'a turn of her bow didn’t make a new sky, or painted the planet again');
+  assert.deepEqual(await p.evaluate(() => shipDecks.gl), flown[3], 'a turn of her bow left something on the graphics card');
+  // At the system view's console its Open link names the star she holds at, and follows her when the bridge moves on.
+  const sys = stations.find(s => s.id === 'system'), [sx, sz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[sys.dir];
+  await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]);
+  await p.waitForFunction(() => shipDecks.near === 'system', null, { timeout: 5000 });
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Proxima%20Centauri');
+  await bridgeSaves({ at: 0, offset: null });
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Sol', 'the system view’s console still links to the last star');
   // A save the bridge would mend doesn't stop the decks: with a null and junk in the log and a star past the
   // catalogue's end, they start, and she is at Sol with Earth below, as the bridge would have her.
   await p.evaluate(() => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: 999999, log: [null, 'x', 42, { star: 'Vega' }] })));
