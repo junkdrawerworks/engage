@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { paintSoon } from './planet-art.js';
 import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -90,14 +90,9 @@ setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D'
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 const num = x => typeof x === 'number' && Number.isFinite(x);
-const START_YAW = 83 * DEG, START_PITCH = 3 * DEG; // the bridge's own start: facing Orion, the Sun behind
-function bridgeState() {
-  const s = read(BRIDGE) || {};
-  const yaw = num(s.yaw) ? s.yaw : START_YAW, pitch = num(s.pitch) ? s.pitch : START_PITCH;
-  const at = Number.isInteger(s.at) && s.at >= 0 ? s.at : 0;
-  const offset = Array.isArray(s.offset) && s.offset.length === 3 && s.offset.every(num) ? s.offset : null;
-  return { at, offset, yaw, pitch, log: Array.isArray(s.log) ? s.log : [], ship: readShip() };
-}
+// By the bridge's rules (js/ship-plan.js), and asked again once the catalogue is in, to drop a star it hasn't got.
+const bridgeState = () => ({ ...outsideFrom(read(BRIDGE), cat?.count), ship: readShip() });
+let cat = null;
 let outside = bridgeState();
 
 // ---------- Screens, signs and consoles, drawn in Engage's colours ----------
@@ -105,7 +100,7 @@ const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', t
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const SCR = {};
-let cat = null, deckNow = 0;
+let deckNow = 0;
 const frame = (g, w, h, title, sub) => {
   g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
   g.strokeStyle = C.line; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
@@ -174,7 +169,8 @@ for (const [k, w, h] of [['nav', 512, 256], ['sys', 512, 256], ['sci', 512, 256]
   tex.anisotropy = 4;
   SCR[k] = { c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }) };
 }
-const redraw = (k, t = 0) => { const s = SCR[k]; DRAW[k](s.g, s.c.width, s.c.height, t); s.tex.needsUpdate = true; };
+// A screen that can't draw says so in the console and stays as it was, rather than stopping the decks.
+const redraw = (k, t = 0) => { const s = SCR[k]; try { DRAW[k](s.g, s.c.width, s.c.height, t); } catch (e) { console.error(e); } s.tex.needsUpdate = true; };
 
 // Each room off the bridge, as its console shows it: its picture from js/rooms.js, its name and its line.
 const HELM = { id: 'bridge', href: './', name: 'Helm', line: 'Set course for a real star, choose a warp factor and engage.', icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>' };
@@ -703,6 +699,7 @@ hint();
 requestAnimationFrame(loop);
 loadCatalog().then(c => {
   cat = c;
+  outside = bridgeState();
   buildSky();
   ready = true;
   $('loading').hidden = true;

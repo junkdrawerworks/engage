@@ -215,3 +215,21 @@ export function shipAxes(yaw, pitch) {
   return { f, u, r };
 }
 export const toShip = ({ f, u, r }, d) => [d[0] * f[0] + d[1] * f[1] + d[2] * f[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * r[0] + d[1] * r[1] + d[2] * r[2]];
+
+// The bridge's own start: facing Orion, the Sun behind (as js/app.js has it).
+export const START_YAW = 83 * Math.PI / 180, START_PITCH = 3 * Math.PI / 180;
+
+// What the decks take from the bridge's save (engage.v1), kept by the bridge's own rules for those fields (tidy() in
+// js/app.js), so a save the bridge would mend can't stop the decks: the star she holds at, or Sol where that isn't a
+// star of the catalogue's `count` (then with no offset of her own); how far off it, or null; her bow; and the log's
+// entries that are entries, for a star the catalogue has. Before the catalogue is in, pass no count: any star then
+// passes, and the decks ask again once it is.
+export function outsideFrom(save, count = Infinity) {
+  const s = save && typeof save === 'object' && !Array.isArray(save) ? save : {};
+  const num = x => typeof x === 'number' && Number.isFinite(x);
+  const star = i => Number.isInteger(i) && i >= 0 && i < count;
+  const at = star(s.at) ? s.at : 0;
+  const offset = star(s.at) && Array.isArray(s.offset) && s.offset.length === 3 && s.offset.every(num) ? s.offset : null;
+  const log = Array.isArray(s.log) ? s.log.filter(e => e && star(e.star) && Array.isArray(e.sections) && e.sections.every(Array.isArray)) : [];
+  return { at, offset, yaw: num(s.yaw) ? s.yaw : START_YAW, pitch: num(s.pitch) ? s.pitch : START_PITCH, log };
+}

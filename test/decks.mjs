@@ -157,6 +157,13 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
   assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
+  // A save the bridge would mend doesn't stop the decks: with a null and junk in the log and a star past the
+  // catalogue's end, they start, and she is at Sol with Earth below, as the bridge would have her.
+  await p.evaluate(() => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: 999999, log: [null, 'x', 42, { star: 'Vega' }] })));
+  await p.reload();
+  await decksReady();
+  assert.deepEqual(await p.evaluate(() => shipDecks.outside), { star: 'Sol', planet: 'Earth', at: 0 }, 'a star past the catalogue’s end isn’t Sol');
+  assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Earth orbit$/i);
   // On a phone: no sideways scroll, a pad to walk with, and Open to tap at a console.
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');

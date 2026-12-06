@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
@@ -114,6 +114,36 @@ test('her bow points where the viewscreen looks, and her axes are square', () =>
   assert.deepEqual(toShip(ax, ax.f).map(v => +v.toFixed(12)), [1, 0, 0]);
   assert.ok(ax.u[2] > 0, 'up is not toward the celestial north');
   assert.equal(DECKS.length, 3);
+});
+
+// The bridge mends a damaged save (tidy() in js/app.js) and carries on; the decks read the same save by the same rules,
+// so what the bridge carries on with can't stop them.
+test('the decks read the bridge’s save by the bridge’s rules', () => {
+  const entry = (star, more = {}) => ({ star, stardate: 79123.4, sections: [['Arrived', 'Proxima Centauri']], ...more });
+  // No save, or something that isn't one: Sol, the bridge's start, an empty log.
+  for (const s of [null, undefined, 'x', 42, [], [entry(5)]]) assert.deepEqual(outsideFrom(s, 100), { at: 0, offset: null, yaw: START_YAW, pitch: START_PITCH, log: [] }, `the save ${JSON.stringify(s)}`);
+  // A good save comes through whole.
+  const good = { at: 7, offset: [0.1, -0.2, 0.3], yaw: 1.2, pitch: -0.4, log: [entry(7), entry(3)] };
+  assert.deepEqual(outsideFrom(good, 100), { at: 7, offset: [0.1, -0.2, 0.3], yaw: 1.2, pitch: -0.4, log: good.log });
+  // The log keeps only entries, for a star the catalogue has: no null (which stopped the decks dead), no junk.
+  assert.deepEqual(outsideFrom({ log: [null] }, 100).log, []);
+  const junk = ['x', 42, { star: 'Vega' }, { star: 3 }, { star: -1, sections: [] }, { star: 2.5, sections: [] }, { star: 3, sections: 'x' }, { star: 3, sections: ['x'] }, entry(150), true, 0];
+  assert.deepEqual(outsideFrom({ log: [...junk, entry(3)] }, 100).log, [entry(3)]);
+  assert.deepEqual(outsideFrom({ log: 'lots' }, 100).log, []);
+  // A star she can't be at puts her back at Sol with no offset of her own: past the catalogue's end, negative, not a
+  // whole number, not a number, or missing.
+  for (const at of [100, 999999, -3, 2.5, '7', null, NaN, undefined]) {
+    const o = outsideFrom({ at, offset: [1, 2, 3], yaw: 0.5 }, 100);
+    assert.deepEqual([o.at, o.offset, o.yaw], [0, null, 0.5], `at ${at}`);
+  }
+  assert.equal(outsideFrom({ at: 99 }, 100).at, 99);
+  // Before the catalogue is in, any star passes; once it is, one past its end doesn't.
+  assert.equal(outsideFrom({ at: 999999 }).at, 999999);
+  assert.deepEqual(outsideFrom({ log: [entry(999999)] }).log, [entry(999999)]);
+  // A bow or an offset that isn't numbers: the bridge's start, and no offset.
+  const bad = outsideFrom({ at: 7, offset: [0, 'x', 0], yaw: 'north', pitch: Infinity }, 100);
+  assert.deepEqual([bad.offset, bad.yaw, bad.pitch], [null, START_YAW, START_PITCH]);
+  assert.equal(outsideFrom({ at: 7, offset: [0, 0] }, 100).offset, null);
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test
