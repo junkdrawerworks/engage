@@ -554,6 +554,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   const focused = () => p.evaluate(() => { const a = document.activeElement; return a?.closest('#plan .rm') ? a.getAttribute('aria-label') : a?.id || a?.tagName; });
+  // Nothing is said as the page opens (its heading is read); from now on, every line said is counted.
+  await p.waitForTimeout(1000);
+  assert.equal(await p.locator('#say').textContent(), '', 'a line was said as the page opened');
+  await p.evaluate(() => { window.said = []; const el = document.getElementById('say'); new MutationObserver(() => said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); });
+  const lines = () => p.evaluate(() => said.splice(0));
   assert.equal(await p.locator('#plan svg').getAttribute('role'), 'group');
   assert.deepEqual(await p.locator('#plan .rm').evaluateAll(gs => gs.map(g => g.getAttribute('aria-label').slice(0, 4))), ['1-06', '1-05', '1-04', '1-03', '1-01', '1-02', '1-07', '1-08', '1-09']);
   assert.equal(await p.locator('.plans-head p').innerText(), 'Choose a room to go there.');
@@ -593,6 +598,49 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => shipDecks.jump(1, 5)); // the medbay
   await p.waitForFunction(() => shipDecks.room?.name === 'Medbay', null, { timeout: 5000 });
   assert.equal(await offLine(), null, 'the line stayed once you were on the deck shown');
+  // A screen reader hears one short line, not the whole card: the card isn't read out as it changes (it was, whole, at
+  // every doorway: six crossings of the bridge's door queued 189 words); a doorway walked back and forth says nothing,
+  // and the room you settle in is said once; a jump says where you land, once; a console in front of you is said once
+  // it's there 0.4 s; and the sky made again (the bridge turning her in another tab) says nothing and leaves a console's
+  // link with the keyboard.
+  assert.equal(await p.locator('#here').getAttribute('aria-live'), null, 'the room’s card is read out whole as it changes');
+  assert.equal(await p.locator('#say').getAttribute('role'), 'status');
+  await p.evaluate(() => shipDecks.place(0, 36.4, 13, Math.PI / 2)); // on the bridge, facing its aft door
+  await p.waitForTimeout(800);
+  await lines();
+  for (let k = 0; k < 6; k++) {
+    await p.evaluate(k => shipDecks.walk(0.25, k % 2 ? 'KeyS' : 'KeyW'), k);
+    assert.equal(await p.evaluate(() => shipDecks.room.name), k % 2 ? 'Bridge' : 'Command spine', 'the walk didn’t cross the bridge’s door');
+    await p.waitForTimeout(250);
+  }
+  await p.waitForTimeout(800);
+  assert.ok((await lines()).length <= 1, 'walking back and forth through a door said more than a line');
+  await p.evaluate(() => shipDecks.walk(0.25, 'KeyW'));
+  await p.waitForTimeout(900);
+  assert.deepEqual(await lines(), ['Command spine, deck 1.'], 'the room settled in wasn’t said once');
+  await p.evaluate(() => shipDecks.jump(2, 4));
+  await p.waitForFunction(() => shipDecks.room?.name === 'Main engineering', null, { timeout: 5000 });
+  await p.waitForTimeout(1200);
+  const landed = await lines();
+  assert.ok(landed.length === 1 && /^Main engineering, deck 3\. Two consoles: Main engineering and Warp scale\./.test(landed[0]), `a jump to main engineering said ${JSON.stringify(landed)}`);
+  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await p.waitForTimeout(700);
+  assert.deepEqual(await lines(), ['A console showing Warp scale is in front of you: E opens it.']);
+  const comms = (await import('../js/ship-plan.js')).PLAN[0].spawn[5];
+  await p.evaluate(s => shipDecks.place(0, s.x, s.z, s.yaw), comms);
+  await p.waitForTimeout(800);
+  await p.locator('#here-aboard a[data-room="contact"]').focus();
+  await lines();
+  const skies = await p.evaluate(() => shipDecks.skies), other = await ac.newPage();
+  await other.goto(base + 'icon.svg');
+  await other.evaluate(() => { const s = JSON.parse(localStorage.getItem('engage.v1')); s.yaw = 1.234; localStorage.setItem('engage.v1', JSON.stringify(s)); });
+  await other.close();
+  await p.waitForFunction(n => shipDecks.skies > n, skies, { timeout: 5000 }).catch(() => assert.fail('a turn of her bow in another tab made no new sky'));
+  await p.waitForTimeout(800);
+  assert.equal(await p.evaluate(() => document.activeElement.dataset?.room), 'contact', 'a new sky threw the keyboard off the console’s link');
+  assert.deepEqual(await lines(), [], 'a new sky said something');
   await ac.close();
 }
 

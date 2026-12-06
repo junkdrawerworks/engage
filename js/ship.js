@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -555,20 +555,64 @@ function describe(r) {
   const star = o.star === 'Sol' ? 'the Sun' : o.star;
   return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
 }
-function updateHere(force = false) {
+// The card for the room you're in. Made again only when the room changes (`landed`: by a jump or a ride); a refresh
+// (`force`: the sky made again, the bridge saving in another tab) changes its words and its consoles' links in place,
+// so a link with the keyboard keeps it.
+function updateHere(force = false, landed = false) {
   const dk = PLAN[P.d], ri = dk.cell(Math.floor(P.x), Math.floor(P.z));
   if (ri < 0 || (ri === curRoom && !force)) return;
-  if (ri !== curRoom) unsay();
+  const changed = ri !== curRoom, was = curRoom, r = dk.rooms[ri];
   curRoom = ri;
-  const r = dk.rooms[ri];
-  $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
-  $('here-name').textContent = r.name;
   $('here-desc').textContent = describe(r);
-  $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
-  $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
-  $('lift-pick').hidden = !ren || r.type !== 'lift';
+  if (changed) {
+    unsay();
+    $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
+    $('here-name').textContent = r.name;
+    $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
+    $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
+    $('lift-pick').hidden = !ren || r.type !== 'lift';
+    roomChanged(was, landed);
+  } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefFor(a.dataset.room);
   hint();
   markHere();
+}
+
+// ---------- Saying where you are ----------
+// The card changes at every doorway and isn't read out. A screen reader is told one short line, once (say(), as the
+// bridge tells what happens): the room you're in, once you've been in it 0.6 s, so a doorway walked back and forth
+// says nothing, or at once on landing from a jump or a ride; and a console come into reach, once it has been in front
+// of you 0.4 s. Nothing at page load, where the heading is read, nor when the sky is made again.
+function say(text) {
+  const el = $('say');
+  el.textContent = el.textContent === text ? `${text}\u00a0` : text; // the same line twice is still said twice
+}
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+let roomTimer = 0, roomSaid = null, consoleTimer = 0, consoleSaid = null;
+function roomLine() {
+  const r = PLAN[P.d].rooms[curRoom], n = r.aboard.length;
+  if (r.type === 'lift' && ren) return `${r.name}, deck ${P.d + 1}. ${coarse ? 'Tap a deck.' : 'Press 1, 2 or 3 for a deck.'}`;
+  return `${r.name}, deck ${P.d + 1}.${n ? ` ${WORDS[n] || n} ${n === 1 ? 'console' : 'consoles'}: ${listed(r.aboard.map(id => roomById(id).name))}.` : ''}`;
+}
+const consoleLine = st => (st.id === 'bridge' ? `The helm is in front of you: ${coarse ? 'tap Take the helm' : 'E takes it'}.`
+  : `A console showing ${roomById(st.id).name} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`);
+function roomChanged(was, landed) {
+  clearTimeout(roomTimer); roomTimer = 0;
+  consoleSaid = null;
+  const key = `${P.d} ${curRoom}`;
+  if (landed) sayRoom();
+  else if (was < 0) roomSaid = key; // the page opening, or a test placing her: nothing said
+  else if (key !== roomSaid) roomTimer = setTimeout(sayRoom, 600);
+}
+// The room's line, and the console in front of you if it hasn't been said.
+function sayRoom() {
+  clearTimeout(roomTimer); roomTimer = 0;
+  roomSaid = `${P.d} ${curRoom}`;
+  const st = nearStation();
+  if (st && st.id !== consoleSaid) { consoleSaid = st.id; say(`${roomLine()} ${consoleLine(st)}`); } else say(roomLine());
+}
+function consoleChanged(st) {
+  clearTimeout(consoleTimer);
+  if (st && st.id !== consoleSaid) consoleTimer = setTimeout(() => { if (near === st && !roomTimer) { consoleSaid = st.id; say(consoleLine(st)); } }, 400);
 }
 
 // ---------- Moving about ----------
@@ -605,13 +649,13 @@ function setDeck(d) {
 }
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
-  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); updateHere(); save(); });
+  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); updateHere(false, true); save(); });
 }
 function ride(d) {
   if (fading) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
   if (d === P.d) return;
   sound.lift(d > P.d);
-  transit(() => { setDeck(d); updateHere(); save(); }, 650);
+  transit(() => { setDeck(d); updateHere(false, true); save(); }, 650);
 }
 function step(dt) {
   const k = keys;
@@ -660,6 +704,7 @@ function unsay() {
 function showPrompt(st) {
   if (st === near) return;
   near = st;
+  consoleChanged(st);
   if (st) unsay();
   $('prompt').hidden = !st || !$('lift-pick').hidden;
   hint();
