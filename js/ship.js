@@ -85,7 +85,7 @@ const sound = {
   },
 };
 
-setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Free the mouse for the deck plans'], ['1 to 3', 'Choose a deck, in a lift']] });
+setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -504,11 +504,14 @@ const furOf = d => ship.decks[d].cols;
 // The rooms' names are written for the sheet's size on screen and the reader's text size (Bridge settings): 11 CSS
 // pixels at least at the usual size, 12.5 at Large and 14 at Largest. The sheet is drawn again when either changes.
 const MIN_PX = { large: 12.5, largest: 14 };
+// A room that has the keyboard keeps it when its sheet is drawn again.
 function drawPlan(d) {
+  const had = sheet === d ? document.activeElement?.closest?.('#plan .rm')?.dataset.room : null;
   sheet = d;
   drawnW = $('plan').clientWidth;
   const px = drawnW ? drawnW / VIEW.w : 7.8, minPx = MIN_PX[document.documentElement.dataset.text] || 11;
-  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}: tap a room to go there`, px, minPx });
+  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}`, px, minPx, named: id => roomById(id).name });
+  if (had != null) $('plan').querySelector(`.rm[data-room="${had}"]`)?.focus({ preventScroll: true });
   for (const b of $('deck-tabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.deck === d));
   block();
   markHere();
@@ -526,8 +529,13 @@ function block() {
   $('block').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// The room you're in, marked on the plans for the eye and for a screen reader.
 function markHere() {
-  for (const g of $('plan').querySelectorAll('.rm')) g.classList.toggle('here', +g.dataset.deck === P.d && +g.dataset.room === curRoom);
+  for (const g of $('plan').querySelectorAll('.rm')) {
+    const on = +g.dataset.deck === P.d && +g.dataset.room === curRoom;
+    g.classList.toggle('here', on);
+    if (on) g.setAttribute('aria-current', 'location'); else g.removeAttribute('aria-current');
+  }
   placeMe();
 }
 // The marker for where you stand, on the sheet of the deck you're on.
@@ -762,7 +770,10 @@ const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = p
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse || !ren;
-if (coarse) $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck.';
+if (coarse) {
+  $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck.';
+  $('plans-how').textContent = 'Tap a room to go there.';
+}
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
@@ -784,7 +795,7 @@ addEventListener('keydown', e => {
   if (!mine && !(LETTERS.has(e.code) && free())) return;
   if (WALK.has(e.code)) { e.preventDefault(); if (!mine && e.code.startsWith('Key')) view.focus({ preventScroll: true }); keys.add(e.code); sound.start(); return; }
   if (e.code === 'KeyE') { e.preventDefault(); if (near) openStation(near); else sayWhy(); return; }
-  if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
+  if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
   if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -806,6 +817,21 @@ function bringView() {
   view.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
 }
 $('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); toView(e); bringView(); } });
+// A room on the plans from the keyboard: Enter or Space takes you there, and the room keeps the keyboard (as the deck
+// tabs and the lift's buttons keep it), so the view isn't scrolled to and you can go on along the plans.
+$('plan').addEventListener('keydown', e => {
+  const g = e.target.closest('.rm');
+  if (!g || (e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+  e.preventDefault();
+  sound.start();
+  jump(+g.dataset.deck, +g.dataset.room);
+});
+// P: the mouse freed, the plans scrolled to, and the keyboard on the room you're in on the sheet shown (or its first).
+function toPlans() {
+  if (locked()) document.exitPointerLock();
+  $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+  ($('plan').querySelector('.rm.here') || $('plan').querySelector('.rm'))?.focus({ preventScroll: true });
+}
 $('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { drawPlan(+b.dataset.deck); toView(e); } });
 $('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ride(+b.dataset.deck); toView(e); } });
 $('prompt-go').addEventListener('click', () => { save(); });

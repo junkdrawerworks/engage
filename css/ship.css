@@ -115,7 +115,11 @@
 /* In high contrast the rooms with consoles stand out from the rest, and the furniture steps back behind the names. */
 :where([data-contrast="high"]) .plan .rm .fl { fill: rgba(134, 216, 255, 0.07); }
 :where([data-contrast="high"]) .plan .rm.has-aboard .fl { fill: rgba(134, 216, 255, 0.14); }
-.plan .rm:hover .fl { fill: rgba(134, 216, 255, 0.24); }
+.plan .rm:hover .fl, .plan .rm:focus-visible .fl { fill: rgba(134, 216, 255, 0.24); }
+/* A room with the keyboard: a ring just inside its walls */
+.plan .rm:focus { outline: none; }
+.plan .ring { fill: none; stroke: none; pointer-events: none; }
+.plan .rm:focus-visible .ring { stroke: var(--cyan); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .plan .rm.here .fl { fill: rgba(255, 181, 74, 0.2); }
 /* Each room's name on a dark plate, so the furniture's lines don't run through it */
 .plan .plate { fill: #050a16; fill-opacity: 0.8; pointer-events: none; }

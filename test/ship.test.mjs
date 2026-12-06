@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -139,6 +139,35 @@ test('the plans’ names are a size you can read, and fit their rooms', () => {
   assert.match(g, new RegExp(`<text x="9" y="[\\d.]+" font-size="${Math.ceil(14 / 7.8 * 1000) / 1000}" text-anchor="middle">Comms</text>`));
   const [, x, y, w, h] = g.match(/<rect class="plate" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
   assert.ok(x >= comms.x && y >= comms.z && x + w <= comms.x + comms.w && y + h <= comms.z + comms.d, 'the name’s plate runs out of its room');
+});
+
+// Each room on the plans is a button you can reach from the keyboard (they were plain groups in a picture, which takes
+// no focus and whose insides a screen reader doesn't offer): tabindex 0, the role of a button, and a name that starts
+// with its number and says its consoles, in reading order (the port side stern to bow, the spine and the rooms across
+// it, then the starboard side); the sheet itself a group named for its deck.
+test('the plans’ rooms are buttons, named and in reading order', () => {
+  const named = id => (id === 'bridge' ? 'Helm' : ROOMS.find(r => r.id === id).name);
+  assert.equal(listed(['A']), 'A');
+  assert.equal(listed(['A', 'B']), 'A and B');
+  assert.equal(listed(['A', 'B', 'C']), 'A, B and C');
+  assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Communications'), named), '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call');
+  assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Bridge'), named), '1-02 Bridge, one console: Helm');
+  assert.equal(roomSaid(PLAN[0].rooms[0], named), '1-01 Command spine');
+  assert.deepEqual(readingOrder(PLAN[0]).map(r => r.name), ['Communications', 'Lift', 'Briefing room', 'Ready room', 'Command spine', 'Bridge', 'Astrometrics', 'Observation lounge', 'Captain’s quarters']);
+  assert.deepEqual(readingOrder(PLAN[2]).map(r => r.name), ['Transporter room', 'Lift', 'Fabrication', 'Engineering spine', 'Main engineering', 'Cargo bay', 'Survey lab']);
+  for (const dk of PLAN) {
+    const svg = planSVG(dk, { named });
+    assert.match(svg, new RegExp(`^<svg class="plan" viewBox="[^"]+" role="group" aria-label="Deck ${dk.di + 1}, ${dk.name}">`));
+    const gs = [...svg.matchAll(/<g class="rm[^"]*" data-deck="(\d)" data-room="(\d+)" tabindex="0" role="button" aria-label="([^"]+)"><title>([^<]+)<\/title><rect class="fl"[^>]*\/><rect class="ring"/g)];
+    assert.equal(gs.length, dk.rooms.length, `deck ${dk.di + 1}'s rooms aren't all buttons with a name and a ring`);
+    assert.deepEqual(gs.map(m => +m[2]), readingOrder(dk).map(r => r.i), 'the rooms are out of reading order');
+    for (const [, d, i, label, title] of gs) {
+      const r = dk.rooms[+i];
+      assert.equal(+d, dk.di);
+      assert.ok(label.startsWith(`${r.no} ${r.name}`), `${label} doesn't start with its number and name`);
+      assert.equal(title, label);
+    }
+  }
 });
 
 test('a walker is held out of the walls and the furniture', () => {

@@ -519,15 +519,56 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
       await p.evaluate(() => { localStorage.setItem('engage.prefs', JSON.stringify({ text: 'largest' })); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); });
       await p.waitForFunction(() => document.documentElement.dataset.text === 'largest');
       await check(p, 'at 1280 px, Largest chosen in another tab', 14);
-      const before = (await names(p)).find(n => n.room.startsWith('Communications')).px;
+      const before = (await names(p)).find(n => n.room.includes('Communications')).px;
       await p.setViewportSize({ width: 900, height: 800 }); // one column: the sheet the page's width
-      await p.waitForFunction(px => { const t = [...document.querySelectorAll('#plan text')].find(t => t.closest('.rm').querySelector('title').textContent.startsWith('Communications')); return +t.getAttribute('font-size') * document.querySelector('#plan svg').getBoundingClientRect().width / 44 > px + 2; }, before, { timeout: 3000 })
+      await p.waitForFunction(px => { const t = [...document.querySelectorAll('#plan text')].find(t => t.closest('.rm').querySelector('title').textContent.includes('Communications')); return +t.getAttribute('font-size') * document.querySelector('#plan svg').getBoundingClientRect().width / 44 > px + 2; }, before, { timeout: 3000 })
         .catch(() => assert.fail('a wider sheet kept the names at the size they had'));
       assert.equal(await p.locator('#plan .me').evaluate(m => m.style.display), '', 'the marker for where you are went when the sheet was drawn again');
       assert.ok((await names(p)).some(n => n.text === 'Communications'), 'the wider sheet doesn’t name Communications in full');
     }
     await c.close();
   }
+}
+
+// The deck plans from the keyboard and to a screen reader. Each room is a button, after the deck tabs in reading order
+// (the port side stern to bow, then the spine and the bridge, then the starboard side), named with its number, its name
+// and its consoles, in a sheet that is a group, not a picture (whose insides a screen reader doesn't offer). Enter or
+// Space takes you there; the room keeps the keyboard, ringed, and is marked as where you are. The sheet drawn again for
+// a new text size keeps both. P from the view hands the plans the keyboard, on the room you're in.
+{
+  const ac = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await ac.addInitScript(SEED);
+  const p = watch(await ac.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const focused = () => p.evaluate(() => { const a = document.activeElement; return a?.closest('#plan .rm') ? a.getAttribute('aria-label') : a?.id || a?.tagName; });
+  assert.equal(await p.locator('#plan svg').getAttribute('role'), 'group');
+  assert.deepEqual(await p.locator('#plan .rm').evaluateAll(gs => gs.map(g => g.getAttribute('aria-label').slice(0, 4))), ['1-06', '1-05', '1-04', '1-03', '1-01', '1-02', '1-07', '1-08', '1-09']);
+  assert.equal(await p.locator('.plans-head p').innerText(), 'Choose a room to go there.');
+  await p.locator('#deck-tabs button[data-deck="2"]').focus();
+  await p.keyboard.press('Tab');
+  assert.equal(await focused(), '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call', 'Tab from the last deck tab didn’t reach the plans’ first room');
+  assert.notEqual(await p.locator('#plan .rm:focus .ring').evaluate(r => getComputedStyle(r).stroke), 'none', 'the room with the keyboard shows no ring');
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(() => shipDecks.room?.name === 'Communications', null, { timeout: 5000 }).catch(() => assert.fail('Enter on Communications didn’t take you there'));
+  assert.match(await focused(), /^1-06 Communications/, 'the room lost the keyboard when Enter took you there');
+  assert.deepEqual(await p.locator('#plan .rm[aria-current]').evaluateAll(gs => gs.map(g => [g.getAttribute('aria-label').slice(0, 4), g.getAttribute('aria-current')])), [['1-06', 'location']]);
+  await p.keyboard.press('Shift+Tab'); // the deck tabs
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Tab'); // the lift
+  assert.match(await focused(), /^1-05 Lift/);
+  await p.waitForTimeout(600); // the fade clears
+  await p.keyboard.press('Space');
+  await p.waitForFunction(() => shipDecks.room?.name === 'Lift', null, { timeout: 5000 }).catch(() => assert.fail('Space on the lift didn’t take you there'));
+  await p.evaluate(() => { localStorage.setItem('engage.prefs', JSON.stringify({ text: 'largest' })); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); });
+  await p.waitForFunction(() => document.documentElement.dataset.text === 'largest');
+  assert.match(await focused(), /^1-05 Lift/, 'the sheet drawn again for a new text size dropped the keyboard');
+  assert.equal(await p.locator('#plan .rm[aria-current="location"]').getAttribute('data-room'), '4');
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.locator('#view').focus();
+  await p.keyboard.press('p');
+  assert.match(await focused(), /^1-01 Command spine/, 'P from the view didn’t hand the plans the keyboard');
+  await ac.close();
 }
 
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
@@ -663,11 +704,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.waitForTimeout(400);
     assert.equal(await p.evaluate(() => scrollY), 0, `${k} scrolled the page out from under you`);
   }
-  // Scrolled away from the view (P, to the plans below it), the view still has the keyboard, but the page's keys scroll
-  // the page again: End to its foot, and Home back up to the view.
+  // P scrolls to the plans below the view and hands them the keyboard: the room you're in has it.
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
-  assert.equal(await p.evaluate(() => document.activeElement.id), 'view');
+  assert.ok(await p.evaluate(() => document.activeElement.matches('#plan .rm.here')), 'P didn’t hand the keyboard to the room you’re in on the plans');
+  // Scrolled away from the view (to the plans below it) with the view still holding the keyboard, the page's keys
+  // scroll the page again: End to its foot, and Home back up to the view.
+  await p.locator('#view').focus();
+  await p.evaluate(() => document.getElementById('plan').scrollIntoView({ block: 'end' }));
   await p.keyboard.press('End');
   await p.waitForFunction(() => scrollY >= document.documentElement.scrollHeight - innerHeight - 1, null, { timeout: 3000 })
     .catch(async () => assert.fail(`End didn’t scroll the page from the plans to its foot (at ${await p.evaluate(() => scrollY)} px)`));

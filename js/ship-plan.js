@@ -180,12 +180,30 @@ export function labelFor(r, px = 7.8, minPx = 11) {
   return { text: r.no, size: fit(r.no, 0.3) / px, no: null, isNo: true }; // nothing fits at the reader's size: as large as fits
 }
 
-// A deck's plan as SVG: each room a rectangle you can click (data-room), the walls drawn from the same edges the 3D
-// walls are built from (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints
-// (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until it's placed. With `names`,
-// each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at least) on a
-// dark plate, so the furniture's lines don't cross it.
-export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11 } = {}) {
+// Names in a list, as a sentence says them: "A", "A and B", "A, B and C".
+export const listed = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+// A room on the plans as a screen reader says it, and as its title shows: its number, its name and its consoles, by the
+// names `named` gives their rooms ("1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call").
+export function roomSaid(r, named = id => id) {
+  const n = r.aboard.length;
+  return `${r.no} ${r.name}${n ? `, ${n === 1 ? 'one console' : `${n} consoles`}: ${listed(r.aboard.map(named))}` : ''}`;
+}
+
+// A deck's rooms in reading order: the port side from stern to bow, then the spine and any room across it (the bridge,
+// main engineering), then the starboard side from stern to bow.
+export function readingOrder(dk) {
+  const sp = dk.rooms.find(r => r.type === 'corr'), side = r => (r.z + r.d <= sp.z ? 0 : r.z >= sp.z + sp.d ? 2 : 1);
+  return [...dk.rooms].sort((a, b) => side(a) - side(b) || a.x - b.x);
+}
+
+// A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid, and an inset ring that
+// shows when it has the keyboard), in reading order; the walls drawn from the same edges the 3D walls are built from
+// (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints (`fur`, [x0, z0, x1, z1]
+// each) and a marker for where you are (class "me"), hidden until it's placed. With `names`, each room is labelled
+// (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at least) on a dark plate, so the
+// furniture's lines don't cross it.
+export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11, named = id => id } = {}) {
   let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '';
   for (const e of dk.edges) {
     if (e.dr) continue;
@@ -195,7 +213,7 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
   for (const d of dk.doors) tick += d.o === 'v' ? `M${d.x - 0.3} ${d.z}h.6M${d.x - 0.3} ${d.z + DOOR}h.6` : `M${d.x} ${d.z - 0.3}v.6M${d.x + DOOR} ${d.z - 0.3}v.6`;
   const n = v => +v.toFixed(2);
   for (const [a, b, c, d] of fur) furn += `M${n(a)} ${n(b)}H${n(c)}V${n(d)}H${n(a)}Z`;
-  for (const r of dk.rooms) {
+  for (const r of readingOrder(dk)) {
     let text = '';
     if (names) {
       // Capitals stand 0.7 of the size above the line, and the number's line is two thirds of the name's: one line
@@ -208,11 +226,12 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
         + `<text${isNo ? ' class="no"' : ''} x="${cx}" y="${n(y1)}" font-size="${up(s)}" text-anchor="middle">${esc(t)}</text>`
         + (no ? `<text class="no" x="${cx}" y="${n(y2)}" font-size="${up(s * 0.66)}" text-anchor="middle">${no}</text>` : '');
     }
-    rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}"><title>${esc(r.name)} (${r.no})</title>`
-      + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>${text}</g>`;
+    const said = esc(roomSaid(r, named));
+    rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}" tabindex="0" role="button" aria-label="${said}"><title>${said}</title>`
+      + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/><rect class="ring" x="${r.x + 0.3}" y="${r.z + 0.3}" width="${r.w - 0.6}" height="${r.d - 0.6}" rx=".3"/>${text}</g>`;
   }
   const { x, z, w, d } = VIEW;
-  return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="img" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`
+  return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="group" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`
     + `<defs><pattern id="${uid}a" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" class="g1"/></pattern>`
     + `<pattern id="${uid}b" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" class="g5"/></pattern></defs>`
     + `<rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}a)"/><rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}b)"/>`
