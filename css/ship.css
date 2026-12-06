@@ -40,12 +40,26 @@
 .lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 6px; }
 .lift-pick button[aria-current="true"], .deck-tabs button[aria-pressed="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
 .lift-pick button:hover, .deck-tabs button:hover { border-color: var(--cyan); }
-@media (max-width: 480px) { .lift-k { display: none; } .lift-pick button { padding: 0 8px; } }
+/* In a narrow view the three decks share its width, whatever the pointer. */
+@media (max-width: 480px) {
+  .lift-k { display: none; }
+  .lift-pick { left: 12px; right: 12px; transform: none; gap: 4px; padding: 4px; }
+  .lift-pick button { flex: 1 1 0; min-width: 0; padding: 0 3px; }
+}
+.coarse .lift-pick button { flex: 1 1 0; min-width: 0; padding: 0 3px; }
 
 /* A phone's walking pad */
 .pad { position: absolute; left: 14px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; border: var(--bw) solid var(--line-strong); background: rgba(5, 7, 13, 0.45); touch-action: none; }
 .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 181, 74, 0.75); }
-.coarse .station-prompt, .coarse .lift-pick { left: auto; right: 12px; transform: none; max-width: calc(100% - 156px); }
+/* On a touch screen the console's prompt and the lift's decks go across the top of the view, under the room's badge,
+   clear of both thumbs: the pad's at the foot, and the other drags to look. */
+.coarse .station-prompt, .coarse .lift-pick { top: calc(28px + 18 * var(--px)); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }
+.coarse .prompt-text { flex: 1; }
+/* In a narrow view the console in front of you shows its line whole, so the prompt keeps two lines of it. */
+@media (max-width: 480px) {
+  .prompt-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .prompt-go { padding: 0 12px; letter-spacing: 0.04em; } /* Take the helm leaves its line room */
+}
 .walk-note { margin: 8px 2px 0; color: var(--muted); font-size: calc(13 * var(--px)); }
 
 /* Beside it: the room you're in, then the deck plans */

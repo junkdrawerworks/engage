@@ -170,6 +170,54 @@ const LOCK = () => {
   await ph.close();
 }
 
+// On a phone the console's prompt and the lift's three decks sit across the top of the view, under the room's badge:
+// inside the view, clear of the pad, at 390 and 360 px wide and at the usual text size and Bridge settings' largest.
+// Each deck's button is whole and at least 44 px each way, so a tap on 3 rides to deck 3 (a phone has no number keys).
+// The prompt keeps to two lines of its room's line, beside its button, even at the helm, whose Take the helm is wide.
+// In a narrow window with a mouse, the lift's decks share the view's width the same way.
+{
+  const SIZES = [[390, 844, 'standard'], [390, 844, 'largest'], [360, 780, 'standard'], [360, 780, 'largest'], [420, 800, 'largest', 'mouse']];
+  for (const [w, h, text, mouse] of SIZES) {
+    const at = `at ${w} px${mouse ? ' with a mouse' : ''}, ${text} text`;
+    const c = await browser.newContext({ viewport: { width: w, height: h }, ...(mouse ? {} : { deviceScaleFactor: 2, isMobile: true, hasTouch: true }), serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    await c.addInitScript(t => localStorage.setItem('engage.prefs', JSON.stringify({ text: t })), text);
+    const p = watch(await c.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    const rect = sel => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, sel);
+    const inside = (a, b) => a.l >= b.l - 0.5 && a.t >= b.t - 0.5 && a.r <= b.r + 0.5 && a.b <= b.b + 0.5;
+    const meet = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // in deck 1's lift
+    await p.locator('#lift-pick').waitFor();
+    await p.locator('#view').scrollIntoViewIfNeeded();
+    const view = await rect('#view'), screen = { l: 0, t: 0, r: w, b: h };
+    for (const d of [0, 1, 2]) {
+      const b = await rect(`#lift-pick button[data-deck="${d}"]`);
+      assert.ok(inside(b, view) && inside(b, screen), `${at}, the lift's deck ${d + 1} runs out of the view: ${JSON.stringify(b)} in ${JSON.stringify(view)}`);
+      assert.ok(b.w >= 44 && b.h >= 44, `${at}, the lift's deck ${d + 1} is ${b.w.toFixed(0)} x ${b.h.toFixed(0)} px`);
+    }
+    if (!mouse) {
+      await p.locator('#lift-pick button[data-deck="2"]').tap();
+      await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail(`${at}, tapping 3 in the lift didn't ride to deck 3`));
+      await p.waitForTimeout(500);
+      for (const id of ['longway', 'bridge']) {
+        await p.evaluate(id => {
+          const D = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, s = [0, 1, 2].flatMap(d => shipDecks.stations(d).map(t => ({ ...t, d }))).find(t => t.id === id), [dx, dz] = D[s.dir];
+          shipDecks.place(s.d, s.x + dx * 1.2, s.z + dz * 1.2, Math.atan2(dx, dz)); // 1.2 m in front of it, looking at it
+        }, id);
+        await p.waitForFunction(id => shipDecks.near === id, id, { timeout: 5000 });
+        const [pr, go, tx, pad] = [await rect('#prompt'), await rect('#prompt-go'), await rect('.prompt-text'), await rect('#pad')];
+        assert.ok(inside(pr, view), `${at}, ${id}'s prompt runs out of the view`);
+        assert.ok(pr.h <= 110, `${at}, ${id}'s prompt is ${pr.h.toFixed(0)} px tall`);
+        assert.ok(!meet(pr, pad), `${at}, ${id}'s prompt lies over the pad`);
+        assert.ok(!meet(go, tx) && tx.w >= 80, `${at}, ${id}'s button leaves its words ${tx.w.toFixed(0)} px, or covers them`);
+      }
+    }
+    await c.close();
+  }
+}
+
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
 // tab or a lift button: a click there hands the keyboard back to the view. The Keys card stops her: with the mouse
 // locked and W held, ? frees the mouse (so the card's close button can be clicked) and nothing behind it moves.
