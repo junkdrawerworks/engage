@@ -935,6 +935,28 @@ $('deck-tabs').addEventListener('click', e => { const b = e.target.closest('butt
 $('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ride(+b.dataset.deck); toView(e); } });
 $('prompt-go').addEventListener('click', () => { save(); });
 $('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) save(); });
+// A tap with a second finger (a thumb resting on the pad, the other tapping a deck in the lift, Open or Deck plans) makes
+// no click in the browser, its pointer not being the primary one. Such a tap on a button or link over the view, one
+// that barely moves and lifts within a moment on what it went down on, is clicked here as a one-finger tap would be; a
+// click the browser might send for it as well is dropped.
+let second = null, clicked = { el: null, t: -Infinity };
+view.addEventListener('pointerdown', e => {
+  if ((e.pointerType !== 'touch' && e.pointerType !== 'pen') || e.isPrimary) return;
+  const el = e.target.closest?.('button, a');
+  second = el ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, el } : null;
+});
+view.addEventListener('pointerup', e => {
+  const s = second;
+  if (!s || e.pointerId !== s.id) return;
+  second = null;
+  if (document.elementFromPoint(e.clientX, e.clientY)?.closest('button, a') !== s.el || Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 12 || e.timeStamp - s.t >= 600) return;
+  clicked = { el: s.el, t: performance.now() };
+  s.el.click();
+});
+view.addEventListener('pointercancel', e => { if (second?.id === e.pointerId) second = null; });
+addEventListener('click', e => {
+  if (e.isTrusted && clicked.el && performance.now() - clicked.t < 400 && e.target.closest?.('button, a') === clicked.el) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 
 // The graphics driver can reset under the page (a long freeze, a laptop waking). The browser usually hands the view
 // back within a moment, and three.js carries on; if it doesn't, the view says so and offers a restart, as the bridge does.

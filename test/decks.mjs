@@ -525,6 +525,47 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await ec.close();
 }
 
+// On a phone with both thumbs: the left on the pad, the right tapping. A second finger's tap makes no click in the
+// browser (its pointer isn't the primary one), so with a thumb on the pad a tap on a deck in the lift, or on Open at a
+// console, did nothing. Now it rides, or opens, once; and a one-finger tap still rides once.
+{
+  const tc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await tc.addInitScript(SEED);
+  const p = watch(await tc.newPage());
+  const cdp = await tc.newCDPSession(p);
+  // In this Chromium touchEnd lifts the points it lists, and a touchMove that leaves a point out doesn't lift it.
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
+  const middle = async sel => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // deck 1's lift, facing its panel
+  await p.locator('#lift-pick').waitFor();
+  await p.locator('#view').scrollIntoViewIfNeeded();
+  await p.evaluate(() => { window.liftClicks = 0; document.getElementById('lift-pick').addEventListener('click', () => liftClicks++); });
+  const pad = [...await middle('#pad'), 1]; // its middle: she stands still
+  const withThumb = async sel => {
+    const b = [...await middle(sel), 2];
+    await touch('touchStart', [pad]);
+    await p.waitForTimeout(100);
+    await touch('touchStart', [pad, b]);
+    await p.waitForTimeout(80);
+    await touch('touchEnd', [b]);
+  };
+  await withThumb('#lift-pick button[data-deck="1"]');
+  await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 1500 }).catch(() => assert.fail('a tap on 2 Habitat with a thumb on the pad didn’t ride'));
+  await touch('touchEnd', []);
+  await p.waitForTimeout(600); // the fade clears
+  await p.locator('#lift-pick button[data-deck="2"]').tap();
+  await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 3000 }).catch(() => assert.fail('a one-finger tap on 3 Engineering didn’t ride'));
+  await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => liftClicks), 2, 'a tap in the lift was taken twice, or not at all');
+  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), withThumb('#prompt-go')]).catch(() => assert.fail('a tap on Open with a thumb on the pad didn’t open the warp scale'));
+  await tc.close();
+}
+
 // On a phone the console's prompt and the lift's three decks sit across the top of the view, under the room's badge:
 // inside the view, clear of the pad, at 390 and 360 px wide and at the usual text size and Bridge settings' largest.
 // Each deck's button is whole and at least 44 px each way, so a tap on 3 rides to deck 3 (a phone has no number keys).
