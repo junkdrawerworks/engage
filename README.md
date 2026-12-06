@@ -99,6 +99,8 @@ It’s a static site: plain HTML, CSS and JavaScript, with no build step.
 ```sh
 npx serve .                   # or any static file server, then open the printed address
 npm test                      # checks the numbers, the star search, the Kobayashi Maru's rules, the xenobiology lab's rules, first contact's language and rules, the warp scale's numbers, the planets' table and temperate zones, the ships' positions and the sky overlay's astronomy, builds the single-file copies and opens each, then flies it in Chromium through the real page (needs Playwright)
+node test/decks.mjs           # only the decks in Chromium (npm test runs them too), in a few seconds rather than the whole run's half hour
+node tools/fingerprint.mjs    # after changing any file sw.js keeps for offline: rewrites its FILES fingerprint (--check only says whether it's up to date)
 npm install                   # once, for the screenshots: upng-js saves them with a 256-colour palette
 node tools/screenshots.mjs    # redraws docs/*.png, og.png, og-survey.png, og-maru.png, og-missions.png, og-tonight.png, og-xeno.png, og-contact.png, og-warp.png, og-system.png, og-away.png and the shared courses' course/*.png (add `bridge`, `shipyard`, `survey`, `maru`, `missions`, `tonight`, `xeno`, `contact`, `warp`, `system`, `away` or `courses` for only that one's)
 node tools/course-pages.mjs   # after changing a destination's title, its notes or Starfleet's line for it: rewrites course/*.html (then `node tools/screenshots.mjs courses` for their pictures)
