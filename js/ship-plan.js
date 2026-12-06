@@ -216,6 +216,17 @@ export function shipAxes(yaw, pitch) {
 }
 export const toShip = ({ f, u, r }, d) => [d[0] * f[0] + d[1] * f[1] + d[2] * f[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * r[0] + d[1] * r[1] + d[2] * r[2]];
 
+// Where a direction in her own space (x to the bow, y up, z to starboard) lies from her, in words: within 40 degrees of
+// the bow "off the bow", more than 140 from it "astern", and between them "overhead" or "under her keel" where up or
+// down is more of it than the side is, or else "to port" or "to starboard".
+export function bearingOf([x, y, z]) {
+  const a = Math.acos(Math.max(-1, Math.min(1, x / (Math.hypot(x, y, z) || 1)))) * 180 / Math.PI;
+  if (a <= 40) return 'off the bow';
+  if (a >= 140) return 'astern';
+  if (Math.abs(y) > Math.abs(z)) return y > 0 ? 'overhead' : 'under her keel';
+  return z > 0 ? 'to starboard' : 'to port';
+}
+
 // The bridge's own start: facing Orion, the Sun behind (as js/app.js has it).
 export const START_YAW = 83 * Math.PI / 180, START_PITCH = 3 * Math.PI / 180;
 

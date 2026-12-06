@@ -150,10 +150,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForTimeout(1400);
   assert.equal(await p.evaluate(() => shipDecks.state.d), 0, 'the controls came back before the second tap had landed');
   // The sky follows the bridge: holding at Proxima Centauri, under her own name.
-  const proxima = await p.evaluate(async () => (await (await import('./js/catalog.js')).loadCatalog()).byName.get('Proxima Centauri'));
-  await p.evaluate(i => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i, ship: { name: 'Calypso', registry: 'NCC-74210' } })), proxima);
+  // She arrived as the bridge brings her in, facing the star (the viewscreen's heading, which is her bow) and a little
+  // off it, so the bridge's card says the star is off the bow.
+  const [proxima, toProxima] = await p.evaluate(async () => { const c = await (await import('./js/catalog.js')).loadCatalog(), i = c.byName.get('Proxima Centauri'), P = [...c.pos.slice(i * 3, i * 3 + 3)], l = Math.hypot(...P); return [i, P.map(v => v / l)]; });
+  await p.evaluate(([i, d]) => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i, offset: d.map(v => -v * 1e-4), yaw: Math.atan2(d[1], d[0]), pitch: Math.asin(d[2]), ship: { name: 'Calypso', registry: 'NCC-74210' } })), [proxima, toProxima]);
   await p.reload();
   await decksReady();
+  await p.evaluate(() => shipDecks.place(0, 37.4, 13.3, 0));
+  assert.match(await p.locator('#here-desc').innerText(), /Out there now: Proxima b below, Proxima Centauri off the bow\.$/);
   assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
   assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
@@ -171,14 +175,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(flown[3], flown[1], `each new sky left something on the graphics card: ${JSON.stringify(flown)}`);
   // A save that doesn't move her (the warp slider, a new name: the bridge saves for those too) leaves the sky as it is:
   // the planet doesn't blink out, nothing is painted again, and only the words follow. A turn of her bow makes a new sky
-  // but keeps the planet as it was painted, with nothing more left on the graphics card.
+  // but keeps the planet as it was painted, and turned back as she was, nothing more is left on the graphics card.
   const made = () => p.evaluate(() => [shipDecks.skies, shipDecks.paints]);
   const [skies0, paints0] = await made();
   await bridgeSaves({ warp: 3, ship: { name: 'Endeavour', registry: 'NCC-71805' } });
   assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a save that doesn’t move her blanked the planet');
   assert.deepEqual(await made(), [skies0, paints0], 'a save that doesn’t move her made the sky again');
   assert.match(await p.locator('#block').innerText(), /USS Endeavour, NCC-71805/);
-  for (const yaw of [2.2, 2.4]) {
+  for (const yaw of [2.2, Math.atan2(toProxima[1], toProxima[0])]) {
     await bridgeSaves({ yaw });
     assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a turn of her bow blanked the planet');
     await frame2();

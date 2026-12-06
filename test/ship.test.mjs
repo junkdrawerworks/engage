@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
@@ -144,6 +144,21 @@ test('the decks read the bridge’s save by the bridge’s rules', () => {
   const bad = outsideFrom({ at: 7, offset: [0, 'x', 0], yaw: 'north', pitch: Infinity }, 100);
   assert.deepEqual([bad.offset, bad.yaw, bad.pitch], [null, START_YAW, START_PITCH]);
   assert.equal(outsideFrom({ at: 7, offset: [0, 0] }, 100).offset, null);
+});
+
+test('where her star is, in words', () => {
+  const at = (deg, up = 0, side = 1) => { const a = deg * Math.PI / 180, s = Math.sin(a); return [Math.cos(a), s * up, s * side]; };
+  assert.equal(bearingOf([1, 0, 0]), 'off the bow');
+  assert.equal(bearingOf(at(39)), 'off the bow');
+  assert.equal(bearingOf(at(41)), 'to starboard');
+  assert.equal(bearingOf(at(90, 0, -1)), 'to port');
+  assert.equal(bearingOf(at(139, 0, -1)), 'to port');
+  assert.equal(bearingOf(at(141)), 'astern');
+  assert.equal(bearingOf([-1, 0, 0]), 'astern');
+  assert.equal(bearingOf([-2, 0.1, 0.1]), 'astern'); // not a unit vector
+  assert.equal(bearingOf(at(90, 0.8, 0.6)), 'overhead');
+  assert.equal(bearingOf(at(70, -0.8, 0.6)), 'under her keel');
+  assert.equal(bearingOf(at(90, 0.6, -0.8)), 'to port');
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test

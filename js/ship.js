@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { paintSoon } from './planet-art.js';
 import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -273,7 +273,7 @@ for (const k of Object.keys(SCR)) redraw(k);
 // ---------- Outside: the real sky from where she is ----------
 const sky = new THREE.Group();
 scene.add(sky);
-let outsideSaid = { star: 'Sol', planet: null };
+let outsideSaid = { star: 'Sol', planet: null, sun: [-1, 0, 0] }; // sun: the way to her star, in her own space
 function starName(i) { return cat ? cat.names[i] || 'an unnamed star' : i === 0 ? 'Sol' : '…'; }
 function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${starName(outside.at)}`; }
 function bowSaid() {
@@ -364,7 +364,7 @@ function buildSky() {
   // kept (only its light turned) while she holds at the same star, so a turn of her bow doesn't blank it.
   const files = outside.at === 0 ? null : filesForStar(cat.names[outside.at]);
   const world = outside.at === 0 ? { name: 'Earth', art: 'earth' } : files?.length ? { name: files[0].world.name, art: files[0].cls.art } : null;
-  outsideSaid = { star: starName(outside.at), planet: world?.name || null };
+  outsideSaid = { star: starName(outside.at), planet: world?.name || null, sun: sunDir };
   const seed = world ? [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) : 0;
   const key = world ? `${world.art} ${world.name} ${seed}` : null;
   if (key !== planetKey) {
@@ -451,12 +451,12 @@ function placeMe() {
   const me = $('plan').querySelector('.me');
   if (me) { const show = sheet === P.d; me.style.display = show ? '' : 'none'; if (show) me.setAttribute('transform', markerAt(P.x, P.z, P.yaw)); }
 }
+// The bridge and the lounge say what's out there: the planet below, if there is one, and where her star is. (The bridge
+// faces the star on every arrival, and her bow follows the viewscreen, so after a flight the star is off her bow.)
 function describe(r) {
-  if (r.type === 'lounge' || r.type === 'bridge') {
-    const out = outsideSaid.planet ? `${outsideSaid.planet} below, ${outsideSaid.star === 'Sol' ? 'the Sun' : outsideSaid.star} astern` : `${outsideSaid.star === 'Sol' ? 'the Sun' : outsideSaid.star} close by`;
-    return `${r.desc} Out there now: ${out}.`;
-  }
-  return r.desc;
+  if (r.type !== 'lounge' && r.type !== 'bridge') return r.desc;
+  const o = outsideSaid, star = o.star === 'Sol' ? 'the Sun' : o.star;
+  return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
 }
 function updateHere(force = false) {
   const dk = PLAN[P.d], ri = dk.cell(Math.floor(P.x), Math.floor(P.z));
@@ -766,7 +766,7 @@ window.shipDecks = {
   get state() { return { ...P }; },
   get room() { return PLAN[P.d].rooms[curRoom] || null; },
   get near() { return near?.id || null; },
-  get outside() { return { ...outsideSaid, at: outside.at }; },
+  get outside() { return { star: outsideSaid.star, planet: outsideSaid.planet, at: outside.at }; },
   stations: d => ship.decks[d ?? P.d].stations.map(s => ({ ...s })),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,
