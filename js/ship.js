@@ -566,6 +566,7 @@ function updateHere(force = false, landed = false) {
   if (ri < 0 || (ri === curRoom && !force)) return;
   const changed = ri !== curRoom, was = curRoom, r = dk.rooms[ri];
   curRoom = ri;
+  $('here').hidden = false; // hidden in the page until it has a room to show
   $('here-desc').textContent = describe(r);
   if (changed) {
     unsay();
@@ -857,10 +858,6 @@ padEl.hidden = !coarse || !ren;
 // on the view or the pad, or within a second of the browser taking the touch from it, is a slip: she stays where she is
 // (the house kit's js/edge-guard.js, which holds one history entry for a slip in that time and none otherwise).
 if (coarse && ren) guardEdges({ surfaces: [cv, padEl] });
-if (coarse) {
-  $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck. The deck plans below take you to any room.';
-  $('plans-how').textContent = 'Tap a room to go there.';
-}
 // On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC.
 $('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }));
 // What sits under the row along the top of the view sits under it however tall it is (a long name at a large text size

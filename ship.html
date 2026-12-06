@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- The text size and contrast from Bridge settings, before anything is drawn (js/room.js keeps it up to date). -->
-  <script>try { var e = JSON.parse(localStorage.getItem('engage.prefs') || '{}'); if (e.text === 'large' || e.text === 'largest') document.documentElement.dataset.text = e.text; if (e.contrast === true) document.documentElement.dataset.contrast = 'high'; } catch (e) {}</script>
+  <!-- The text size and contrast from Bridge settings, before anything is drawn (js/room.js keeps it up to date); and a
+       touch screen's own words (how to walk, and to tap), before the decks' script has come. -->
+  <script>try { var e = JSON.parse(localStorage.getItem('engage.prefs') || '{}'); if (e.text === 'large' || e.text === 'largest') document.documentElement.dataset.text = e.text; if (e.contrast === true) document.documentElement.dataset.contrast = 'high'; } catch (e) {} if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('coarse');</script>
   <title>The decks · Engage</title>
   <meta name="description" content="Walk your ship's three decks in first person, from the bridge to main engineering, with the real stars of wherever she is out the windows, and step into any room off the bridge from her consoles or her deck plans.">
   <meta property="og:site_name" content="Engage">
@@ -95,12 +96,12 @@
             <button class="primary" id="lost-reload" type="button">Restart the view</button>
           </div>
         </div>
-        <p class="walk-note" id="walk-note">W A S D walk, Shift runs and ← → turn. Click the view to look with the mouse; Esc frees it. At a console showing a room, E opens it.</p>
+        <p class="walk-note" id="walk-note"><span class="for-keys">W A S D walk, Shift runs and ← → turn. Click the view to look with the mouse; Esc frees it. At a console showing a room, E opens it.</span><span class="for-touch">Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck. The deck plans below take you to any room.</span></p>
         <p class="sr" id="say" role="status"></p>
       </section>
 
       <aside class="side" aria-label="Where you are, and the deck plans">
-        <section class="here" id="here">
+        <section class="here" id="here" hidden>
           <p class="eyebrow" id="here-deck"></p>
           <h2 id="here-name"></h2>
           <p class="here-desc" id="here-desc"></p>
@@ -110,7 +111,7 @@
         <section class="plans" aria-labelledby="plans-head">
           <div class="plans-head">
             <h2 id="plans-head">Deck plans</h2>
-            <p id="plans-how">Choose a room to go there.</p>
+            <p id="plans-how"><span class="for-keys">Choose a room to go there.</span><span class="for-touch">Tap a room to go there.</span></p>
           </div>
           <div class="deck-tabs" id="deck-tabs" role="group" aria-label="Show the plan of a deck">
             <button type="button" data-deck="0" aria-pressed="true" aria-label="Deck 1, Command"><b>1</b> <span>Command</span></button>

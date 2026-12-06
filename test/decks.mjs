@@ -732,7 +732,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual((await ax('aside.side')).slice(0, 2), ['complementary', 'Where you are, and the deck plans']);
   // The view takes keys of its own, so it is an application (a screen reader then hands them on rather than keeping
   // them for its reading keys), named shortly and described by the note under it: its name was its whole instructions.
-  assert.deepEqual(await ax('#view'), ['application', 'Your ship, in first person', await p.locator('#walk-note').textContent()]);
+  assert.deepEqual(await ax('#view'), ['application', 'Your ship, in first person', await p.locator('#walk-note').innerText()]);
   const { ROOMS: LIST } = await import('../js/rooms.js');
   assert.deepEqual(await ax('#here-aboard a[data-room="radio"]'), ['link', 'Subspace radio', LIST.find(r => r.id === 'radio').line]);
   await p.click('#deck-tabs button[data-deck="0"]');
@@ -1007,6 +1007,27 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     }
     assert.deepEqual(errors, [], `errors while the stars were charted${phone ? ' on a phone' : ''}`);
     await lc.close();
+  }
+}
+
+// Before the decks' script has run (seconds, on a first visit over a slow link), the page already speaks to what you're
+// holding: a phone is told to walk with the pad, not W A S D and the mouse, and a PC the keys; the room's card and the
+// plans' sheet and title block, empty until then, aren't shown as empty boxes; and the view's description is the one
+// note shown.
+{
+  for (const phone of [true, false]) {
+    const fc = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }), serviceWorkers: 'block' });
+    await fc.addInitScript(SEED);
+    const p = watch(await fc.newPage());
+    await p.route('**/js/ship.js', () => {}); // held: never answered
+    await p.goto(base + 'ship.html', { waitUntil: 'commit' });
+    await p.waitForFunction(() => document.readyState === 'interactive'); // parsed, the module still to come
+    await p.evaluate(() => document.fonts.ready);
+    assert.match(await p.locator('#walk-note').innerText(), phone ? /^Walk with the pad and drag anywhere else to look\./ : /^W A S D walk, Shift runs/, `before the script, the ${phone ? 'phone' : 'PC'} is told how to walk with the other's controls`);
+    assert.equal(await p.locator('#plans-how').innerText(), phone ? 'Tap a room to go there.' : 'Choose a room to go there.');
+    for (const sel of ['#here', '#plan', '#block']) assert.equal(await p.locator(sel).isVisible(), false, `before the script, ${sel} shows empty`);
+    assert.equal(await p.evaluate(() => window.shipDecks), undefined);
+    await fc.close();
   }
 }
 

@@ -64,7 +64,9 @@
 /* E with no console in front: why, in the same place, for a moment */
 .station-prompt.said { margin: 0; padding: 10px 14px; font-size: calc(13 * var(--px)); line-height: 1.35; color: var(--text); pointer-events: none; }
 .station-prompt.said:empty { display: none; }
-.coarse .for-keys { display: none; }
+/* Words for the keys and the mouse, or for a touch screen: both are in the page, so the right ones show before the
+   decks' script has come (ship.html marks a touch screen at once). */
+.coarse .for-keys, :root:not(.coarse) .for-touch { display: none; }
 
 /* In a lift: the three decks. A deck's name that doesn't fit beside its number goes under it whole, and only if it
    doesn't fit there either does "Engineering" break at its soft hyphen; the same on the plans' tabs. */
@@ -132,6 +134,8 @@
 .deck-tabs button:hover { color: var(--cyan); }
 .sheet-off { margin: -2px 0 10px; color: var(--muted); font-size: calc(12 * var(--px)); }
 .plan-box { border-radius: 12px; overflow: hidden; border: var(--bw) solid var(--line-strong); background: #050a16; }
+/* Until the decks' script draws the sheet and fills in the title block, no empty frames. */
+.plan-box:empty, .block:empty { display: none; }
 
 /* A plan, drawn like the ship's own displays */
 .plan { display: block; width: 100%; height: auto; stroke: none; }
