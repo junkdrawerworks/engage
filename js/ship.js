@@ -13,7 +13,7 @@ import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -326,19 +326,19 @@ function buildSky() {
   const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]];
   const home = outside.offset || (outside.at === 0 ? axes.f.map(v => v / AU_PER_PC) : P(outside.at).map(v => -v / Math.hypot(...P(outside.at)) * 1e-5));
   const camAbs = P(outside.at).map((v, k) => v + home[k]);
-  // The stars, as bright as they look from here.
+  // The stars, as bright as they look from here, drawn as the viewscreen draws them (starLook): a soft core and a faint
+  // skirt, each star's light added in full to what's behind it.
   const pos = [], colr = [], size = [], dpr = ren?.getPixelRatio() ?? 1;
   for (let i = 0; i < cat.count; i++) {
     if (i === outside.at) continue;
     const d = P(i).map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
     if (dist < 1e-6) continue;
     const m = cat.absmag[i] + 5 * Math.log10(dist / 10);
-    if (m > 6.6) continue;
-    const s = toShip(axes, d.map(v => v / dist));
+    if (m > 7) continue;
+    const s = toShip(axes, d.map(v => v / dist)), look = starLook(m);
     pos.push(s[0] * SKY, s[1] * SKY, s[2] * SKY);
-    const k = Math.min(1.5, Math.max(0.3, 1.15 - 0.13 * m));
-    colr.push(cat.color[i * 3] * k, cat.color[i * 3 + 1] * k, cat.color[i * 3 + 2] * k);
-    size.push(Math.min(7, Math.max(1.3, 1.4 + (6.6 - m) * 0.62)) * dpr);
+    colr.push(cat.color[i * 3] * look.light, cat.color[i * 3 + 1] * look.light, cat.color[i * 3 + 2] * look.light);
+    size.push(look.size * dpr);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -346,8 +346,9 @@ function buildSky() {
   g.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
   sky.add(new THREE.Points(g, new THREE.ShaderMaterial({
     vertexShader: 'attribute float size; attribute vec3 starColor; varying vec3 vC; void main(){ vC = starColor; gl_PointSize = size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(vC * a, a); }',
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float core = exp(-r * r * 6.0) + exp(-r * 3.0) * 0.22; gl_FragColor = vec4(vC * core, 1.0); }',
+    transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   })));
   // The Milky Way, from the bridge's own map of it.
   if (milky) {

@@ -227,6 +227,15 @@ export function bearingOf([x, y, z]) {
   return z > 0 ? 'to starboard' : 'to port';
 }
 
+// How a star of apparent magnitude `m` is drawn out the windows, by the viewscreen's own rule (STAR_VS in js/sky.js):
+// from its light against a star at the limit, f = 10^(−0.4 (m − limit)), its light (0 to 1, full from about magnitude
+// 3.5) and its size in CSS pixels (a magnitude 6 star 2.3 px at a fifth of full light, Sirius 14.5 px). The limit, 6.5,
+// is the viewscreen's at a field of view of 60 degrees or more, as the decks' is.
+export function starLook(m, limit = 6.5) {
+  const f = 10 ** (-0.4 * (m - limit));
+  return { size: Math.min(30, Math.max(1.6, 2 * f ** 0.27)), light: Math.min(1, 0.16 * f ** 0.6) };
+}
+
 // The bridge's own start: facing Orion, the Sun behind (as js/app.js has it).
 export const START_YAW = 83 * Math.PI / 180, START_PITCH = 3 * Math.PI / 180;
 

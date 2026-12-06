@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
@@ -159,6 +159,20 @@ test('where her star is, in words', () => {
   assert.equal(bearingOf(at(90, 0.8, 0.6)), 'overhead');
   assert.equal(bearingOf(at(70, -0.8, 0.6)), 'under her keel');
   assert.equal(bearingOf(at(90, 0.6, -0.8)), 'to port');
+});
+
+// The stars out the windows are drawn as the viewscreen draws them (STAR_VS in js/sky.js), so Orion reads the same from
+// the decks as on the bridge: Sirius, Betelgeuse and Rigel stand out, and a magnitude 6 star is a faint point.
+test('the stars outside are as bright and as big as on the viewscreen', () => {
+  for (const [m, size] of [[-1.46, 14.5], [0, 10.1], [3, 4.8], [6, 2.3]]) assert.ok(Math.abs(starLook(m).size - size) <= 0.1, `a magnitude ${m} star is ${starLook(m).size.toFixed(2)} px`);
+  assert.equal(starLook(3).light, 1);
+  assert.equal(starLook(-1.46).light, 1);
+  assert.ok(Math.abs(starLook(6).light - 0.21) < 0.005, `a magnitude 6 star is at ${starLook(6).light.toFixed(3)} of full light`);
+  // The faintest drawn (magnitude 7) is smaller and dimmer still, and nothing is drawn under the viewscreen's 1.6 px or
+  // over its 30.
+  assert.ok(starLook(7).light < starLook(6).light && starLook(7).size < starLook(6).size);
+  assert.equal(starLook(12).size, 1.6);
+  assert.equal(starLook(-27).size, 30);
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test
