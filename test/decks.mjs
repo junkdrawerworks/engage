@@ -90,6 +90,16 @@ const LOCK = () => {
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Lift');
   assert.equal(await p.locator('#deck-tabs button[aria-pressed="true"]').getAttribute('data-deck'), '1');
+  // A console is offered only in its own room: in the command spine, beside the ready room's and communications'
+  // walls and looking at where The long way home's and Distress call's consoles stand behind them, nothing is.
+  const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const [x, z, id] of [[28.8, 11.32, 'longway'], [13.2, 11.32, 'distress']]) {
+    const s = stations.find(t => t.id === id);
+    await p.evaluate(([x, z, yaw]) => shipDecks.place(0, x, z, yaw), [x, z, Math.atan2(-(s.x - x), -(s.z - z))]);
+    await frame2();
+    assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Command spine');
+    assert.equal(await p.evaluate(() => shipDecks.near), null, `${id}'s console is offered through the wall, from the spine`);
+  }
   // The sky follows the bridge: holding at Proxima Centauri, under her own name.
   const proxima = await p.evaluate(async () => (await (await import('./js/catalog.js')).loadCatalog()).byName.get('Proxima Centauri'));
   await p.evaluate(i => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i, ship: { name: 'Calypso', registry: 'NCC-74210' } })), proxima);

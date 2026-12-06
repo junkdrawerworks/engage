@@ -475,12 +475,13 @@ function step(dt) {
   return dist;
 }
 
-// The console in front of you, if any: within reach, on its screen's side, and you looking at it.
+// The console in front of you, if any: in the room you're in, within reach, on its screen's side, and you looking at it.
 let near = null;
 function nearStation() {
-  const [fx, fz] = facing(P.yaw);
+  const [fx, fz] = facing(P.yaw), here = PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
   let best = null, bestD = Infinity;
   for (const st of ship.decks[P.d].stations) {
+    if (st.room !== here) continue; // through a wall
     const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz);
     if (d > 2.3 || d < 1e-3) continue;
     const [sx, sz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[st.dir];
