@@ -21,6 +21,8 @@ const server = createServer(async (req, res) => {
 const base = `http://localhost:${server.address().port}/`;
 const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
+const SEED = () => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); };
+const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('console', m => { if (m.type() === 'error') problems.push(m.text()); }); return p; };
 
 // The decks: your ship, walked in first person. Every room off the bridge has a console aboard, and the helm is on the
 // bridge; the plans jump you to any room; a console opens its room, and coming back finds you where you left. Out the
@@ -99,12 +101,72 @@ const problems = [];
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
+  // The plans are below the view on a phone: a room tapped there brings the view back up with the fade, so you see
+  // where you arrive.
+  await q.evaluate(() => document.getElementById('plans-head').scrollIntoView());
+  await q.locator('#plan .rm[data-room="7"] rect').tap({ force: true });
+  await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 2000 })
+    .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
+  await q.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
   await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
   await q.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   const open = await q.locator('#prompt-go').boundingBox();
   assert.ok(open && open.height >= 44, 'Open is too small to tap');
   assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
   await ph.close();
+}
+
+// On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
+// tab or a lift button: a click there hands the keyboard back to the view.
+{
+  const kc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await kc.addInitScript(SEED);
+  const p = watch(await kc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const at = () => p.evaluate(() => shipDecks.state);
+  const walked = async what => {
+    const a = await at();
+    await p.keyboard.down('KeyW'); await p.waitForTimeout(1000); await p.keyboard.up('KeyW');
+    const b = await at(), m = Math.hypot(b.x - a.x, b.z - a.z);
+    assert.ok(m > 0.5, `W held for a second walked ${m.toFixed(2)} m ${what}`);
+  };
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2)); // in the command spine, looking toward the bow
+  await walked('before anything was clicked');
+  await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
+  await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
+  await p.waitForTimeout(500); // the fade lifts
+  await walked('after a room picked on the plans');
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.click('#deck-tabs button[data-deck="1"]');
+  await walked('after a deck tab');
+  await p.evaluate(() => shipDecks.place(0, 16, 9.2, Math.PI)); // in deck 1's lift, facing its door
+  await p.click('#lift-pick button[data-deck="1"]');
+  await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
+  await p.waitForTimeout(500);
+  await walked('after a lift button');
+  await kc.close();
+}
+
+// In a half-screen window the page is one column and scrolls. Until the view is clicked the arrow keys still scroll
+// it; P scrolls to the plans, and a room picked there brings the view back on screen.
+{
+  const hc = await browser.newContext({ viewport: { width: 960, height: 800 } });
+  await hc.addInitScript(SEED);
+  const p = watch(await hc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const was = await p.evaluate(() => shipDecks.state);
+  await p.keyboard.press('ArrowDown');
+  await p.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).catch(() => assert.fail('ArrowDown no longer scrolls the page before the view is clicked'));
+  assert.deepEqual(await p.evaluate(() => shipDecks.state), was, 'ArrowDown walked before the view was clicked');
+  await p.evaluate(() => scrollTo(0, 0));
+  await p.keyboard.press('p');
+  await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
+  await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
+  await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, { timeout: 2000 })
+    .catch(async () => assert.fail(`a room picked on the plans left the view off screen (top ${await p.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px)`));
+  await hc.close();
 }
 
 assert.deepEqual(problems, [], 'problems on the decks');

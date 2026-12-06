@@ -575,11 +575,15 @@ padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse;
 if (coarse) $('walk-note').textContent = 'Walk with the pad and drag to look. At a lit console, tap Open.';
 
-// Keys: walking only while the view has the keyboard, so the page still scrolls with the arrows otherwise.
+// Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
+// from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
+// still scroll the page.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
+const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view; };
 addEventListener('keydown', e => {
   if (typing(e) || cardOpen() || e.repeat && !WALK.has(e.code)) return;
-  if (!active && !locked()) return;
+  if (!active && !locked() && !(LETTERS.has(e.code) && free())) return;
   if (WALK.has(e.code)) { e.preventDefault(); keys.add(e.code); sound.start(); return; }
   if (e.code === 'KeyE') { e.preventDefault(); openStation(near); return; }
   if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
@@ -588,10 +592,20 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-// Clicks: a room on the plans, a deck tab, the lift's buttons.
-$('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); } });
-$('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) drawPlan(+b.dataset.deck); });
-$('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ride(+b.dataset.deck); });
+// Clicks: a room on the plans, a deck tab, the lift's buttons. A click with the mouse hands the keyboard back to the
+// view, so the keys walk at once; a button pressed from the keyboard keeps it, and a phone has no keys to hand back.
+const toView = e => { if (e.detail > 0 && !coarse) view.focus({ preventScroll: true }); };
+// After a jump from the plans, the view comes back on screen if most of it has scrolled away (in one column, on a
+// phone or in a narrow window, the plans are below it), with the fade, so you see where you arrive.
+const wide = matchMedia('(min-width: 1000px)');
+function bringView() {
+  const r = view.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+  if (seen >= 0.8 * Math.min(r.height, innerHeight)) return;
+  view.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+}
+$('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); toView(e); bringView(); } });
+$('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { drawPlan(+b.dataset.deck); toView(e); } });
+$('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ride(+b.dataset.deck); toView(e); } });
 $('prompt-go').addEventListener('click', () => { save(); });
 $('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) save(); });
 
@@ -610,7 +624,7 @@ let ready = false, last = performance.now(), t = 0, bob = 0, lastScr = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
-  const walked = !fading && (active || locked() || coarse) ? step(dt) : 0;
+  const walked = fading ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
   updateHere();
   const deck = ship.decks[P.d];
