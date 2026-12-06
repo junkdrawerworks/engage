@@ -846,15 +846,17 @@ $('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({
 new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offsetHeight}px`)).observe($('view-top'));
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
-// from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
-// still scroll the page. Walking with W A S D hands the view the keyboard, as a click would.
+// or a room on the deck plans has it (P puts it there), from the first moment; the arrows only once the view has it
+// (clicked, or the mouse locked to it), so until then they still scroll the page. Walking with W A S D hands the view
+// the keyboard, as a click would, and from the plans brings it back on screen if they had scrolled it away.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3']);
 // The page's own keys do nothing aboard, but while the view has the keyboard and is on screen they don't scroll the page
 // out from under you either (Space is the first key many press in a first-person view). Scrolled away from it (to the
 // plans below it, in one column), they scroll the page as ever, back to it among other places.
 const PAGE = new Set(['Space', 'PageUp', 'PageDown', 'Home', 'End']);
-const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view; };
+const inPlans = a => !!a?.closest?.('#plan .rm');
+const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view || inPlans(a); };
 // Most of the view on screen (in one column, on a phone or in a narrow window, the page scrolls and the plans are below it).
 const onScreen = () => { const r = view.getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 0.8 * Math.min(r.height, innerHeight); };
 addEventListener('keydown', e => {
@@ -863,7 +865,11 @@ addEventListener('keydown', e => {
   if (mine && PAGE.has(e.code) && (locked() || onScreen())) { e.preventDefault(); return; }
   if (e.repeat && !WALK.has(e.code)) return;
   if (!mine && !(LETTERS.has(e.code) && free())) return;
-  if (WALK.has(e.code)) { e.preventDefault(); if (!mine && e.code.startsWith('Key')) view.focus({ preventScroll: true }); keys.add(e.code); sound.start(); return; }
+  if (WALK.has(e.code)) {
+    e.preventDefault();
+    if (!mine && e.code.startsWith('Key')) { const fromPlans = inPlans(document.activeElement); view.focus({ preventScroll: true }); if (fromPlans) bringView(); }
+    keys.add(e.code); sound.start(); return;
+  }
   if (e.code === 'KeyE') { e.preventDefault(); if (near) openStation(near); else sayWhy(); return; }
   if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
   if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }

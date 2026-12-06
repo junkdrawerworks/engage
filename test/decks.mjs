@@ -827,6 +827,15 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });
   assert.ok(await p.evaluate(() => document.activeElement.matches('#plan .rm.here')), 'P didn’t hand the keyboard to the room you’re in on the plans');
+  // From a room on the plans W walks her as from anywhere else: the view takes the keyboard back, and comes back on
+  // screen in one column.
+  const before = await p.evaluate(() => shipDecks.state);
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(500); await p.keyboard.up('KeyW');
+  const after = await p.evaluate(() => shipDecks.state);
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 0.2, 'W on a room on the plans didn’t walk her');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'view', 'W on a room on the plans left them the keyboard');
+  await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, { timeout: 2000 })
+    .catch(() => assert.fail('W on a room on the plans walked her with the view off screen'));
   // Scrolled away from the view (to the plans below it) with the view still holding the keyboard, the page's keys
   // scroll the page again: End to its foot, and Home back up to the view.
   await p.locator('#view').focus();
