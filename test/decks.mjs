@@ -1,5 +1,5 @@
 // The decks in Chromium through the real page, on their own:  node test/decks.mjs  (needs Playwright)
-// npm test runs it too. It takes a minute, so a change to the decks can be checked without the whole of test/e2e.mjs.
+// npm test runs it too. It takes a minute or two, so a change to the decks can be checked without the whole of test/e2e.mjs.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { createServer } from 'node:http';

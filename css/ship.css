@@ -73,7 +73,7 @@
    clear of both thumbs: the pad's at the foot, and the other drags to look. */
 .coarse .station-prompt, .coarse .lift-pick { top: calc(28px + 18 * var(--px)); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }
 .coarse .prompt-text { flex: 1; }
-/* In a narrow view the console in front of you shows its line whole, so the prompt keeps two lines of it. */
+/* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. */
 @media (max-width: 480px) {
   .prompt-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .prompt-go { padding: 0 12px; letter-spacing: 0.04em; } /* Take the helm leaves its line room */
