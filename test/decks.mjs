@@ -1073,6 +1073,18 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.waitForTimeout(400);
     assert.equal(await p.evaluate(() => scrollY), 0, `${k} scrolled the page out from under you`);
   }
+  // There, Page Up and Page Down look up and down while held, as the mouse does (from the keys she could only turn, and
+  // never look up at the sky out the windows), and Home levels the view; the page stays where it is.
+  await p.keyboard.press('Home');
+  assert.equal(await p.evaluate(() => shipDecks.state.pitch), 0, 'Home didn’t level the view');
+  await p.keyboard.down('PageUp'); await p.waitForTimeout(500); await p.keyboard.up('PageUp');
+  const lookedUp = await p.evaluate(() => shipDecks.state.pitch);
+  assert.ok(lookedUp > 0.2, `Page Up held half a second looked up ${lookedUp.toFixed(2)} rad`);
+  await p.keyboard.down('PageDown'); await p.waitForTimeout(300); await p.keyboard.up('PageDown');
+  assert.ok(await p.evaluate(() => shipDecks.state.pitch) < lookedUp - 0.1, 'Page Down held didn’t look down');
+  await p.keyboard.press('Home');
+  assert.equal(await p.evaluate(() => shipDecks.state.pitch), 0, 'Home didn’t level the view');
+  assert.equal(await p.evaluate(() => scrollY), 0, 'Page Up, Page Down or Home scrolled the page out from under you');
   // P scrolls to the plans below the view and hands them the keyboard: the room you're in has it.
   await p.keyboard.press('p');
   await p.waitForFunction(() => document.getElementById('plan').getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 3000 });

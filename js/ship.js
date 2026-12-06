@@ -86,7 +86,7 @@ const sound = {
   },
 };
 
-setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
+setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Page\u00a0Up Page\u00a0Down', 'Look up and down (Home levels)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -672,6 +672,8 @@ function step(dt) {
   const k = keys;
   if (k.has('ArrowLeft')) P.yaw += dt * 1.9;
   if (k.has('ArrowRight')) P.yaw -= dt * 1.9;
+  if (k.has('PageUp')) P.pitch = Math.min(1.35, P.pitch + dt * 1.2); // up and down as far as the mouse looks
+  if (k.has('PageDown')) P.pitch = Math.max(-1.35, P.pitch - dt * 1.2);
   const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + pad.f;
   const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + pad.s;
   let mx = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * s, mz = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * s;
@@ -857,9 +859,9 @@ cv.addEventListener('pointerup', e => {
   if (d?.tap && e.pointerId === d.id && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 10 && e.timeStamp - d.t0 < 350) tapped(e.clientX, e.clientY);
 });
 cv.addEventListener('pointercancel', endDrag);
-// The view takes keys of its own (W A S D, E, the deck numbers, the arrows), so it is an application: a screen reader
-// hands them on rather than keeping them for its own reading keys. Its name is short; how to walk is in the note under
-// it, its description. With nothing to draw, there's nothing there to walk with the keys (see the end).
+// The view takes keys of its own (W A S D, E, the deck numbers, the arrows, Page Up and Down), so it is an application:
+// a screen reader hands them on rather than keeping them for its own reading keys. Its name is short; how to walk is in
+// the note under it, its description. With nothing to draw, there's nothing there to walk with the keys (see the end).
 if (ren) { view.tabIndex = 0; view.setAttribute('role', 'application'); view.setAttribute('aria-describedby', 'walk-note'); }
 view.setAttribute('aria-label', 'Your ship, in first person');
 view.addEventListener('focus', () => { active = true; });
@@ -908,9 +910,10 @@ new ResizeObserver(() => view.style.setProperty('--view-top', `${Math.round(view
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-// The page's own keys do nothing aboard, but while the view has the keyboard and is on screen they don't scroll the page
-// out from under you either (Space is the first key many press in a first-person view). Scrolled away from it (to the
-// plans below it, in one column), they scroll the page as ever, back to it among other places.
+// The page's own keys don't scroll the page out from under you while the view has the keyboard and is on screen (Space
+// is the first key many press in a first-person view): there Page Up and Page Down look up and down while held, Home
+// levels the view, and Space and End do nothing. Scrolled away from it (to the plans below it, in one column), they
+// scroll the page as ever, back to it among other places.
 const PAGE = new Set(['Space', 'PageUp', 'PageDown', 'Home', 'End']);
 const inPlans = a => !!a?.closest?.('#plan .rm');
 const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view || inPlans(a); };
@@ -919,7 +922,12 @@ const onScreen = () => { const r = view.getBoundingClientRect(); return Math.min
 addEventListener('keydown', e => {
   if (typing(e) || cardOpen()) return;
   const mine = active || locked();
-  if (mine && PAGE.has(e.code) && (locked() || onScreen())) { e.preventDefault(); return; }
+  if (mine && PAGE.has(e.code) && (locked() || onScreen())) {
+    e.preventDefault();
+    if (e.code === 'PageUp' || e.code === 'PageDown') keys.add(e.code);
+    else if (e.code === 'Home') P.pitch = 0;
+    return;
+  }
   if (ARROWS.has(e.code) && !locked() && !onScreen()) return;
   if (e.repeat && !WALK.has(e.code)) return;
   if (!mine && !((LETTERS.has(e.code) || ARROWS.has(e.code)) && free())) return;
