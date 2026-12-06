@@ -202,9 +202,11 @@ export function readingOrder(dk) {
 // drawn from the same edges the 3D walls are built from (the hull heavier, windows as a double line), the doors' jambs,
 // the furniture's footprints (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until
 // it's placed. With `names`, each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names
-// `minPx` pixels at least) on a dark plate, so the furniture's lines don't cross it.
+// `minPx` pixels at least) on a dark plate, so the grid doesn't run through it. The names and numbers are drawn last, in
+// one group a screen reader skips (each room's title names it), so they lie on top of the furniture and of the marker
+// for where you stand, which once covered a room's name; a thin dark outline (css/ship.css) keeps them readable there.
 export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11, named = id => id } = {}) {
-  let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '';
+  let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '', labels = '';
   for (const e of dk.edges) {
     if (e.dr) continue;
     const s = e.o === 'v' ? `M${e.x} ${e.z}v1` : `M${e.x} ${e.z}h1`;
@@ -214,7 +216,7 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
   const n = v => +v.toFixed(2);
   for (const [a, b, c, d] of fur) furn += `M${n(a)} ${n(b)}H${n(c)}V${n(d)}H${n(a)}Z`;
   for (const r of readingOrder(dk)) {
-    let text = '';
+    let plate = '';
     if (names) {
       // Capitals stand 0.7 of the size above the line, and the number's line is two thirds of the name's: one line
       // sits on the room's middle, two share it.
@@ -222,13 +224,13 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
       const y1 = no ? cy - 0.04 * s : cy + 0.35 * s, y2 = cy + 0.74 * s;
       const pw = Math.min(r.w - 0.1, Math.max(emWidth(t) * s, no ? emWidth(no) * s * 0.66 : 0) + 0.5);
       const top = y1 - 0.95 * s, ph = Math.min(r.d - 0.1, (no ? y2 : y1) + 0.25 * s - top), up = v => Math.ceil(v * 1000) / 1000; // sizes rounded up, never under the reader's
-      text = `<rect class="plate" x="${n(cx - pw / 2)}" y="${n(top)}" width="${n(pw)}" height="${n(ph)}" rx=".2"/>`
-        + `<text${isNo ? ' class="no"' : ''} x="${cx}" y="${n(y1)}" font-size="${up(s)}" text-anchor="middle">${esc(t)}</text>`
-        + (no ? `<text class="no" x="${cx}" y="${n(y2)}" font-size="${up(s * 0.66)}" text-anchor="middle">${no}</text>` : '');
+      plate = `<rect class="plate" x="${n(cx - pw / 2)}" y="${n(top)}" width="${n(pw)}" height="${n(ph)}" rx=".2"/>`;
+      labels += `<g data-room="${r.i}"><text${isNo ? ' class="no"' : ''} x="${cx}" y="${n(y1)}" font-size="${up(s)}" text-anchor="middle">${esc(t)}</text>`
+        + (no ? `<text class="no" x="${cx}" y="${n(y2)}" font-size="${up(s * 0.66)}" text-anchor="middle">${no}</text>` : '') + '</g>';
     }
     const said = esc(roomSaid(r, named));
     rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}" tabindex="0" role="button"><title>${said}</title>`
-      + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/><rect class="ring" x="${r.x + 0.3}" y="${r.z + 0.3}" width="${r.w - 0.6}" height="${r.d - 0.6}" rx=".3"/>${text}</g>`;
+      + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/><rect class="ring" x="${r.x + 0.3}" y="${r.z + 0.3}" width="${r.w - 0.6}" height="${r.d - 0.6}" rx=".3"/>${plate}</g>`;
   }
   const { x, z, w, d } = VIEW;
   return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="group" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`
@@ -237,7 +239,8 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
     + `<rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}a)"/><rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}b)"/>`
     + `${rooms}<path class="fur" d="${furn}"/><path class="wall" d="${wall}"/><path class="hull" d="${hull}"/>`
     + `<path class="win" d="${win}"/><path class="win2" d="${win}"/><path class="tick" d="${tick}"/>`
-    + `<g class="me" style="display:none"><circle r="1.5"/><path d="M1 0L-.7 .66L-.32 0L-.7 -.66Z"/></g></svg>`;
+    + `<g class="me" style="display:none"><circle r="1.5"/><path d="M1 0L-.7 .66L-.32 0L-.7 -.66Z"/></g>`
+    + (labels ? `<g class="names" aria-hidden="true">${labels}</g>` : '') + '</svg>';
 }
 
 // The marker's transform for where you stand and which way you look.

@@ -507,7 +507,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 {
   const names = p => p.evaluate(() => {
     const k = document.querySelector('#plan svg').getBoundingClientRect().width / 44, box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, h: r.height }; };
-    return [...document.querySelectorAll('#plan .rm')].flatMap(g => [...g.querySelectorAll('text')].map((t, i) => ({ room: g.querySelector('title').textContent, text: t.textContent, under: i > 0, px: +t.getAttribute('font-size') * k, box: box(t), in: box(g.querySelector('.fl')) })));
+    return [...document.querySelectorAll('#plan .rm')].flatMap(g => [...document.querySelectorAll(`#plan .names [data-room="${g.dataset.room}"] text`)].map((t, i) => ({ room: g.querySelector('title').textContent, text: t.textContent, under: i > 0, px: +t.getAttribute('font-size') * k, box: box(t), in: box(g.querySelector('.fl')) })));
   });
   const check = async (p, at, minPx) => {
     for (const d of [0, 1, 2]) {
@@ -534,7 +534,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
       await check(p, 'at 1280 px, Largest chosen in another tab', 14);
       const before = (await names(p)).find(n => n.room.includes('Communications')).px;
       await p.setViewportSize({ width: 900, height: 800 }); // one column: the sheet the page's width
-      await p.waitForFunction(px => { const t = [...document.querySelectorAll('#plan text')].find(t => t.closest('.rm').querySelector('title').textContent.includes('Communications')); return +t.getAttribute('font-size') * document.querySelector('#plan svg').getBoundingClientRect().width / 44 > px + 2; }, before, { timeout: 3000 })
+      await p.waitForFunction(px => { const g = [...document.querySelectorAll('#plan .rm')].find(g => g.querySelector('title').textContent.includes('Communications')), t = document.querySelector(`#plan .names [data-room="${g.dataset.room}"] text`); return +t.getAttribute('font-size') * document.querySelector('#plan svg').getBoundingClientRect().width / 44 > px + 2; }, before, { timeout: 3000 })
         .catch(() => assert.fail('a wider sheet kept the names at the size they had'));
       assert.equal(await p.locator('#plan .me').evaluate(m => m.style.display), '', 'the marker for where you are went when the sheet was drawn again');
       assert.ok((await names(p)).some(n => n.text === 'Communications'), 'the wider sheet doesn’t name Communications in full');

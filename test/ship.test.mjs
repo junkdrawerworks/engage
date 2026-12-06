@@ -135,10 +135,25 @@ test('the plans’ names are a size you can read, and fit their rooms', () => {
   assert.ok(!labelFor(rooms[0], 7.8, 11).no, 'a number 7 px tall is written under a name');
   // As the sheet draws it: at the size chosen, on a plate inside the room.
   const svg = planSVG(PLAN[0], { px: 7.8, minPx: 14 }), comms = PLAN[0].rooms.find(r => r.name === 'Communications');
-  const g = svg.match(/<g class="rm[^"]*" data-deck="0" data-room="5".*?<\/g>/)[0];
-  assert.match(g, new RegExp(`<text x="9" y="[\\d.]+" font-size="${Math.ceil(14 / 7.8 * 1000) / 1000}" text-anchor="middle">Comms</text>`));
+  const g = svg.match(/<g class="rm[^"]*" data-deck="0" data-room="5".*?<\/g>/)[0], name = svg.match(/<g class="names"[^>]*>.*?<g data-room="5">(.*?)<\/g>/)[1];
+  assert.match(name, new RegExp(`^<text x="9" y="[\\d.]+" font-size="${Math.ceil(14 / 7.8 * 1000) / 1000}" text-anchor="middle">Comms</text>`));
   const [, x, y, w, h] = g.match(/<rect class="plate" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
   assert.ok(x >= comms.x && y >= comms.z && x + w <= comms.x + comms.w && y + h <= comms.z + comms.d, 'the name’s plate runs out of its room');
+});
+
+// The marker for where you stand once covered the name of the room you stood in (the B of "Bridge" on a first visit, half
+// of "Lift" in a lift on a phone): the names and numbers are drawn after it, in one group a screen reader skips, since
+// each room's title already names it; each room's dark plate stays in its button, under the marker.
+test('the plans’ names lie over the marker for where you stand, and aren’t read twice', () => {
+  for (const dk of PLAN) {
+    const svg = planSVG(dk);
+    const me = svg.indexOf('<g class="me"'), names = svg.indexOf('<g class="names" aria-hidden="true">');
+    assert.ok(me > 0 && names > me, `deck ${dk.di + 1}'s names are drawn under the marker`);
+    assert.equal(svg.slice(0, names).match(/<text/g), null, `deck ${dk.di + 1} has a name outside the names' group`);
+    assert.equal(svg.slice(names).match(/<g data-room="\d+">/g).length, dk.rooms.length, `a room on deck ${dk.di + 1} has no name`);
+    assert.equal(svg.match(/<rect class="plate"/g).length, dk.rooms.length);
+    for (const g of svg.match(/<g class="rm.*?<\/g>/g)) assert.match(g, /<rect class="plate"[^>]*\/><\/g>$/, 'a room’s plate isn’t in its button');
+  }
 });
 
 // Each room on the plans is a button you can reach from the keyboard (they were plain groups in a picture, which takes

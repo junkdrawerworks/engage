@@ -148,7 +148,11 @@
 .plan .win { stroke: #86d8ff; stroke-width: 4px; stroke-linecap: butt; }
 .plan .win2 { stroke: #050a16; stroke-width: 1.6px; stroke-linecap: butt; }
 .plan .tick { stroke: #cfe4f7; stroke-width: 1.4px; }
-.plan text { fill: var(--text); font-family: var(--display); font-weight: 600; pointer-events: none; }
+/* The names lie over everything else on the sheet, the marker for where you stand among it: a thin outline in the
+   plate's colour, drawn under the letters, keeps a name readable over the marker's amber and the furniture's lines. */
+.plan .names { pointer-events: none; }
+.plan text { fill: var(--text); font-family: var(--display); font-weight: 600; pointer-events: none;
+  paint-order: stroke; stroke: #050a16; stroke-width: 2.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .plan text.no { fill: var(--amber); font-weight: 500; }
 .plan .me { pointer-events: none; }
 .plan .me path { fill: var(--amber); stroke: #2a1b05; stroke-width: 1px; vector-effect: non-scaling-stroke; }
