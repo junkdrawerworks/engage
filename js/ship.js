@@ -573,8 +573,9 @@ view.addEventListener('focus', () => { active = true; });
 // Anything else taking the keyboard (the Keys card's close button among them) frees the mouse and stops her.
 view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });
 
-// A phone's pad: walk by how far the knob is pushed.
-const padEl = $('pad'), knob = $('knob');
+// A phone's pad: walk by how far the knob is pushed. Near the middle (under 18% of the way to the rim) is still, so a
+// resting thumb doesn't creep; beyond it the walk still ramps from nothing to full speed at the rim.
+const padEl = $('pad'), knob = $('knob'), DEAD = 0.18;
 let padId = null;
 const padMove = e => {
   if (e.pointerId !== padId) return;
@@ -583,7 +584,8 @@ const padMove = e => {
   const m = Math.hypot(dx, dy), R = r.width / 2 - 12;
   if (m > R) { dx *= R / m; dy *= R / m; }
   knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  pad.f = -dy / R; pad.s = dx / R;
+  const k = Math.min(m, R) / R, s = k < DEAD ? 0 : (k - DEAD) / (1 - DEAD) / k;
+  pad.f = -dy / R * s; pad.s = dx / R * s;
 };
 padEl.addEventListener('pointerdown', e => { sound.start(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padMove(e); });
 padEl.addEventListener('pointermove', padMove);

@@ -146,6 +146,22 @@ const LOCK = () => {
   await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
   await q.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
+  // A thumb resting on the pad near its middle doesn't walk her (6 px off it, held a second); pushed to the rim, it does.
+  const cdp = await ph.newCDPSession(q);
+  const thumb = async (off, ms) => {
+    await q.locator('#pad').scrollIntoViewIfNeeded();
+    const b = await q.locator('#pad').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y - off, id: 1 }] });
+    await q.waitForTimeout(ms);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await q.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await q.waitForTimeout(300);
+  const rest = await q.evaluate(() => shipDecks.state);
+  await thumb(6, 1000);
+  assert.deepEqual(await q.evaluate(() => shipDecks.state), rest, 'a thumb resting near the pad’s middle walked her');
+  await thumb(46, 1000);
+  assert.ok(await q.evaluate(() => shipDecks.state.x) > rest.x + 0.5, 'the pad pushed to its rim didn’t walk her');
   await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
   await q.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   const open = await q.locator('#prompt-go').boundingBox();
