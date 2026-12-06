@@ -125,10 +125,12 @@ const LOCK = () => {
 }
 
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
-// tab or a lift button: a click there hands the keyboard back to the view.
+// tab or a lift button: a click there hands the keyboard back to the view. The Keys card stops her: with the mouse
+// locked and W held, ? frees the mouse (so the card's close button can be clicked) and nothing behind it moves.
 {
   const kc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await kc.addInitScript(SEED);
+  await kc.addInitScript(LOCK);
   const p = watch(await kc.newPage());
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
@@ -153,6 +155,22 @@ const LOCK = () => {
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   await p.waitForTimeout(500);
   await walked('after a lift button');
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await p.mouse.click(400, 300);
+  await p.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 3000 });
+  await p.keyboard.down('KeyW');
+  await p.waitForTimeout(300);
+  await p.keyboard.press('?');
+  assert.equal(await p.locator('#keys-card').isVisible(), true);
+  await p.waitForFunction(() => !document.pointerLockElement, null, { timeout: 1000 }).catch(() => assert.fail('the Keys card left the mouse locked'));
+  const under = await at();
+  await p.waitForTimeout(600);
+  assert.deepEqual(await at(), under, 'she walked on behind the Keys card');
+  await p.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { movementX: 200, bubbles: true })));
+  assert.equal((await at()).yaw, under.yaw, 'she turned behind the Keys card');
+  await p.keyboard.up('KeyW');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('#keys-card').isVisible(), false);
   await kc.close();
 }
 

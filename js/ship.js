@@ -530,7 +530,7 @@ document.addEventListener('pointerlockerror', () => { if (!everLocked) lockOK = 
 // The wheel scrolls the page, except while the mouse is locked to the view and you can't see the page move.
 view.addEventListener('wheel', e => { if (locked()) e.preventDefault(); }, { passive: false });
 document.addEventListener('mousemove', e => {
-  if (!locked()) return;
+  if (!locked() || cardOpen()) return;
   P.yaw -= e.movementX * 0.0022;
   P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - e.movementY * 0.0022));
 });
@@ -555,7 +555,8 @@ cv.addEventListener('pointercancel', endDrag);
 view.tabIndex = 0;
 view.setAttribute('aria-label', 'Your ship in first person. Walk with W A S D or the arrow keys; E opens the room at a lit console.');
 view.addEventListener('focus', () => { active = true; });
-view.addEventListener('blur', () => { if (!locked()) { active = false; keys.clear(); } });
+// Anything else taking the keyboard (the Keys card's close button among them) frees the mouse and stops her.
+view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });
 
 // A phone's pad: walk by how far the knob is pushed.
 const padEl = $('pad'), knob = $('knob');
@@ -632,7 +633,7 @@ let ready = false, last = performance.now(), t = 0, bob = 0, lastScr = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
-  const walked = fading ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
+  const walked = fading || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
   updateHere();
   const deck = ship.decks[P.d];
