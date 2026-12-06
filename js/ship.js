@@ -9,6 +9,7 @@ import { keep, watch } from './store.js';
 import { readShip, withRegistry } from './myship.js';
 import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
+import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
@@ -116,7 +117,7 @@ const DRAW = {
     g.fillStyle = C.amber; g.beginPath(); g.arc(cx, cy, 14, 0, 6.3); g.fill();
     const px = cx + 118 * Math.cos(a) * Math.cos(-0.15) - 60 * Math.sin(a) * Math.sin(-0.15), py = cy + 118 * Math.cos(a) * Math.sin(-0.15) + 60 * Math.sin(a) * Math.cos(-0.15);
     g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
-    const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starName(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
+    const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starTitle(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
     rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 300, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, 300, 122 + i * 46, 196); });
   },
   sys(g, w, h, t) {
@@ -130,7 +131,7 @@ const DRAW = {
     });
   },
   sci(g, w, h, t) {
-    frame(g, w, h, 'Spectral scan', starName(outside.at));
+    frame(g, w, h, 'Spectral scan', starTitle(outside.at));
     g.strokeStyle = 'rgba(134, 216, 255, 0.14)'; g.lineWidth = 1;
     for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(22, 92 + i * 28); g.lineTo(w - 22, 92 + i * 28); g.stroke(); }
     g.strokeStyle = C.cyan; g.lineWidth = 2; g.beginPath();
@@ -161,7 +162,7 @@ const DRAW = {
     frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet');
     const rows = outside.log.slice(0, 5);
     if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110); g.fillText('is written here.', 22, 134); return; }
-    rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starName(e.star), 140, y, 340); });
+    rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starTitle(e.star), 140, y, 340); });
   },
 };
 for (const [k, w, h] of [['nav', 512, 256], ['sys', 512, 256], ['sci', 512, 256], ['map', 512, 256], ['med', 512, 256], ['lift', 256, 256], ['log', 512, 256]]) {
@@ -274,8 +275,13 @@ for (const k of Object.keys(SCR)) redraw(k);
 const sky = new THREE.Group();
 scene.add(sky);
 let outsideSaid = { star: 'Sol', planet: null, sun: [-1, 0, 0] }; // sun: the way to her star, in her own space
-function starName(i) { return cat ? cat.names[i] || 'an unnamed star' : i === 0 ? 'Sol' : '…'; }
-function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${starName(outside.at)}`; }
+// Stars by the bridge's names (titleFor and inTextFor in js/log.js): the title on a screen or in a list (The Pleiades,
+// Epsilon Eridani), and the same in the middle of a sentence (at the Pleiades); the catalogue's name where the bridge
+// has none of its own.
+const NOTES = new Map(DESTINATIONS.map(d => [d.star, d]));
+function starTitle(i) { return cat ? NOTES.get(cat.names[i])?.title || cat.names[i] || 'an unnamed star' : i === 0 ? 'Sol' : '…'; }
+function starInText(i) { return (cat && NOTES.get(cat.names[i])?.inText) || starTitle(i); }
+function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${starInText(outside.at)}`; }
 function bowSaid() {
   if (!cat?.constellationToward) return '…';
   const { f } = shipAxes(outside.yaw, outside.pitch);
@@ -364,7 +370,7 @@ function buildSky() {
   // kept (only its light turned) while she holds at the same star, so a turn of her bow doesn't blank it.
   const files = outside.at === 0 ? null : filesForStar(cat.names[outside.at]);
   const world = outside.at === 0 ? { name: 'Earth', art: 'earth' } : files?.length ? { name: files[0].world.name, art: files[0].cls.art } : null;
-  outsideSaid = { star: starName(outside.at), planet: world?.name || null, sun: sunDir };
+  outsideSaid = { star: starInText(outside.at), planet: world?.name || null, sun: sunDir };
   const seed = world ? [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) : 0;
   const key = world ? `${world.art} ${world.name} ${seed}` : null;
   if (key !== planetKey) {
