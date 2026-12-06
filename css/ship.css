@@ -22,6 +22,9 @@
 .look-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(5, 7, 13, 0.75); border: var(--bw) solid var(--line-strong);
   font-size: calc(13 * var(--px)); white-space: nowrap; pointer-events: none; }
 .coarse .look-hint { top: 58%; bottom: auto; }
+/* Without WebGL, or if the decks couldn't start: nothing is drawn, so the view says why, and what still works. */
+.no-view canvas, .no-view .look-hint, .no-view .pad, .no-view .station-prompt, .no-view .lift-pick { display: none; }
+.no-view .loading { padding: 24px; font: calc(15 * var(--px))/1.5 var(--body); letter-spacing: 0; text-transform: none; color: #cdd5e3; text-align: center; text-wrap: balance; }
 .fade { position: absolute; inset: 0; background: #02040a; opacity: 0; pointer-events: none; transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) { .fade { transition: none; } }
 

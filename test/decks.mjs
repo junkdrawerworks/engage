@@ -445,6 +445,42 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await rc.close();
 }
 
+// Without WebGL (a browser that has none, or Chrome after its graphics have crashed a few times) the decks still work as
+// a directory of the rooms aboard: the view says why it's empty and what still works, the plans and the room's card are
+// there, and a room picked on the plans is where you are, its consoles listed. And if the decks can't start at all (a
+// script that won't load), the loading line says so rather than staying up for ever.
+{
+  const NOGL = () => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return ['webgl', 'webgl2', 'experimental-webgl'].includes(type) ? null : get.call(this, type, ...rest); };
+  };
+  const gc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await gc.addInitScript(SEED);
+  await gc.addInitScript(NOGL);
+  const p = await gc.newPage();
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  p.on('console', m => { if (m.type() === 'error' && !/^THREE\.WebGLRenderer: Error creating WebGL context/.test(m.text())) errors.push(m.text()); });
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(async () => assert.fail(`without WebGL the decks never started: ${await p.locator('#loading').innerText()}`));
+  assert.equal(await p.locator('#loading').innerText(), 'This browser can’t draw the decks (they need WebGL). The deck plans still take you to any room, and each room’s consoles are listed beside them.');
+  for (const sel of ['#ship-view', '#pad', '#look-hint']) assert.equal(await p.locator(sel).isVisible(), false, `${sel} shows without WebGL`);
+  assert.doesNotMatch(await p.locator('#walk-note').innerText(), /W A S D|pad|drag/, 'the note under the view tells you to walk without WebGL');
+  assert.equal(await p.locator('#plan .rm').count(), 9);
+  assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
+  assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm']);
+  await p.locator('#plan .rm[data-room="7"] rect').tap({ force: true });
+  await p.waitForFunction(() => document.getElementById('here-name').textContent === 'Observation lounge', null, { timeout: 5000 });
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['system.html#star=Sol', 'tonight.html']);
+  assert.deepEqual(errors, [], 'errors without WebGL');
+  await p.route('**/js/ship.js', r => r.fulfill({ status: 404, body: '' }));
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById('loading').textContent === 'The decks couldn’t be built in this browser. Try reloading.', null, { timeout: 10000 })
+    .catch(async () => assert.fail(`with the decks' script missing the loading line says "${await p.locator('#loading').innerText()}"`));
+  for (const sel of ['#walk-note', '#here', '.plans']) assert.equal(await p.locator(sel).isVisible(), false, `with the decks' script missing, ${sel} still shows`);
+  await gc.close();
+}
+
 // Opened first, straight from a link, the decks keep Engage's offline copy: with no network and the server down, they
 // open from it and build the ship. (The other checks keep the service worker out, so the copy isn't filled each time.)
 {

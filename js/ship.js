@@ -251,8 +251,11 @@ const plasma = (() => {
 
 // ---------- The scene ----------
 const view = $('view'), cv = $('ship-view');
-const ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-ren.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+// Without WebGL there's no view to draw (ren stays null), but the ship is still built, which needs none: the plans, the
+// room's card and its consoles' links all work, and the view says why it's empty (see the end).
+let ren = null;
+try { ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } catch { /* no WebGL in this browser */ }
+ren?.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#020409');
 const cam = new THREE.PerspectiveCamera(72, 1, 0.05, 9000);
@@ -290,7 +293,7 @@ function buildSky() {
   const home = outside.offset || (outside.at === 0 ? axes.f.map(v => v / AU_PER_PC) : P(outside.at).map(v => -v / Math.hypot(...P(outside.at)) * 1e-5));
   const camAbs = P(outside.at).map((v, k) => v + home[k]);
   // The stars, as bright as they look from here.
-  const pos = [], colr = [], size = [], dpr = ren.getPixelRatio();
+  const pos = [], colr = [], size = [], dpr = ren?.getPixelRatio() ?? 1;
   for (let i = 0; i < cat.count; i++) {
     if (i === outside.at) continue;
     const d = P(i).map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
@@ -341,7 +344,7 @@ function buildSky() {
   outsideSaid = { star: starName(outside.at), planet: world?.name || null };
   planetMesh = null;
   const job = ++paintJob;
-  if (world) {
+  if (world && ren) {
     const seed = [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7);
     paintSoon(world.art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map, sunDir); });
   }
@@ -414,6 +417,12 @@ function block() {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function markHere() {
   for (const g of $('plan').querySelectorAll('.rm')) g.classList.toggle('here', +g.dataset.deck === P.d && +g.dataset.room === curRoom);
+  placeMe();
+}
+// The marker for where you stand, on the sheet of the deck you're on.
+function placeMe() {
+  const me = $('plan').querySelector('.me');
+  if (me) { const show = sheet === P.d; me.style.display = show ? '' : 'none'; if (show) me.setAttribute('transform', markerAt(P.x, P.z, P.yaw)); }
 }
 function describe(r) {
   if (r.type === 'lounge' || r.type === 'bridge') {
@@ -432,7 +441,7 @@ function updateHere(force = false) {
   $('here-desc').textContent = describe(r);
   $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
   $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
-  $('lift-pick').hidden = r.type !== 'lift';
+  $('lift-pick').hidden = !ren || r.type !== 'lift';
   hint();
   markHere();
 }
@@ -446,7 +455,7 @@ const fadeEl = $('fade');
 let moving = null;
 function transit(fn, ms = 260) {
   if (moving) { clearTimeout(moving.t); moving = null; }
-  if (still.matches) { fn(); fading = false; hint(); return; }
+  if (still.matches || !ren) { fn(); fading = false; hint(); return; } // nothing to fade with no view
   fading = true; fadeEl.style.opacity = '1'; hint();
   const m = moving = { t: setTimeout(() => { fn(); fadeEl.style.opacity = '0'; m.t = setTimeout(() => { if (moving === m) { moving = null; fading = false; hint(); } }, 220); }, ms) };
 }
@@ -540,7 +549,7 @@ function hint() {
   // Out of the way while you look, during a jump, and while a console's prompt or the lift's decks are up (with the
   // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked).
   const h = $('look-hint');
-  h.hidden = on || !!drag || !ready || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
+  h.hidden = !ren || on || !!drag || !ready || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
 }
 document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
@@ -571,7 +580,7 @@ cv.addEventListener('pointermove', e => {
 const endDrag = e => { if (drag && e.pointerId === drag.id) { drag = null; hint(); } };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
-view.tabIndex = 0;
+if (ren) view.tabIndex = 0; // with nothing to draw, there's nothing there to walk with the keys
 view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a lit console, tap its button; in a lift, tap a deck.'
   : 'Your ship in first person. W A S D walk, Shift runs and the left and right arrows turn. Click to look with the mouse; Esc frees it. At a lit console, E opens its room.');
 view.addEventListener('focus', () => { active = true; });
@@ -597,7 +606,7 @@ padEl.addEventListener('pointermove', padMove);
 const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = pad.s = 0; knob.style.transform = ''; };
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
-padEl.hidden = !coarse;
+padEl.hidden = !coarse || !ren;
 if (coarse) $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a lit console, tap its button; in a lift, tap a deck.';
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
@@ -630,11 +639,12 @@ addEventListener('pageshow', e => { if (e.persisted && !document.hidden) sound.r
 
 // Clicks: a room on the plans, a deck tab, the lift's buttons. A click with the mouse hands the keyboard back to the
 // view, so the keys walk at once; a button pressed from the keyboard keeps it, and a phone has no keys to hand back.
-const toView = e => { if (e.detail > 0 && !coarse) view.focus({ preventScroll: true }); };
+const toView = e => { if (ren && e.detail > 0 && !coarse) view.focus({ preventScroll: true }); };
 // After a jump from the plans, the view comes back on screen if most of it has scrolled away (in one column, on a
 // phone or in a narrow window, the plans are below it), with the fade, so you see where you arrive.
 const wide = matchMedia('(min-width: 1000px)');
 function bringView() {
+  if (!ren) return; // nothing to see there
   const r = view.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
   if (seen >= 0.8 * Math.min(r.height, innerHeight)) return;
   view.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
@@ -649,7 +659,7 @@ $('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) sav
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   if (!w || !h) return;
-  ren.setSize(w, h, false);
+  ren?.setSize(w, h, false);
   cam.aspect = w / h;
   // The field of view follows the screen's shape: about 84 degrees across, as on a PC, wherever that fits between 50 and
   // 90 degrees up and down, so a phone held upright sees more than a slice of the ship (about 61 degrees across) and a
@@ -684,8 +694,7 @@ function loop(now) {
   cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
   cam.rotation.set(P.pitch, P.yaw, 0);
   sky.position.copy(cam.position);
-  const me = $('plan').querySelector('.me');
-  if (me) { const show = sheet === P.d; me.style.display = show ? '' : 'none'; if (show) me.setAttribute('transform', markerAt(P.x, P.z, P.yaw)); }
+  placeMe();
   if (moved && now - lastKept > 2000) save();
   if (!document.hidden) ren.render(scene, cam);
   requestAnimationFrame(loop);
@@ -696,13 +705,20 @@ setDeck(P.d);
 drawPlan(P.d);
 updateHere(true);
 hint();
-requestAnimationFrame(loop);
+if (ren) requestAnimationFrame(loop);
+else {
+  // No WebGL: the view says why it's empty and what still works, in the bridge's words, and the note under it matches.
+  view.classList.add('no-view');
+  $('loading').textContent = 'This browser can’t draw the decks (they need WebGL). The deck plans still take you to any room, and each room’s consoles are listed beside them.';
+  view.setAttribute('aria-label', 'Your ship. This browser can’t draw the decks.');
+  $('walk-note').textContent = 'Without the view, pick a room on the deck plans to go there, and a console from its list to open that room.';
+}
 loadCatalog().then(c => {
   cat = c;
   outside = bridgeState();
   buildSky();
   ready = true;
-  $('loading').hidden = true;
+  if (ren) $('loading').hidden = true;
   hint();
 }).catch(() => { $('loading').textContent = 'Couldn’t chart the stars outside. Try reloading.'; });
 // The bridge flying her in another tab, or a new name in Bridge settings: the sky and the plans follow.

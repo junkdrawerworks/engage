@@ -100,6 +100,20 @@
     <a href="./">Engage</a>
   </footer>
 
+  <!-- If the decks can't start at all (a script that won't load, or an error before they're up), the loading line says
+       so rather than staying for ever. -->
+  <script>
+    addEventListener('error', function (e) {
+      if (window.shipDecks || !(e instanceof ErrorEvent || (e.target && e.target.tagName === 'SCRIPT'))) return;
+      var $ = function (id) { return document.getElementById(id); };
+      $('view').classList.add('no-view');
+      $('loading').hidden = false;
+      $('loading').textContent = 'The decks couldn’t be built in this browser. Try reloading.';
+      $('walk-note').hidden = true;
+      if (!$('here-name').textContent) $('here').hidden = true;
+      if (!$('plan').firstChild) $('plan').closest('.plans').hidden = true;
+    }, true);
+  </script>
   <script src="js/three.min.js"></script>
   <script type="module" src="js/ship.js"></script>
 </body>
