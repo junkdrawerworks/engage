@@ -351,7 +351,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
-  assert.match(await q.locator('#walk-note').innerText(), /At a console showing a room, tap it; in a lift, tap a deck\.$/, 'the phone’s note under the view leaves out the consoles or the lift');
+  assert.match(await q.locator('#walk-note').innerText(), /At a console showing a room, tap it; in a lift, tap a deck\. The deck plans below take you to any room\.$/, 'the phone’s note under the view leaves out the consoles, the lift or the plans');
   // Held upright a phone sees the bridge's consoles and the windows, not a slice of one console; on its side, no fisheye.
   const upright = await q.evaluate(() => shipDecks.fov);
   assert.ok(upright >= 58, `the view is ${upright.toFixed(1)} degrees across on a phone held upright`);
@@ -374,9 +374,15 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.waitForTimeout(300);
   assert.equal(await hintShown(), false, 'the look hint came back after a drag');
   assert.equal(await q.evaluate(() => document.activeElement === document.getElementById('view')), false, 'a touch on the view gave it the keyboard and its focus ring');
-  // The plans are below the view on a phone: a room tapped there brings the view back up with the fade, so you see
-  // where you arrive.
-  await q.evaluate(() => document.getElementById('plans-head').scrollIntoView());
+  // The plans are below the view on a phone, out of sight: a button at the view's top right, 44 px each way, scrolls to
+  // them, and a room tapped there brings the view back up with the fade, so you see where you arrive.
+  const chip = await q.locator('#plans-chip').boundingBox(), vbox = await q.locator('#view').boundingBox();
+  assert.ok(chip && chip.width >= 44 && chip.height >= 44, `the deck plans' button is ${chip?.width} x ${chip?.height} px`);
+  assert.ok(chip.x >= vbox.x && chip.y >= vbox.y && chip.x + chip.width <= vbox.x + vbox.width && chip.y + chip.height <= vbox.y + vbox.height && chip.x > vbox.x + vbox.width / 2, 'the deck plans’ button isn’t at the view’s top right');
+  assert.equal(await q.locator('#plans-chip').innerText(), 'DECK PLANS');
+  await q.locator('#plans-chip').tap();
+  await q.waitForFunction(() => { const t = document.querySelector('.plans').getBoundingClientRect().top; return t >= 0 && t < innerHeight / 2; }, null, { timeout: 3000 })
+    .catch(async () => assert.fail(`the deck plans' button left the plans' top at ${await q.evaluate(() => document.querySelector('.plans').getBoundingClientRect().top)} px`));
   await q.locator('#plan .rm[data-room="7"] .fl').tap({ force: true });
   await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
@@ -457,10 +463,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.locator('#lift-pick').waitFor();
     await p.locator('#view').scrollIntoViewIfNeeded();
     const view = await rect('#view'), screen = { l: 0, t: 0, r: w, b: h };
+    // On a touch screen the deck plans' button sits at the top right, in the badge's row, clear of the lift's decks.
+    const chip = mouse ? null : await rect('#plans-chip');
+    if (chip) assert.ok(inside(chip, view) && chip.w >= 44 && chip.h >= 44 && !meet(chip, await rect('#where-on')), `${at}, the deck plans' button is ${JSON.stringify(chip)} in ${JSON.stringify(view)}`);
     for (const d of [0, 1, 2]) {
       const b = await rect(`#lift-pick button[data-deck="${d}"]`);
       assert.ok(inside(b, view) && inside(b, screen), `${at}, the lift's deck ${d + 1} runs out of the view: ${JSON.stringify(b)} in ${JSON.stringify(view)}`);
       assert.ok(b.w >= 44 && b.h >= 44, `${at}, the lift's deck ${d + 1} is ${b.w.toFixed(0)} x ${b.h.toFixed(0)} px`);
+      if (chip) assert.ok(!meet(b, chip), `${at}, the lift's deck ${d + 1} lies under the deck plans' button`);
     }
     for (const sel of ['#lift-pick button', '#deck-tabs button']) {
       assert.deepEqual(await cutOff(p, sel), [], `${at}, a deck's name is cut off (${sel})`);
@@ -470,7 +480,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
       await p.locator('#lift-pick button[data-deck="2"]').tap();
       await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail(`${at}, tapping 3 in the lift didn't ride to deck 3`));
       await p.waitForTimeout(500);
-      for (const id of ['longway', 'bridge']) {
+      for (const id of ['longway', 'bridge', 'system']) { // the system view's console in the observation lounge, the longest name
         await p.evaluate(id => {
           const D = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, s = [0, 1, 2].flatMap(d => shipDecks.stations(d).map(t => ({ ...t, d }))).find(t => t.id === id), [dx, dz] = D[s.dir];
           shipDecks.place(s.d, s.x + dx * 1.2, s.z + dz * 1.2, Math.atan2(dx, dz)); // 1.2 m in front of it, looking at it
@@ -481,6 +491,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
         assert.ok(pr.h <= 110, `${at}, ${id}'s prompt is ${pr.h.toFixed(0)} px tall`);
         assert.ok(!meet(pr, pad), `${at}, ${id}'s prompt lies over the pad`);
         assert.ok(!meet(go, tx) && tx.w >= 80, `${at}, ${id}'s button leaves its words ${tx.w.toFixed(0)} px, or covers them`);
+        const [badge, chip] = [await rect('#where-on'), await rect('#plans-chip')];
+        assert.ok(!meet(pr, badge) && !meet(pr, chip), `${at}, ${id}'s prompt lies over the room's badge or the deck plans' button: ${JSON.stringify({ pr, badge, chip })}`);
       }
     }
     await c.close();
@@ -802,6 +814,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     assert.equal(await pill.isVisible(), true);
     const [line, badge, view] = [await rect('#loading'), await rect('#where-on'), await rect('#view')];
     assert.ok(line.t >= badge.b && line.t - view.t < 80 && line.b - view.t < 0.2 * (view.b - view.t), `the stars' line isn't under the room's badge at the top of the view: ${JSON.stringify({ line, badge, view })}`);
+    if (phone) { const c = await rect('#plans-chip'); assert.ok(line.t >= c.b || line.r <= c.l, `the stars' line lies under the deck plans' button: ${JSON.stringify({ line, c })}`); }
     assert.equal(await p.locator('#look-hint').isVisible(), true, 'no hint to look while the stars are charted');
     assert.doesNotMatch(await p.locator('#here-desc').innerText(), /Out there now/, 'the card says what’s out there before the stars are charted');
     if (phone) {

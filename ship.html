@@ -47,7 +47,10 @@
       <section class="walk" aria-label="On board">
         <div class="view" id="view">
           <canvas id="ship-view" aria-hidden="true"></canvas>
-          <p class="where-on" id="where-on" aria-hidden="true"></p>
+          <div class="view-top" id="view-top">
+            <p class="where-on" id="where-on" aria-hidden="true"></p>
+            <button class="plans-chip" id="plans-chip" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 12h6M10 5v3M14 12v7M14 12h6"/></svg>Deck plans</button>
+          </div>
           <p class="loading" id="loading">Charting the stars outside…</p>
           <p class="look-hint" id="look-hint" hidden></p>
           <div class="station-prompt" id="prompt" hidden>

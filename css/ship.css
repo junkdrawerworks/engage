@@ -12,13 +12,24 @@
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .view.locked canvas { cursor: none; }
 .view.drag canvas { cursor: grab; }
-.where-on { position: absolute; left: 12px; top: 10px; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
-  font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; max-width: calc(100% - 24px); }
-.where-on span { color: var(--amber); margin-left: 8px; }
+/* Along the top of the view, the room's badge, and on a touch screen the deck plans' button at the right, the plans
+   being below the view there. What goes under them (the stars' line, and on a touch screen a console's prompt and the
+   lift's decks) goes under however tall they are: --row-h is the row's height (js/ship.js), --bh the badge's on one
+   line. The button is 44 px tall to tap and drawn the badge's height. */
+.view { --bh: calc(10px + 2 * var(--bw) + 14.4 * var(--px)); --under: calc(16px + var(--row-h, var(--bh)) + 3.6 * var(--px)); }
+.view-top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+.where-on { min-width: 0; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
+  font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; }
+.where-on span { color: var(--amber); margin-left: 8px; white-space: nowrap; }
 .where-on:empty { display: none; }
+.plans-chip { display: none; }
+.coarse .plans-chip { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 44px; margin: calc(var(--bh) / 2 - 22px) 0 calc(var(--bh) / 2 - 22px) auto;
+  padding: 0 11px; border: 0; background: none; color: var(--text); pointer-events: auto; font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.coarse .plans-chip::before { content: ''; position: absolute; z-index: -1; inset: calc(22px - var(--bh) / 2) 0; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line-strong); }
+.plans-chip svg { flex: none; width: calc(16 * var(--px)); height: calc(16 * var(--px)); fill: none; stroke: var(--amber); stroke-width: 1.8; stroke-linejoin: round; }
 /* While the stars outside are charted, and if they can't be: a line under the room's badge, since the ship is there to
    walk already. On a touch screen it gives way to a console's prompt and the lift's decks, which go in that place. */
-.loading { position: absolute; left: 12px; right: auto; top: calc(28px + 18 * var(--px)); max-width: calc(100% - 24px); text-align: left; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
+.loading { position: absolute; left: 12px; right: auto; top: var(--under); max-width: calc(100% - 24px); text-align: left; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
   color: var(--muted); font: 600 calc(11 * var(--px))/1.35 var(--display); letter-spacing: 0.12em; text-transform: uppercase; pointer-events: none; }
 .loading.failed { color: var(--text); border-color: rgba(255, 181, 74, 0.55); }
 .loading.aside { visibility: hidden; }
@@ -74,7 +85,7 @@
 .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 181, 74, 0.75); }
 /* On a touch screen the console's prompt and the lift's decks go across the top of the view, under the room's badge,
    clear of both thumbs: the pad's at the foot, and the other drags to look. */
-.coarse .station-prompt, .coarse .lift-pick { top: calc(28px + 18 * var(--px)); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }
+.coarse .station-prompt, .coarse .lift-pick { top: var(--under); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }
 .coarse .prompt-text { flex: 1; }
 /* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. */
 @media (max-width: 480px) {
@@ -99,7 +110,7 @@
 .here-aboard span { font-size: calc(12 * var(--px)); color: var(--muted); line-height: 1.3; }
 
 .plans-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
-.plans-head h2 { margin: 0; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
+.plans-head h2 { scroll-margin-top: 24px; margin: 0; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
 .plans-head p { margin: 0; color: var(--muted); font-size: calc(12 * var(--px)); }
 /* The plans' tabs read as a drawing's tabs, not as the lift's buttons: the sheet shown in amber, underlined, on a rule
    under all three; the others quieter. Off your own deck's sheet, a line says where you are. */

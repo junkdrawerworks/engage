@@ -37,7 +37,7 @@
   &nbsp;
   <img src="docs/phone-shipyard.png" alt="The shipyard: the USS Meridian, a long-range explorer, drawn side on in the drydock, with her top speed warp 9.7, cruising warp 7.3, 145 crew, sensors reaching 15 light years, defence 43 of 100 and 700 kilotonnes, under them the hull picker and the sliders for her mass" width="250">
   &nbsp;
-  <img src="docs/phone-ship.png" alt="The decks: on the bridge in first person from behind the captain’s chair, the ops console at the windows with Earth’s bright edge beyond it and the Position console to its right, the walking pad at the view’s lower left, and under the view the note on how to walk and the bridge’s card" width="250">
+  <img src="docs/phone-ship.png" alt="The decks: on the bridge in first person from behind the captain’s chair, the ops console at the windows with Earth’s bright edge beyond it and the Position console to its right, the walking pad at the view’s lower left and the Deck plans button at its top right, and under the view the note on how to walk and the bridge’s card" width="250">
   &nbsp;
   <img src="docs/phone-xeno.png" alt="The xenobiology lab grown for Class H: the Grow and Bench tabs over the tank, a tan, four-legged, sail-backed dune forager under a bright sun, next to a person for scale, with its field notes below" width="250">
   &nbsp;

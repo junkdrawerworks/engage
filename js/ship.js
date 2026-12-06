@@ -775,9 +775,14 @@ padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse || !ren;
 if (coarse) {
-  $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck.';
+  $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck. The deck plans below take you to any room.';
   $('plans-how').textContent = 'Tap a room to go there.';
 }
+// On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC.
+$('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }));
+// What sits under the row along the top of the view sits under it however tall it is (a long name at a large text size
+// takes two lines beside the button).
+new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offsetHeight}px`)).observe($('view-top'));
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
