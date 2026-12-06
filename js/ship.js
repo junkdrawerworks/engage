@@ -575,7 +575,8 @@ function openStation(st) {
 
 // ---------- Looking ----------
 // looked: on a touch screen, a drag has turned the view or a thumb has been on the pad, and the hint has done its job.
-let lockOK = !coarse, everLocked = false, drag = null, looked = false;
+// lost: the view's graphics are gone (see webglcontextlost below).
+let lockOK = !coarse, everLocked = false, drag = null, looked = false, lost = false;
 const locked = () => document.pointerLockElement === cv;
 function lock() {
   if (!lockOK) return;
@@ -591,7 +592,7 @@ function hint() {
   // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked). It shows
   // from the start, the ship being built before anything here runs: the stars outside needn't be charted yet.
   const h = $('look-hint');
-  h.hidden = !ren || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
+  h.hidden = !ren || lost || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
   // On a touch screen the console's prompt and the lift's decks go where the stars' line is: it gives way to them.
   $('loading').classList.toggle('aside', coarse && (!$('prompt').hidden || !$('lift-pick').hidden));
@@ -699,6 +700,17 @@ $('lift-pick').addEventListener('click', e => { const b = e.target.closest('butt
 $('prompt-go').addEventListener('click', () => { save(); });
 $('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) save(); });
 
+// The graphics driver can reset under the page (a long freeze, a laptop waking). The browser usually hands the view
+// back within a moment, and three.js carries on; if it doesn't, the view says so and offers a restart, as the bridge does.
+let lostTimer = 0;
+cv.addEventListener('webglcontextlost', () => {
+  lost = true; save(); hint();
+  clearTimeout(lostTimer);
+  lostTimer = setTimeout(() => { $('lost').hidden = false; }, 2500);
+});
+cv.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(lostTimer); $('lost').hidden = true; hint(); });
+$('lost-reload').addEventListener('click', () => location.reload());
+
 // ---------- Drawing ----------
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -740,7 +752,8 @@ function loop(now) {
   sky.position.copy(cam.position);
   placeMe();
   if (moved && now - lastKept > 2000) save();
-  if (!document.hidden) ren.render(scene, cam);
+  // Not with the graphics lost: three.js hears of it a moment later, and meanwhile can't make anything new ready to draw.
+  if (!document.hidden && !ren.getContext().isContextLost()) ren.render(scene, cam);
   requestAnimationFrame(loop);
 }
 

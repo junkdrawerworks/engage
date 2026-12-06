@@ -476,7 +476,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await hc.close();
 }
 
-// With Reduce motion her eye doesn't bob as she walks.
+// With Reduce motion her eye doesn't bob as she walks. And the graphics lost mid-walk: the view says so.
 {
   const rc = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   await rc.addInitScript(SEED);
@@ -489,6 +489,22 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.keyboard.up('KeyW');
   assert.ok(await p.evaluate(() => shipDecks.state.x) > 8.5, 'she didn’t walk');
   assert.ok(eyes.every(y => Math.abs(y - 1.62) < 1e-9), `her eye bobbed with Reduce motion on: ${eyes}`);
+  // The graphics lost (a driver reset, a laptop waking): the hint goes, where she stands is kept, and if the browser
+  // hasn't handed them back after a moment, the view says so and offers a restart; given back, the card goes.
+  await p.evaluate(() => { shipDecks.place(0, 9, 13, -Math.PI / 2); const cv = document.getElementById('ship-view'); window.lose = (cv.getContext('webgl2') || cv.getContext('webgl')).getExtension('WEBGL_lose_context'); lose.loseContext(); });
+  await p.waitForFunction(() => document.getElementById('look-hint').hidden, null, { timeout: 2000 }).catch(() => assert.fail('the hint to look stayed up with the graphics lost'));
+  assert.equal(await p.locator('#lost').isVisible(), false, 'the lost card came at once, before the browser had a moment to hand the graphics back');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('engage.ship')).x), 9, 'where she stood wasn’t kept when the graphics went');
+  await p.waitForFunction(() => !document.getElementById('lost').hidden, null, { timeout: 5000 }).catch(() => assert.fail('nothing said the view had lost its graphics'));
+  assert.equal(await p.locator('#lost p').textContent(), 'The view lost its graphics. Where you stand is saved.');
+  assert.equal(await p.locator('#lost-reload').textContent(), 'Restart the view');
+  await p.evaluate(() => lose.restoreContext());
+  await p.waitForFunction(() => document.getElementById('lost').hidden, null, { timeout: 5000 }).catch(() => assert.fail('the lost card stayed after the graphics came back'));
+  // And the view carries on: she walks (the loss came just as she turned to things not drawn before, which three.js
+  // can't make ready without the graphics, and that once stopped the view for good).
+  const back = await p.evaluate(() => shipDecks.state.x);
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(600); await p.keyboard.up('KeyW');
+  assert.ok(await p.evaluate(() => shipDecks.state.x) > back + 0.3, 'the view stopped for good after its graphics came back');
   await rc.close();
 }
 
