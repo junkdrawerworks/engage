@@ -147,6 +147,25 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
+  // The hint to drag and use the pad shows until you first look, but never over the lift's decks; one drag across the
+  // view turns her and the hint goes for good. A finger on the view leaves no focus ring round it (a phone has no keys).
+  const hintShown = () => q.evaluate(() => !document.getElementById('look-hint').hidden);
+  assert.equal(await hintShown(), true, 'no hint on a phone at first');
+  await q.evaluate(() => shipDecks.place(0, 16, 9.2, 0));
+  await q.waitForTimeout(200);
+  assert.equal(await hintShown(), false, 'the look hint lies over the lift’s decks');
+  await q.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
+  await q.waitForTimeout(200);
+  assert.equal(await hintShown(), true, 'the hint didn’t come back out of the lift');
+  const cdp = await ph.newCDPSession(q);
+  const vb = await q.locator('#view').boundingBox(), yaw0 = (await q.evaluate(() => shipDecks.state)).yaw;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: vb.x + vb.width * 0.6, y: vb.y + vb.height * 0.4, id: 2 }] });
+  for (let k = 1; k <= 4; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: vb.x + vb.width * 0.6 - k * 20, y: vb.y + vb.height * 0.4, id: 2 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.ok(Math.abs((await q.evaluate(() => shipDecks.state)).yaw - yaw0) > 0.1, 'a drag across the view didn’t turn her');
+  await q.waitForTimeout(300);
+  assert.equal(await hintShown(), false, 'the look hint came back after a drag');
+  assert.equal(await q.evaluate(() => document.activeElement === document.getElementById('view')), false, 'a touch on the view gave it the keyboard and its focus ring');
   // The plans are below the view on a phone: a room tapped there brings the view back up with the fade, so you see
   // where you arrive.
   await q.evaluate(() => document.getElementById('plans-head').scrollIntoView());
@@ -155,7 +174,6 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
   await q.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
   // A thumb resting on the pad near its middle doesn't walk her (6 px off it, held a second); pushed to the rim, it does.
-  const cdp = await ph.newCDPSession(q);
   const thumb = async (off, ms) => {
     await q.locator('#pad').scrollIntoViewIfNeeded();
     const b = await q.locator('#pad').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
@@ -249,7 +267,20 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     const b = await at(), m = Math.hypot(b.x - a.x, b.z - a.z);
     assert.ok(m > 0.5, `W held for a second walked ${m.toFixed(2)} m ${what}`);
   };
+  // With the mouse free, the hint to click and look sits at the foot of the view, where a console's prompt goes, and
+  // gives way to it, and to the lift's decks.
+  const hint = () => p.evaluate(() => { const h = document.getElementById('look-hint'), v = document.getElementById('view').getBoundingClientRect(); return h.hidden ? null : Math.round(v.bottom - h.getBoundingClientRect().bottom); });
   await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2)); // in the command spine, looking toward the bow
+  await p.waitForTimeout(200);
+  assert.ok((await hint()) !== null && (await hint()) <= 20, `the look hint isn't at the foot of the view (${await hint()} px up)`);
+  await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0));
+  await p.waitForTimeout(200);
+  assert.equal(await hint(), null, 'the look hint shows with the lift’s decks');
+  const longway = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'longway'));
+  await p.evaluate(s => shipDecks.place(0, s.x + 1.2, s.z, Math.PI / 2), longway); // its screen faces east
+  await p.waitForFunction(() => shipDecks.near === 'longway', null, { timeout: 5000 });
+  assert.equal(await hint(), null, 'the look hint shows with a console’s prompt');
+  await p.evaluate(() => shipDecks.place(0, 8, 13, -Math.PI / 2));
   await walked('before anything was clicked');
   await p.locator('#plan .rm[data-room="7"] rect').click({ force: true });
   await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });

@@ -435,6 +435,7 @@ function updateHere(force = false) {
   $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
   $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
   $('lift-pick').hidden = r.type !== 'lift';
+  hint();
   markHere();
 }
 
@@ -447,9 +448,9 @@ const fadeEl = $('fade');
 let moving = null;
 function transit(fn, ms = 260) {
   if (moving) { clearTimeout(moving.t); moving = null; }
-  if (still.matches) { fn(); fading = false; return; }
-  fading = true; fadeEl.style.opacity = '1';
-  const m = moving = { t: setTimeout(() => { fn(); fadeEl.style.opacity = '0'; m.t = setTimeout(() => { if (moving === m) { moving = null; fading = false; } }, 220); }, ms) };
+  if (still.matches) { fn(); fading = false; hint(); return; }
+  fading = true; fadeEl.style.opacity = '1'; hint();
+  const m = moving = { t: setTimeout(() => { fn(); fadeEl.style.opacity = '0'; m.t = setTimeout(() => { if (moving === m) { moving = null; fading = false; hint(); } }, 220); }, ms) };
 }
 function setDeck(d) {
   P.d = d; deckNow = d;
@@ -509,6 +510,7 @@ function showPrompt(st) {
   if (st === near) return;
   near = st;
   $('prompt').hidden = !st || !$('lift-pick').hidden;
+  hint();
   if (!st) return;
   const r = roomById(st.id);
   $('prompt-name').textContent = r.name;
@@ -524,7 +526,8 @@ function openStation(st) {
 }
 
 // ---------- Looking ----------
-let lockOK = !coarse, everLocked = false, drag = null;
+// looked: on a touch screen, a drag has turned the view or a thumb has been on the pad, and the hint has done its job.
+let lockOK = !coarse, everLocked = false, drag = null, looked = false;
 const locked = () => document.pointerLockElement === cv;
 function lock() {
   if (!lockOK) return;
@@ -536,8 +539,10 @@ function hint() {
   if (on) everLocked = true;
   view.classList.toggle('locked', on);
   view.classList.toggle('drag', !lockOK);
+  // Out of the way while you look, during a jump, and while a console's prompt or the lift's decks are up (with the
+  // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked).
   const h = $('look-hint');
-  h.hidden = on || !!drag || !ready || fading;
+  h.hidden = on || !!drag || !ready || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
 }
 document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
@@ -552,7 +557,7 @@ document.addEventListener('mousemove', e => {
 cv.addEventListener('pointerdown', e => {
   sound.start();
   active = true;
-  view.focus({ preventScroll: true });
+  if (e.pointerType !== 'touch') view.focus({ preventScroll: true }); // a phone has no keys, and would keep a focus ring
   if (e.pointerType === 'mouse' && lockOK) { lock(); return; }
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   try { cv.setPointerCapture(e.pointerId); } catch { /* fine */ }
@@ -560,6 +565,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (e.clientX !== drag.x || e.clientY !== drag.y) looked = true;
   P.yaw -= (e.clientX - drag.x) * 0.0045;
   P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - (e.clientY - drag.y) * 0.0045));
   drag.x = e.clientX; drag.y = e.clientY;
@@ -587,7 +593,7 @@ const padMove = e => {
   const k = Math.min(m, R) / R, s = k < DEAD ? 0 : (k - DEAD) / (1 - DEAD) / k;
   pad.f = -dy / R * s; pad.s = dx / R * s;
 };
-padEl.addEventListener('pointerdown', e => { sound.start(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padMove(e); });
+padEl.addEventListener('pointerdown', e => { sound.start(); looked = true; hint(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padMove(e); });
 padEl.addEventListener('pointermove', padMove);
 const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = pad.s = 0; knob.style.transform = ''; };
 padEl.addEventListener('pointerup', padEnd);

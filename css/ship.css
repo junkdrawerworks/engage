@@ -17,8 +17,11 @@
 .where-on span { color: var(--amber); margin-left: 8px; }
 .where-on:empty { display: none; }
 .loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); font: 600 calc(13 * var(--px))/1.2 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
-.look-hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(5, 7, 13, 0.75); border: var(--bw) solid var(--line-strong);
+/* How to look: in the prompt's place at the foot of the view (it gives way to the prompt), and on a touch screen, where
+   the pad is at the foot, a little below the middle until you first look or walk. */
+.look-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(5, 7, 13, 0.75); border: var(--bw) solid var(--line-strong);
   font-size: calc(13 * var(--px)); white-space: nowrap; pointer-events: none; }
+.coarse .look-hint { top: 58%; bottom: auto; }
 .fade { position: absolute; inset: 0; background: #02040a; opacity: 0; pointer-events: none; transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) { .fade { transition: none; } }
 
