@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SYSTEMS, systemFor, planetByName, widthOf, standable, temperateZone, sunlight, warmedTo, starDegrees, SUN_DEGREES,
-  zoneOf, gravity, fileFor, paintedAs, orbitAngle, readout, groundReadings, placed, SIZES, yearText, lightText,
+  zoneOf, gravity, fileFor, paintedAs, orbitAngle, readout, groundReadings, placed, SIZES, yearText, lightText, seedOf,
 } from '../js/worlds.js';
 import { DESTINATIONS } from '../js/destinations.js';
 import { buildCatalog } from '../js/catalog.js';
@@ -150,6 +150,13 @@ test('a placed planet is filed by its size and where it sits against the zone', 
   assert.match(p.filed, /^It would go on the Class M file, if it has air and water/);
   assert.match(placed(3.88, 30, { lum: 1, temp: 5772, radius: 1 }).filed, /^It would be an ice giant: neptune-like\.$/i);
   assert.ok(SIZES.some(s => s.id === 'earth' && s.width === 1));
+});
+
+// Each planet is painted from a seed made from its name, the same in every room that paints it: the viewscreen, the
+// system view and the decks' windows. These are the seeds they have always painted with.
+test('a planet’s painting is seeded from its name, the same everywhere', () => {
+  assert.deepEqual(['Earth', 'Proxima b', 'TRAPPIST-1 e', 'Teegarden’s Star b', 'Ægir'].map(seedOf), [4698, 8286, 7693, 14, 9279]);
+  for (const s of SYSTEMS) for (const p of s.planets) assert.ok(Number.isInteger(seedOf(p.name)) && seedOf(p.name) >= 1 && seedOf(p.name) <= 9999, p.name);
 });
 
 test('the readings in words', () => {

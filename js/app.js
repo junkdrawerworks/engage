@@ -6,7 +6,7 @@ import { buzz, canBuzz, follow, picture, setPref, setUpRoom, textScale } from '.
 import { DESTINATIONS, GROUPS } from './destinations.js';
 import { arrivalFirsts, chartedSaid, companions, composeEntry, describeKind, inTextFor, logRecords, nearestStars, notesFor, starKinds, titleFor } from './log.js';
 import { filesForStar, grows, label as classLabel } from './classes.js';
-import { HELD, artFor, planetByName, systemFor } from './worlds.js';
+import { HELD, artFor, planetByName, seedOf, systemFor } from './worlds.js';
 import { Globe, paintSoon } from './planet-art.js';
 import { buildIndex, chartTag, litBy, named, pairLetters, search, yearAsked } from './search.js';
 import { SUN_LINE, ask, flightLine, report, shoreLeave, shoreLeaveLine, sunSaysHello } from './computer.js';
@@ -586,7 +586,6 @@ let drawn = []; // the names on screen, for N and the tests: { text, x, y (the b
 // stays put in the sky as the view turns. Not during a flight, nor with Earth's sky held.
 const PLANET_SIZE = 18 * DEG;
 let planet = null; // { key, name, map, dir, theta, globe, light, size, at }
-const seedOf = name => { let h = 2166136261; for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) % 9999 + 1; };
 function heldPlanet() {
   if (trip || earthHeld || !cat) return null;
   const name = HELD[cat.names[state.at]];

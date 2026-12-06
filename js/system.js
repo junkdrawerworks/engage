@@ -11,7 +11,7 @@ import { worldByName, grows, label } from './classes.js';
 import { paintSoon, Globe } from './planet-art.js';
 import {
   SYSTEMS, systemFor, planetByName, widthOf, standable, temperateZone, orbitAngle, readout, placed, SIZES, artFor,
-  auText, yearText, starDegrees, SUN_DEGREES, placedKey, HELD,
+  auText, yearText, starDegrees, SUN_DEGREES, placedKey, HELD, seedOf,
 } from './worlds.js';
 import { sound } from './audio.js';
 import { picture, setUpRoom } from './room.js';
@@ -194,7 +194,6 @@ function drawMap() {
 
 // ---------- Painting the planets ----------
 
-const seedOf = name => { let h = 2166136261; for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) % 9999 + 1; };
 async function paintAll() {
   const sys = view.sys;
   for (const p of sys?.planets || []) {

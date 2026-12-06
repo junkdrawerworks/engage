@@ -233,6 +233,9 @@ export function paintedAs(p, star) {
   return fileOf(widthOf(p), p.au, star.lum, star.temp);
 }
 export const artFor = (p, star) => p.art || paintedAs(p, star).art;
+// The seed a planet is painted from (js/planet-art.js), from its name (an FNV-1a hash, 1 to 9999): the same planet comes
+// out the same wherever it is painted, on the viewscreen, in the system view and out the decks' windows.
+export const seedOf = name => { let h = 2166136261; for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) % 9999 + 1; };
 
 // ---------- Where each planet is ----------
 
