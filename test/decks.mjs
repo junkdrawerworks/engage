@@ -83,6 +83,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
+  // Painted as the viewscreen and the system view paint it, from the same seed.
+  assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
   // The view is about 84 degrees across on a PC (and on a phone it follows the phone's shape: below).
   const pcFov = await p.evaluate(() => shipDecks.fov);
@@ -178,6 +180,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
   // Her star lights the cabins in its own colour: a red dwarf's light is redder than the Sun's.
   assert.deepEqual(await p.evaluate(() => shipDecks.sunlight), { intensity: 0.25, color: proximaColour }, 'Proxima Centauri lights the cabins in another colour');
+  assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Proxima b', art: 'earth', seed: 8286 }, 'Proxima b isn’t painted as the viewscreen paints it');
   // The bridge flying her between Sol and Proxima Centauri in another tab: each new sky, its planet in view through the
   // bridge's starboard windows, leaves nothing behind on the graphics card (the planet's old texture went with it).
   const bridgeSaves = change => p.evaluate(change => { const s = JSON.parse(localStorage.getItem('engage.v1')); Object.assign(s, change); localStorage.setItem('engage.v1', JSON.stringify(s)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, change);

@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
+import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
+import { buildCatalog } from '../js/catalog.js';
 
 test('every room fits the grid, and no two rooms share a square', () => {
   for (const dk of PLAN) {
@@ -193,6 +195,27 @@ test('a sun’s disc is drawn as wide as it really looks', () => {
   assert.ok(Math.abs(drawn / truly - 1) < 0.1, `Vega's disc is drawn ${(drawn / truly).toFixed(2)} times its true width`);
   // A sun far off still shows a disc.
   assert.equal(sunDisc(1e-6, D), 28);
+});
+
+// The planet below is painted as the viewscreen paints it in orbit (heldPlanet and drawPlanet in js/app.js) and the system
+// view does: its art by artFor, from its star's light, and its seed from its name. The decks once had their own seed,
+// and Earth and Proxima b out the windows had other continents than on the viewscreen.
+test('the planet below is the bridge’s own, painted the same', () => {
+  const cat = buildCatalog(readFileSync(new URL('../data/stars.bin', import.meta.url)).buffer, JSON.parse(readFileSync(new URL('../data/stars.json', import.meta.url), 'utf8')));
+  const starOf = name => { const i = cat.byName.get(name); return { lum: cat.lum[i], temp: cat.temp[i] }; };
+  for (const [name, planet] of [['Sol', 'Earth'], ['Proxima Centauri', 'Proxima b']]) {
+    const held = planetByName(HELD[name]), b = belowHer(name, starOf(name));
+    assert.deepEqual({ name: b.name, art: b.art, seed: b.seed }, { name: planet, art: artFor(held.planet, starOf(name)), seed: seedOf(held.planet.name) }, `${name}'s planet is painted otherwise`);
+  }
+  assert.deepEqual([belowHer('Sol', starOf('Sol')).seed, belowHer('Proxima Centauri', starOf('Proxima Centauri')).seed], [4698, 8286]);
+  // Proxima b is on the survey's Class M file; Earth on none.
+  assert.equal(belowHer('Proxima Centauri', starOf('Proxima Centauri')).filed.cls.id, 'M');
+  assert.equal(belowHer('Sol', starOf('Sol')).filed, null);
+  // A world the planet table hasn't got is painted in its survey class's colours, from its own name; a star with no
+  // world has nothing below.
+  const hr = belowHer('HIP 114189', starOf('HIP 114189'));
+  assert.deepEqual([hr.name, hr.planet, hr.art, hr.seed, hr.filed.cls.id], ['HR 8799 b, c, d and e', null, hr.filed.cls.art, seedOf('HR 8799 b, c, d and e'), 'T']);
+  assert.equal(belowHer('Vega', starOf('Vega')), null);
 });
 
 // Two faces in one plane, looking the same way and overlapping, flicker against each other as you walk (the depth test

@@ -11,9 +11,8 @@ import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
-import { filesForStar } from './classes.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc } from './ship-plan.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
@@ -318,6 +317,7 @@ function dropPlanet() {
 // made, for tests; what the sky was made from; the way to her star in ship space, which lights the planet; and the
 // catalogue's names for the suns outside.
 let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], suns = [];
+let below = null; // what is below her (belowHer in js/ship-plan.js), once the stars are charted
 function buildSky() {
   if (!cat) return;
   skies++;
@@ -373,18 +373,17 @@ function buildSky() {
   sunLight.color.setRGB(cat.color[outside.at * 3], cat.color[outside.at * 3 + 1], cat.color[outside.at * 3 + 2]);
   sunLight.intensity = nearby.some(s => s.i === outside.at) ? 0.25 : 0;
   sunNow = sunDir;
-  // Below her, a planet of this star's own where the survey has one (Earth at Sol): painted once for each world, and
-  // kept (only its light turned) while she holds at the same star, so a turn of her bow doesn't blank it.
-  const files = outside.at === 0 ? null : filesForStar(cat.names[outside.at]);
-  const world = outside.at === 0 ? { name: 'Earth', art: 'earth' } : files?.length ? { name: files[0].world.name, art: files[0].cls.art } : null;
-  outsideSaid = { star: starInText(outside.at), planet: world?.name || null, sun: sunDir };
-  const seed = world ? [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) : 0;
-  const key = world ? `${world.art} ${world.name} ${seed}` : null;
+  // Below her, a planet of this star's own where the survey has one (Earth at Sol), painted as the viewscreen and the
+  // system view paint it: once for each world, and kept (only its light turned) while she holds at the same star, so a
+  // turn of her bow doesn't blank it.
+  below = belowHer(cat.names[outside.at], { lum: cat.lum[outside.at], temp: cat.temp[outside.at] });
+  outsideSaid = { star: starInText(outside.at), planet: below?.name || null, sun: sunDir };
+  const key = below ? `${below.art} ${below.name} ${below.seed}` : null;
   if (key !== planetKey) {
     dropPlanet();
     planetKey = key;
-    const job = ++paintJob;
-    if (world && ren) { paints++; paintSoon(world.art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map); }); }
+    const job = ++paintJob, { art, seed } = below || {};
+    if (below && ren) { paints++; paintSoon(art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map); }); }
   } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
   updateHere(true);
   block();
@@ -833,6 +832,7 @@ window.shipDecks = {
   get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
+  get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
   // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins

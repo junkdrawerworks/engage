@@ -8,6 +8,9 @@
 // console in that room; 'bridge' is the helm itself. A room may say where you arrive from the plans, `at` [x, z], and
 // what you look at from there, `look` [x, z], where a step inside its door would face a wall or a screen.
 
+import { HELD, planetByName, artFor, seedOf } from './worlds.js';
+import { filesForStar, worldByName } from './classes.js';
+
 export const GRID_W = 48, GRID_D = 27, DOOR = 2;
 
 export const DECKS = [
@@ -245,6 +248,19 @@ export const sunDisc = (theta, D) => Math.max(28, 2 * D * Math.tan(theta) / 0.95
 export function starLook(m, limit = 6.5) {
   const f = 10 ** (-0.4 * (m - limit));
   return { size: Math.min(30, Math.max(1.6, 2 * f ** 0.27)), light: Math.min(1, 0.16 * f ** 0.6) };
+}
+
+// What is below her at a star (its catalogue name, and { lum, temp } from the catalogue), or null: the planet the bridge
+// holds in orbit of there (HELD in js/worlds.js: Earth at Sol), or else the first world the survey files at that star.
+// `name` as the card says it (the survey's own label for a world the planet table hasn't got, "HR 8799 b, c, d and e");
+// `planet` from the planet table, or null; `filed`, the survey's file on it ({ world, cls }), or null; and how it is
+// painted, as the viewscreen and the system view paint it: `art` by artFor and `seed` by seedOf of its name (a world the
+// table hasn't got, in its survey class's colours).
+export function belowHer(name, star) {
+  const files = filesForStar(name), label = HELD[name] || files[0]?.world.name;
+  if (!label) return null;
+  const planet = planetByName(label)?.planet || null;
+  return { name: label, planet, filed: (planet && worldByName(planet.name)) || files[0] || null, art: planet ? artFor(planet, star) : files[0].cls.art, seed: seedOf(planet?.name || label) };
 }
 
 // The bridge's own start: facing Orion, the Sun behind (as js/app.js has it).
