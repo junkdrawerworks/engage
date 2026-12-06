@@ -32,21 +32,25 @@
 .prompt-go { display: inline-grid; place-items: center; flex: none; height: 44px; text-decoration: none; }
 .coarse .for-keys { display: none; }
 
-/* In a lift: the three decks */
+/* In a lift: the three decks. A deck's name that doesn't fit beside its number goes under it whole, and only if it
+   doesn't fit there either does "Engineering" break at its soft hyphen; the same on the plans' tabs. */
 .lift-pick { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; background: rgba(5, 7, 13, 0.86); border: var(--bw) solid rgba(255, 181, 74, 0.55); max-width: calc(100% - 24px); }
 .lift-k { padding: 0 6px 0 8px; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
-.lift-pick button, .deck-tabs button { min-height: 44px; padding: 0 12px; border-radius: 11px; border: var(--bw) solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
-  font: 600 calc(12 * var(--px))/1.15 var(--display); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-.lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 6px; }
+.lift-pick button, .deck-tabs button { min-height: 44px; padding: 4px 12px; border-radius: 11px; border: var(--bw) solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
+  font: 600 calc(12 * var(--px))/1.15 var(--display); letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 2px; }
+.lift-pick button span, .deck-tabs button span { display: inline-block; }
 .lift-pick button[aria-current="true"], .deck-tabs button[aria-pressed="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
 .lift-pick button:hover, .deck-tabs button:hover { border-color: var(--cyan); }
+/* At a larger text size most names wrap somewhere, so each deck's number sits over its name, and all three read alike. */
+:root[data-text] .lift-pick button b, :root[data-text] .deck-tabs button b { display: block; margin: 0; }
 /* In a narrow view the three decks share its width, whatever the pointer. */
 @media (max-width: 480px) {
   .lift-k { display: none; }
   .lift-pick { left: 12px; right: 12px; transform: none; gap: 4px; padding: 4px; }
-  .lift-pick button { flex: 1 1 0; min-width: 0; padding: 0 3px; }
+  .lift-pick button { flex: 1 1 0; min-width: 0; padding: 4px 3px; }
 }
-.coarse .lift-pick button { flex: 1 1 0; min-width: 0; padding: 0 3px; }
+.coarse .lift-pick button { flex: 1 1 0; min-width: 0; padding: 4px 3px; }
 
 /* A phone's walking pad */
 .pad { position: absolute; left: 14px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; border: var(--bw) solid var(--line-strong); background: rgba(5, 7, 13, 0.45); touch-action: none; }
@@ -81,7 +85,7 @@
 .plans-head h2 { margin: 0; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
 .plans-head p { margin: 0; color: var(--muted); font-size: calc(12 * var(--px)); }
 .deck-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0; }
-.deck-tabs button { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
+.deck-tabs button { padding: 4px 3px; }
 .plan-box { border-radius: 12px; overflow: hidden; border: var(--bw) solid var(--line-strong); background: #050a16; }
 
 /* A plan, drawn like the ship's own displays */

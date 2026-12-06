@@ -33,6 +33,10 @@ const LOCK = () => {
   Element.prototype.requestPointerLock = function () { el = this; change(); return Promise.resolve(); };
   Document.prototype.exitPointerLock = function () { if (el) { el = null; change(); } };
 };
+// The deck buttons (the plans' tabs, or the lift's) whose name runs past the button's edge, and those whose name sits
+// under its number rather than beside it.
+const cutOff = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent));
+const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('span').getBoundingClientRect().top - b.querySelector('b').getBoundingClientRect().top > 4).map(b => b.textContent));
 
 // The decks: your ship, walked in first person. Every room off the bridge has a console aboard, and the helm is on the
 // bridge; the plans jump you to any room; a console opens its room, and coming back finds you where you left. Out the
@@ -56,6 +60,9 @@ const LOCK = () => {
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
+  // The deck tabs beside the view each show their deck's number and name whole, on one line.
+  assert.deepEqual(await cutOff(p, '#deck-tabs button'), [], 'a deck tab is cut off');
+  assert.deepEqual(await wrapped(p, '#deck-tabs button'), [], 'a deck tab wraps');
   // The plans: another deck's sheet, and a room on it tapped, is a jump there.
   await p.click('#deck-tabs button[data-deck="2"]');
   assert.equal(await p.locator('#plan .rm').count(), 7);
@@ -94,6 +101,7 @@ const LOCK = () => {
   // A lift: 2 takes you to deck 2, standing where you stood.
   await p.evaluate(() => shipDecks.place(2, 16, 9, 0));
   assert.equal(await p.locator('#lift-pick').isVisible(), true);
+  assert.deepEqual(await cutOff(p, '#lift-pick button'), [], 'a deck in the lift is cut off');
   await p.locator('#view').focus();
   await p.keyboard.press('2');
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
@@ -174,7 +182,9 @@ const LOCK = () => {
 // inside the view, clear of the pad, at 390 and 360 px wide and at the usual text size and Bridge settings' largest.
 // Each deck's button is whole and at least 44 px each way, so a tap on 3 rides to deck 3 (a phone has no number keys).
 // The prompt keeps to two lines of its room's line, beside its button, even at the helm, whose Take the helm is wide.
-// In a narrow window with a mouse, the lift's decks share the view's width the same way.
+// In a narrow window with a mouse, the lift's decks share the view's width the same way. No deck's name is cut off, in
+// the lift or on the plans' tabs: at the usual text size at 390 px each reads on one line, and where one doesn't fit,
+// its name goes under its number.
 {
   const SIZES = [[390, 844, 'standard'], [390, 844, 'largest'], [360, 780, 'standard'], [360, 780, 'largest'], [420, 800, 'largest', 'mouse']];
   for (const [w, h, text, mouse] of SIZES) {
@@ -196,6 +206,10 @@ const LOCK = () => {
       const b = await rect(`#lift-pick button[data-deck="${d}"]`);
       assert.ok(inside(b, view) && inside(b, screen), `${at}, the lift's deck ${d + 1} runs out of the view: ${JSON.stringify(b)} in ${JSON.stringify(view)}`);
       assert.ok(b.w >= 44 && b.h >= 44, `${at}, the lift's deck ${d + 1} is ${b.w.toFixed(0)} x ${b.h.toFixed(0)} px`);
+    }
+    for (const sel of ['#lift-pick button', '#deck-tabs button']) {
+      assert.deepEqual(await cutOff(p, sel), [], `${at}, a deck's name is cut off (${sel})`);
+      if (w === 390 && text === 'standard') assert.deepEqual(await wrapped(p, sel), [], `${at}, a deck's name wraps (${sel})`);
     }
     if (!mouse) {
       await p.locator('#lift-pick button[data-deck="2"]').tap();
