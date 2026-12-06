@@ -65,7 +65,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
   assert.equal(await p.locator('#here-deck').textContent(), 'Deck 1, Command · 1-02');
   // The note under the view says what the keys do (the arrows beside W and S turn her; they don't step aside).
-  assert.match(await p.locator('#walk-note').innerText(), /^W A S D walk, Shift runs and ← → turn\. Click the view to look with the mouse; Esc frees it\./);
+  assert.match(await p.locator('#walk-note').innerText(), /^W A S D walk, Shift runs and ← → turn\. Click the view to look with the mouse; Esc frees it\. At a console showing a room, E opens it\.$/);
   // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the
   // plans, the transporter room's (facing its pads from the far corner) and the briefing room's (down the table) among them.
   const { PLAN } = await import('../js/ship-plan.js');
@@ -138,6 +138,28 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.goto(base + 'ship.html');
   await decksReady();
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');
+  // E with no console in front says why, in the prompt's place, for a moment: on the bridge, beside the captain's chair
+  // facing port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in
+  // there opens a room. At the helm E still opens it.
+  const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const said = () => p.evaluate(() => { const s = document.getElementById('said'); return s && s.checkVisibility() ? [s.textContent, s.getAttribute('role')] : null; });
+  await p.evaluate(() => shipDecks.place(0, 39, 13, 0));
+  await frame2();
+  await p.locator('#view').focus();
+  await p.keyboard.press('e');
+  assert.deepEqual(await said(), ['Walk up to a console showing a room, and face it.', 'status'], 'E with no console in front said nothing');
+  assert.match(p.url(), /ship\.html$/);
+  await p.waitForFunction(() => !document.getElementById('said').checkVisibility(), null, { timeout: 3000 }).catch(() => assert.fail('the line E gave stayed up'));
+  await p.evaluate(() => shipDecks.place(1, 7, 9.7, 0)); // crew cabin A
+  await p.keyboard.press('e');
+  assert.deepEqual(await said(), ['Nothing in here opens a room. The deck plans take you to one that does.', 'status'], 'E in a cabin said nothing');
+  const helm = stations.find(s => s.id === 'bridge');
+  await p.evaluate(s => shipDecks.place(s.d, s.x - 1.2, s.z, -Math.PI / 2), helm); // its screen faces west
+  await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
+  assert.equal(await said(), null, 'the line E gave stayed up with the helm’s prompt');
+  await Promise.all([p.waitForURL(u => new URL(u).pathname === '/'), p.keyboard.press('e')]);
+  await p.goto(base + 'ship.html');
+  await decksReady();
   // A lift: 2 takes you to deck 2, standing where you stood.
   await p.evaluate(() => shipDecks.place(2, 16, 9, 0));
   assert.equal(await p.locator('#lift-pick').isVisible(), true);
@@ -149,7 +171,6 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#deck-tabs button[aria-pressed="true"]').getAttribute('data-deck'), '1');
   // A console is offered only in its own room: in the command spine, beside the ready room's and communications'
   // walls and looking at where The long way home's and Distress call's consoles stand behind them, nothing is.
-  const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   for (const [x, z, id] of [[28.8, 11.32, 'longway'], [13.2, 11.32, 'distress']]) {
     const s = stations.find(t => t.id === id);
     await p.evaluate(([x, z, yaw]) => shipDecks.place(0, x, z, yaw), [x, z, Math.atan2(-(s.x - x), -(s.z - z))]);
@@ -287,7 +308,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.goto(base + 'ship.html');
   await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
-  assert.match(await q.locator('#walk-note').innerText(), /in a lift, tap a deck\.$/, 'the phone’s note under the view leaves out the lift');
+  assert.match(await q.locator('#walk-note').innerText(), /At a console showing a room, tap it; in a lift, tap a deck\.$/, 'the phone’s note under the view leaves out the consoles or the lift');
   // Held upright a phone sees the bridge's consoles and the windows, not a slice of one console; on its side, no fisheye.
   const upright = await q.evaluate(() => shipDecks.fov);
   assert.ok(upright >= 58, `the view is ${upright.toFixed(1)} degrees across on a phone held upright`);

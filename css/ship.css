@@ -44,6 +44,9 @@
 .prompt-text b { font: 600 calc(15 * var(--px))/1.2 var(--display); letter-spacing: 0.03em; }
 .prompt-text span { color: var(--muted); font-size: calc(12 * var(--px)); line-height: 1.3; }
 .prompt-go { display: inline-grid; place-items: center; flex: none; height: 44px; text-decoration: none; }
+/* E with no console in front: why, in the same place, for a moment */
+.station-prompt.said { margin: 0; padding: 10px 14px; font-size: calc(13 * var(--px)); line-height: 1.35; color: var(--text); pointer-events: none; }
+.station-prompt.said:empty { display: none; }
 .coarse .for-keys { display: none; }
 
 /* In a lift: the three decks. A deck's name that doesn't fit beside its number goes under it whole, and only if it

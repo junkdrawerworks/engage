@@ -144,13 +144,15 @@ export function buildShip(THREE, scene, kit) {
       if (solid) cols.push([cx - r, cz - r, cx + r, cz + r]);
       return m;
     };
-    // A console: a desk with a lit strip on the operator's side and a screen tilted back. `dir` is the way the screen
-    // faces, toward whoever stands at it.
+    // A console: a desk with a strip on the operator's side and a screen tilted back. `dir` is the way the screen
+    // faces, toward whoever stands at it. Only a console that opens a room (given its screen, `mat`) has its strip lit
+    // bright in the room's colour; on the others it is that colour sunk most of the way into the desk's, so from across
+    // a room the ones to walk up to stand out by their light.
     const con = (cx, cz, len, dir, kind, mat) => {
       const [fx, fz] = DIRS[dir], al = fx !== 0, w = al ? 0.62 : len, d = al ? len : 0.62;
       cb(cx, cz, w, d, 0, 0.86, '#2b323c');
       cb(cx, cz, w + 0.06, d + 0.06, 0.86, 0.92, '#3d4653', 0);
-      glow(cx + fx * 0.32, cz + fz * 0.32, al ? 0.02 : len * 0.9, al ? len * 0.9 : 0.02, 0.5, 0.54, RS);
+      glow(cx + fx * 0.32, cz + fz * 0.32, al ? 0.02 : len * 0.9, al ? len * 0.9 : 0.02, 0.5, 0.54, mat ? RS : col(RS).lerp(col('#2b323c'), 0.7));
       return plane(cx - fx * 0.04, 1.16, cz - fz * 0.04, len * 0.86, 0.43, dir, mat || kit.screen(kind), 0.42);
     };
     // A console that opens one of the rooms off the bridge (its id in js/rooms.js; 'bridge' for the helm). Its

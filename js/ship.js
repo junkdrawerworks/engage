@@ -491,6 +491,7 @@ function describe(r) {
 function updateHere(force = false) {
   const dk = PLAN[P.d], ri = dk.cell(Math.floor(P.x), Math.floor(P.z));
   if (ri < 0 || (ri === curRoom && !force)) return;
+  if (ri !== curRoom) unsay();
   curRoom = ri;
   const r = dk.rooms[ri];
   $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
@@ -559,9 +560,27 @@ function step(dt) {
 let near = null;
 const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
 const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw);
+// E with no console in front says why, for a moment, in the prompt's place: to walk up to one, or, in a room with none,
+// that the plans take you to one that does. In a lift its decks are there to press instead. Another E says it again,
+// and a console coming into reach, or another room, puts it away.
+let saidTimer = 0;
+function sayWhy() {
+  if (!$('lift-pick').hidden) return;
+  $('said').textContent = PLAN[P.d].rooms[curRoom]?.aboard.length ? 'Walk up to a console showing a room, and face it.' : 'Nothing in here opens a room. The deck plans take you to one that does.';
+  clearTimeout(saidTimer);
+  saidTimer = setTimeout(unsay, 2500);
+  hint();
+}
+function unsay() {
+  clearTimeout(saidTimer);
+  if (!$('said').textContent) return;
+  $('said').textContent = '';
+  hint();
+}
 function showPrompt(st) {
   if (st === near) return;
   near = st;
+  if (st) unsay();
   $('prompt').hidden = !st || !$('lift-pick').hidden;
   hint();
   if (!st) return;
@@ -609,10 +628,11 @@ function hint() {
   // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked). It shows
   // from the start, the ship being built before anything here runs: the stars outside needn't be charted yet.
   const h = $('look-hint');
-  h.hidden = !ren || lost || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
+  const said = !!$('said').textContent;
+  h.hidden = !ren || lost || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden || said;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
   // On a touch screen the console's prompt and the lift's decks go where the stars' line is: it gives way to them.
-  $('loading').classList.toggle('aside', coarse && (!$('prompt').hidden || !$('lift-pick').hidden));
+  $('loading').classList.toggle('aside', coarse && (!$('prompt').hidden || !$('lift-pick').hidden || said));
 }
 document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
 document.addEventListener('pointerlockerror', () => { if (!everLocked) lockOK = false; hint(); });
@@ -648,8 +668,8 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('pointercancel', endDrag);
 if (ren) view.tabIndex = 0; // with nothing to draw, there's nothing there to walk with the keys
-view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a lit console, tap its button; in a lift, tap a deck.'
-  : 'Your ship in first person. W A S D walk, Shift runs and the left and right arrows turn. Click to look with the mouse; Esc frees it. At a lit console, E opens its room.');
+view.setAttribute('aria-label', coarse ? 'Your ship in first person. Walk with the pad and drag to look. At a console showing a room, tap it; in a lift, tap a deck.'
+  : 'Your ship in first person. W A S D walk, Shift runs and the left and right arrows turn. Click to look with the mouse; Esc frees it. At a console showing a room, E opens it.');
 view.addEventListener('focus', () => { active = true; });
 // Anything else taking the keyboard (the Keys card's close button among them) frees the mouse and stops her.
 view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });
@@ -674,7 +694,7 @@ const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = p
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse || !ren;
-if (coarse) $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a lit console, tap its button; in a lift, tap a deck.';
+if (coarse) $('walk-note').textContent = 'Walk with the pad and drag anywhere else to look. At a console showing a room, tap it; in a lift, tap a deck.';
 
 // Keys: the letters (W A S D, Shift, E, P and the deck numbers) work whenever nothing else on the page has the keyboard,
 // from the first moment; the arrows only once the view has it (clicked, or the mouse locked to it), so until then they
@@ -695,7 +715,7 @@ addEventListener('keydown', e => {
   if (e.repeat && !WALK.has(e.code)) return;
   if (!mine && !(LETTERS.has(e.code) && free())) return;
   if (WALK.has(e.code)) { e.preventDefault(); if (!mine && e.code.startsWith('Key')) view.focus({ preventScroll: true }); keys.add(e.code); sound.start(); return; }
-  if (e.code === 'KeyE') { e.preventDefault(); openStation(near); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); if (near) openStation(near); else sayWhy(); return; }
   if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
   if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
 });
