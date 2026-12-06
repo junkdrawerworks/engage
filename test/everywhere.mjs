@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
 const base = `http://localhost:${server.address().port}/`;
 
 // Every room off the bridge, and the hook each leaves once its script has run.
-const ROOMS = { 'survey.html': 'survey', 'maru.html': 'maru', 'missions.html': 'missions', 'tonight.html': 'tonight', 'xeno.html': 'xeno', 'contact.html': 'contact', 'warp.html': 'warpScale', 'system.html': 'systemView', 'away.html': 'awayTeam', 'radio.html': 'radio', 'astrometrics.html': 'astrometrics', 'distress.html': 'distress', 'temporal.html': 'temporal', 'longway.html': 'longway', 'engineering.html': 'engineering', 'directive.html': 'directive', 'shipyard.html': 'shipyard' };
+const ROOMS = { 'survey.html': 'survey', 'maru.html': 'maru', 'missions.html': 'missions', 'tonight.html': 'tonight', 'xeno.html': 'xeno', 'contact.html': 'contact', 'warp.html': 'warpScale', 'system.html': 'systemView', 'away.html': 'awayTeam', 'radio.html': 'radio', 'astrometrics.html': 'astrometrics', 'distress.html': 'distress', 'temporal.html': 'temporal', 'longway.html': 'longway', 'engineering.html': 'engineering', 'directive.html': 'directive', 'shipyard.html': 'shipyard', 'ship.html': 'shipDecks' };
 const ready = (p, room) => p.waitForFunction(h => !!window[h], ROOMS[room], { timeout: 30000 });
 const bridgeReady = p => p.waitForFunction(() => typeof window.engage?.jump === 'function', null, { timeout: 30000 });
 
@@ -671,7 +671,7 @@ try {
     const c = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await c.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true })); });
     const p = watch(await c.newPage());
-    const OWN = { 'survey.html': 1, 'xeno.html': 1, 'tonight.html': 1, 'away.html': 1, 'maru.html': 1, 'contact.html': 3, 'astrometrics.html': 3 };
+    const OWN = { 'survey.html': 1, 'xeno.html': 1, 'tonight.html': 1, 'away.html': 1, 'maru.html': 1, 'contact.html': 3, 'astrometrics.html': 3, 'ship.html': 5 };
     for (const room of Object.keys(ROOMS)) {
       await p.goto(base + room);
       await ready(p, room);

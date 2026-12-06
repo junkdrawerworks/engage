@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The text size and contrast from Bridge settings, before anything is drawn (js/room.js keeps it up to date). -->
+  <script>try { var e = JSON.parse(localStorage.getItem('engage.prefs') || '{}'); if (e.text === 'large' || e.text === 'largest') document.documentElement.dataset.text = e.text; if (e.contrast === true) document.documentElement.dataset.contrast = 'high'; } catch (e) {}</script>
+  <title>The decks · Engage</title>
+  <meta name="description" content="Walk your ship's three decks in first person, from the bridge to main engineering, with the real stars of wherever she is out the windows, and step into any room off the bridge from her consoles or her deck plans.">
+  <meta property="og:site_name" content="Engage">
+  <meta property="og:title" content="The decks">
+  <meta property="og:description" content="Walk your ship from the bridge to main engineering, with the real sky out the windows.">
+  <meta property="og:image" content="https://engage.junkdrawer.works/og-ship.png">
+  <meta property="og:image:alt" content="Engage, your ship. The decks: the bridge in first person, the helm and the captain's chair before windows full of stars, beside the ship's deck plans.">
+  <meta property="og:url" content="https://engage.junkdrawer.works/ship.html">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#05070d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="preload" href="fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } ::view-transition-group(root) { animation-duration: .2s; } }</style>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/survey.css">
+  <link rel="stylesheet" href="css/ship.css">
+</head>
+<body class="survey ship-page">
+  <noscript><p class="noscript">The decks need JavaScript to build the ship.</p></noscript>
+
+  <header class="top">
+    <a class="back" href="./" aria-label="Back to the bridge">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      <span>Bridge</span>
+    </a>
+    <div class="title">
+      <p class="eyebrow" id="ship-eyebrow">Engage · Your ship</p>
+      <h1>The decks</h1>
+    </div>
+    <button class="speaker" id="speaker" type="button" aria-pressed="true" aria-label="Sound" title="Sound on">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.6a7.5 7.5 0 0 1 0 10.8"/><path class="mute" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <div class="aboard">
+      <section class="walk" aria-label="On board">
+        <div class="view" id="view">
+          <canvas id="ship-view" aria-hidden="true"></canvas>
+          <p class="where-on" id="where-on" aria-hidden="true"></p>
+          <p class="loading" id="loading">Building the decks…</p>
+          <p class="look-hint" id="look-hint" hidden></p>
+          <div class="station-prompt" id="prompt" hidden>
+            <kbd class="for-keys">E</kbd>
+            <span class="prompt-text"><b id="prompt-name"></b><span id="prompt-line"></span></span>
+            <a class="primary prompt-go" id="prompt-go" href="./">Open</a>
+          </div>
+          <div class="lift-pick" id="lift-pick" role="group" aria-label="Lift: choose a deck" hidden>
+            <span class="lift-k">Lift</span>
+            <button type="button" data-deck="0"><b>1</b>Command</button>
+            <button type="button" data-deck="1"><b>2</b>Habitat</button>
+            <button type="button" data-deck="2"><b>3</b>Engineering</button>
+          </div>
+          <div class="pad" id="pad" hidden aria-hidden="true"><div class="knob" id="knob"></div></div>
+          <div class="fade" id="fade"></div>
+        </div>
+        <p class="walk-note" id="walk-note">Walk with W A S D or the arrow keys, and look with the mouse. At a lit console, E opens its room.</p>
+      </section>
+
+      <aside class="side">
+        <section class="here" id="here" aria-live="polite">
+          <p class="eyebrow" id="here-deck"></p>
+          <h2 id="here-name"></h2>
+          <p class="here-desc" id="here-desc"></p>
+          <ul class="here-aboard" id="here-aboard"></ul>
+        </section>
+
+        <section class="plans" aria-labelledby="plans-head">
+          <div class="plans-head">
+            <h2 id="plans-head">Deck plans</h2>
+            <p>Tap a room to go there.</p>
+          </div>
+          <div class="deck-tabs" id="deck-tabs" role="group" aria-label="Choose a deck">
+            <button type="button" data-deck="0" aria-pressed="true"><b>1</b>Command</button>
+            <button type="button" data-deck="1" aria-pressed="false"><b>2</b>Habitat</button>
+            <button type="button" data-deck="2" aria-pressed="false"><b>3</b>Engineering</button>
+          </div>
+          <div class="plan-box" id="plan"></div>
+          <dl class="block" id="block"></dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="jd-foot">
+    <a href="https://junkdrawer.works/">Part of junkdrawer.works</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://junkdrawer.works/privacy.html">Privacy</a>
+    <span aria-hidden="true">·</span>
+    <a href="./">Engage</a>
+  </footer>
+
+  <script src="js/three.min.js"></script>
+  <script type="module" src="js/ship.js"></script>
+</body>
+</html>

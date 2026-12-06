@@ -1,0 +1,102 @@
+/* The decks. Builds on css/app.css and the survey's header from css/survey.css. */
+
+.ship-page .top, .ship-page main { max-width: 1320px; }
+.aboard { display: grid; gap: 14px; margin-top: 4px; }
+@media (min-width: 1000px) { .aboard { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; } }
+
+/* The view: the 3D ship, framed like the rooms' other screens */
+.walk { min-width: 0; }
+.view { position: relative; width: 100%; height: min(72svh, 640px); min-height: 320px; border-radius: 20px; overflow: hidden; border: var(--bw) solid var(--line-strong);
+  background: #02040a; touch-action: none; user-select: none; -webkit-user-select: none; }
+@media (min-width: 1000px) { .view { height: clamp(460px, calc(100svh - 150px), 860px); } }
+.view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+.view.locked canvas { cursor: none; }
+.view.drag canvas { cursor: grab; }
+.where-on { position: absolute; left: 12px; top: 10px; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
+  font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; max-width: calc(100% - 24px); }
+.where-on span { color: var(--amber); margin-left: 8px; }
+.where-on:empty { display: none; }
+.loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); font: 600 calc(13 * var(--px))/1.2 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
+.look-hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(5, 7, 13, 0.75); border: var(--bw) solid var(--line-strong);
+  font-size: calc(13 * var(--px)); white-space: nowrap; pointer-events: none; }
+.fade { position: absolute; inset: 0; background: #02040a; opacity: 0; pointer-events: none; transition: opacity .25s; }
+@media (prefers-reduced-motion: reduce) { .fade { transition: none; } }
+
+/* At a console: what it opens, and how */
+.station-prompt { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px);
+  padding: 8px 8px 8px 14px; border-radius: 16px; background: rgba(5, 7, 13, 0.86); border: var(--bw) solid rgba(255, 181, 74, 0.55); }
+.station-prompt kbd { flex: none; min-width: 1.9em; padding: 3px 7px; border-radius: 7px; border: var(--bw) solid var(--line-strong); border-bottom-width: 2px; font: 600 calc(13 * var(--px))/1 var(--display); text-align: center; color: var(--amber); }
+.prompt-text { display: grid; min-width: 0; }
+.prompt-text b { font: 600 calc(15 * var(--px))/1.2 var(--display); letter-spacing: 0.03em; }
+.prompt-text span { color: var(--muted); font-size: calc(12 * var(--px)); line-height: 1.3; }
+.prompt-go { display: inline-grid; place-items: center; flex: none; height: 44px; text-decoration: none; }
+.coarse .for-keys { display: none; }
+
+/* In a lift: the three decks */
+.lift-pick { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; background: rgba(5, 7, 13, 0.86); border: var(--bw) solid rgba(255, 181, 74, 0.55); max-width: calc(100% - 24px); }
+.lift-k { padding: 0 6px 0 8px; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
+.lift-pick button, .deck-tabs button { min-height: 44px; padding: 0 12px; border-radius: 11px; border: var(--bw) solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
+  font: 600 calc(12 * var(--px))/1.15 var(--display); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 6px; }
+.lift-pick button[aria-current="true"], .deck-tabs button[aria-pressed="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
+.lift-pick button:hover, .deck-tabs button:hover { border-color: var(--cyan); }
+@media (max-width: 480px) { .lift-k { display: none; } .lift-pick button { padding: 0 8px; } }
+
+/* A phone's walking pad */
+.pad { position: absolute; left: 14px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; border: var(--bw) solid var(--line-strong); background: rgba(5, 7, 13, 0.45); touch-action: none; }
+.knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 181, 74, 0.75); }
+.coarse .station-prompt, .coarse .lift-pick { left: auto; right: 12px; transform: none; max-width: calc(100% - 156px); }
+.walk-note { margin: 8px 2px 0; color: var(--muted); font-size: calc(13 * var(--px)); }
+
+/* Beside it: the room you're in, then the deck plans */
+.side { display: grid; gap: 14px; min-width: 0; }
+.here, .plans { padding: 14px 16px; border-radius: 20px; border: var(--bw) solid var(--line); background: var(--panel); }
+.here h2 { margin: 4px 0 2px; font: 600 calc(24 * var(--px))/1.1 var(--display); letter-spacing: 0.03em; }
+.here-desc { margin: 0; color: #cdd5e3; font-size: calc(14 * var(--px)); }
+.here-aboard { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.here-aboard:empty { display: none; }
+.here-aboard a { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 2px 10px; align-items: center; min-height: 48px; padding: 6px 10px; border-radius: 12px; border: var(--bw) solid var(--line);
+  background: rgba(255, 255, 255, 0.02); color: var(--text); text-decoration: none; }
+.here-aboard a:hover { border-color: var(--cyan); }
+.here-aboard a[aria-current="true"] { border-color: rgba(255, 181, 74, 0.6); }
+.here-aboard svg { grid-row: span 2; width: 26px; height: 26px; color: var(--amber); justify-self: center; }
+.here-aboard b { font: 600 calc(14 * var(--px))/1.2 var(--display); letter-spacing: 0.03em; }
+.here-aboard span { font-size: calc(12 * var(--px)); color: var(--muted); line-height: 1.3; }
+
+.plans-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.plans-head h2 { margin: 0; font: 600 calc(11 * var(--px))/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
+.plans-head p { margin: 0; color: var(--muted); font-size: calc(12 * var(--px)); }
+.deck-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0; }
+.deck-tabs button { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
+.plan-box { border-radius: 12px; overflow: hidden; border: var(--bw) solid var(--line-strong); background: #050a16; }
+
+/* A plan, drawn like the ship's own displays */
+.plan { display: block; width: 100%; height: auto; stroke: none; }
+.plan .g1 { fill: none; stroke: rgba(134, 216, 255, 0.06); stroke-width: .03; }
+.plan .g5 { fill: none; stroke: rgba(134, 216, 255, 0.13); stroke-width: .05; }
+.plan .rm { cursor: pointer; }
+.plan .rm rect { fill: rgba(134, 216, 255, 0.035); transition: fill .15s; }
+.plan .rm.has-aboard rect { fill: rgba(134, 216, 255, 0.08); }
+.plan .rm:hover rect { fill: rgba(134, 216, 255, 0.24); }
+.plan .rm.here rect { fill: rgba(255, 181, 74, 0.2); }
+.plan .fur { fill: none; stroke: rgba(134, 216, 255, 0.35); stroke-width: .7px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.plan .wall, .plan .hull, .plan .win, .plan .win2, .plan .tick { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: square; pointer-events: none; }
+.plan .wall { stroke: #cfe4f7; stroke-width: 1.4px; }
+.plan .hull { stroke: #e8edf6; stroke-width: 2.6px; }
+.plan .win { stroke: #86d8ff; stroke-width: 4px; stroke-linecap: butt; }
+.plan .win2 { stroke: #050a16; stroke-width: 1.6px; stroke-linecap: butt; }
+.plan .tick { stroke: #cfe4f7; stroke-width: 1.4px; }
+.plan text { fill: var(--text); font-family: var(--display); font-weight: 600; paint-order: stroke; stroke: #050a16; stroke-width: .24; pointer-events: none; }
+.plan text.no { fill: var(--amber); font-weight: 500; }
+.plan .me { pointer-events: none; }
+.plan .me path { fill: var(--amber); stroke: #2a1b05; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.plan .me circle { fill: rgba(255, 181, 74, 0.22); }
+[data-contrast="high"] .plan .wall, [data-contrast="high"] .plan .tick { stroke-width: 2px; }
+[data-contrast="high"] .plan .fur { stroke: rgba(170, 220, 255, 0.6); }
+
+/* The title block, as on a drawing */
+.block { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 10px 0 0; border: var(--bw) solid var(--line-strong); border-radius: 10px; overflow: hidden; font-size: calc(13 * var(--px)); }
+.block dt, .block dd { margin: 0; padding: 5px 9px; border-bottom: var(--bw) solid var(--line); }
+.block dt { color: var(--muted); border-right: var(--bw) solid var(--line); font: 600 calc(11 * var(--px))/1.6 var(--display); letter-spacing: 0.12em; text-transform: uppercase; }
+.block dt:last-of-type, .block dd:last-of-type { border-bottom: 0; }
+.block a { color: var(--cyan); }

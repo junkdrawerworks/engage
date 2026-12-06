@@ -1,0 +1,214 @@
+// The decks: your ship's three decks as a plan, and everything worked out from it. The 3D ship you walk (js/ship-build.js)
+// and the deck plans you jump from (planSVG below) are both made from DECKS, so they always agree. Pure: no page, no
+// WebGL; checked by test/ship.test.mjs.
+//
+// The plan is laid on a grid of 1 m squares, x running from stern to bow and z from port to starboard. Each room is a
+// rectangle of squares; each door is 2 m wide, on the line between two rooms: 'v' on the line x = X from z to z + 2,
+// 'h' on the line z = Z from x to x + 2. `aboard` lists the rooms off the bridge (js/rooms.js ids) that have a
+// console in that room; 'bridge' is the helm itself.
+
+export const GRID_W = 48, GRID_D = 27, DOOR = 2;
+
+export const DECKS = [
+  {
+    name: 'Command',
+    rooms: [
+      { name: 'Command spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 32, d: 4, desc: 'The fore-aft passage, with the bridge at the bow end.' },
+      { name: 'Bridge', short: 'Bridge', type: 'bridge', x: 36, z: 6, w: 9, d: 14, desc: 'The helm, the captain’s chair and windows on three sides. Out the bow is wherever the viewscreen was looking.', aboard: ['bridge'] },
+      { name: 'Ready room', short: 'Ready', type: 'office', x: 28, z: 5, w: 8, d: 6, desc: 'The captain’s office, with the log on the wall.', aboard: ['longway'] },
+      { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'Twelve seats, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'] },
+      { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
+      { name: 'Communications', short: 'Comms', type: 'comms', x: 4, z: 5, w: 10, d: 6, desc: 'Subspace radio, hails and distress calls.', aboard: ['radio', 'contact', 'distress'] },
+      { name: 'Astrometrics', short: 'Astro', type: 'astro', x: 4, z: 15, w: 12, d: 7, desc: 'The star chart, a dial of years and the real ships far from home.', aboard: ['astrometrics', 'temporal', 'missions'] },
+      { name: 'Observation lounge', short: 'Lounge', type: 'lounge', x: 16, z: 15, w: 14, d: 7, desc: 'A full-width window on the starboard side.', aboard: ['system', 'tonight'] },
+      { name: 'Captain’s quarters', short: 'Captain', type: 'quarters', x: 30, z: 15, w: 6, d: 6, desc: 'A private cabin behind the bridge.' },
+    ],
+    doors: [['v', 36, 12], ['h', 31, 11], ['h', 22, 11], ['h', 15, 11], ['h', 8, 11], ['h', 9, 15], ['h', 22, 15], ['h', 32, 15]],
+  },
+  {
+    name: 'Habitat',
+    rooms: [
+      { name: 'Habitat spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 38, d: 4, desc: 'Cabins, the medbay, the garden and the mess.' },
+      { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
+      { name: 'Crew cabin A', short: 'Cabin A', type: 'quarters', x: 4, z: 6, w: 5, d: 5, desc: 'A crew cabin with a window to port.' },
+      { name: 'Crew cabin B', short: 'Cabin B', type: 'quarters', x: 9, z: 6, w: 5, d: 5, desc: 'A crew cabin with a window to port.' },
+      { name: 'Crew cabin C', short: 'Cabin C', type: 'quarters', x: 18, z: 6, w: 6, d: 5, desc: 'The first officer’s cabin.' },
+      { name: 'Medbay', short: 'Medbay', type: 'medbay', x: 24, z: 4, w: 10, d: 7, desc: 'Three biobeds under a surgical light.' },
+      { name: 'Gym', short: 'Gym', type: 'gym', x: 34, z: 5, w: 8, d: 6, desc: 'Running decks and the weight rack.' },
+      { name: 'Crew cabin D', short: 'Cabin D', type: 'quarters', x: 4, z: 15, w: 7, d: 6, desc: 'A crew cabin with a window to starboard.' },
+      { name: 'Crew cabin E', short: 'Cabin E', type: 'quarters', x: 11, z: 15, w: 7, d: 6, desc: 'A crew cabin with a window to starboard.' },
+      { name: 'Arboretum', short: 'Garden', type: 'arbor', x: 18, z: 15, w: 12, d: 8, desc: 'The hydroponic garden, and everyone’s favourite room.' },
+      { name: 'Mess hall', short: 'Mess', type: 'mess', x: 30, z: 15, w: 12, d: 8, desc: 'The galley counter, and windows on two sides.' },
+    ],
+    doors: [['h', 6, 11], ['h', 11, 11], ['h', 15, 11], ['h', 20, 11], ['h', 28, 11], ['h', 37, 11], ['h', 7, 15], ['h', 14, 15], ['h', 23, 15], ['h', 34, 15]],
+  },
+  {
+    name: 'Engineering',
+    rooms: [
+      { name: 'Engineering spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 24, d: 4, desc: 'Main engineering at the bow end.' },
+      { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },
+      { name: 'Transporter room', short: 'Transporter', type: 'transporter', x: 4, z: 4, w: 10, d: 7, desc: 'Six pads, and the controls to beam an away team down.', aboard: ['away'] },
+      { name: 'Fabrication', short: 'Fab', type: 'fab', x: 18, z: 5, w: 10, d: 6, desc: 'Parts printers, and the shipyard’s drawing board.', aboard: ['shipyard'] },
+      { name: 'Main engineering', short: 'Engineering', type: 'eng', x: 28, z: 5, w: 14, d: 16, desc: 'The warp core, the master systems table and the warp scale.', aboard: ['engineering', 'warp'] },
+      { name: 'Cargo bay', short: 'Cargo', type: 'cargo', x: 4, z: 15, w: 14, d: 8, desc: 'Stores and sample containers.' },
+      { name: 'Survey lab', short: 'Lab', type: 'lab', x: 18, z: 15, w: 10, d: 7, desc: 'Planet files and the xenobiology benches.', aboard: ['survey', 'xeno'] },
+    ],
+    doors: [['v', 28, 12], ['h', 8, 11], ['h', 15, 11], ['h', 22, 11], ['h', 10, 15], ['h', 22, 15]],
+  },
+];
+
+// The room types whose walls to the outside are windows.
+export const WINDOWED = new Set(['corr', 'bridge', 'office', 'lounge', 'quarters', 'gym', 'arbor', 'mess']);
+
+// One deck worked out: its rooms numbered ("2-04"), which room each square is in, its doors with their middles and
+// the room on the far side from the corridor, every wall segment between two different squares, and where you arrive
+// in each room (a step inside its door, facing in; a corridor, near its stern end facing the bow).
+export function buildDeck(D, di) {
+  const rooms = D.rooms.map((r, i) => ({ ...r, i, deck: di, no: `${di + 1}-${String(i + 1).padStart(2, '0')}`, aboard: r.aboard || [] }));
+  const grid = Array.from({ length: GRID_D }, () => new Int16Array(GRID_W).fill(-1));
+  for (const r of rooms) for (let z = r.z; z < r.z + r.d; z++) for (let x = r.x; x < r.x + r.w; x++) grid[z][x] = r.i;
+  const cell = (x, z) => (x < 0 || z < 0 || x >= GRID_W || z >= GRID_D ? -1 : grid[z][x]);
+  const doorAt = new Map();
+  const doors = D.doors.map(([o, x, z]) => {
+    const v = o === 'v';
+    const a = v ? cell(x - 1, z) : cell(x, z - 1), b = cell(x, z);
+    const corrA = rooms[a]?.type === 'corr';
+    const dr = { o, x, z, cx: v ? x : x + 1, cz: v ? z + 1 : z, a, b, room: corrA ? b : a, corr: corrA ? a : b, side: corrA ? -1 : 1 };
+    for (let k = 0; k < DOOR; k++) doorAt.set(v ? `v${x},${z + k}` : `h${x + k},${z}`, dr);
+    return dr;
+  });
+  const edges = [];
+  const edge = (o, x, z, a, b) => {
+    if (a === b) return;
+    const dr = doorAt.get(`${o}${x},${z}`) || null, ext = a < 0 || b < 0, inner = rooms[a < 0 ? b : a];
+    edges.push({ o, x, z, a, b, dr, ext, win: ext && !dr && WINDOWED.has(inner.type) });
+  };
+  for (let x = 0; x <= GRID_W; x++) for (let z = 0; z < GRID_D; z++) edge('v', x, z, cell(x - 1, z), cell(x, z));
+  for (let z = 0; z <= GRID_D; z++) for (let x = 0; x < GRID_W; x++) edge('h', x, z, cell(x, z - 1), cell(x, z));
+  const spawn = rooms.map(r => {
+    if (r.type === 'corr') return { x: r.x + 2.5, z: r.z + r.d / 2, yaw: -Math.PI / 2 };
+    const dr = doors.find(d => d.room === r.i);
+    if (!dr) return { x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: 0 };
+    const s = cell(dr.x, dr.z) === r.i ? 1 : -1, dx = dr.o === 'v' ? s : 0, dz = dr.o === 'v' ? 0 : s;
+    return { x: dr.cx + dx * 1.3, z: dr.cz + dz * 1.3, yaw: yawToward(dx, dz) };
+  });
+  const xs = rooms.map(r => r.x), xe = rooms.map(r => r.x + r.w);
+  return { di, name: D.name, rooms, grid, cell, doors, edges, spawn, x0: Math.min(...xs), x1: Math.max(...xe) };
+}
+
+export const PLAN = DECKS.map(buildDeck);
+
+// Where each room off the bridge is aboard: id -> { deck, room }.
+export const ABOARD = new Map(PLAN.flatMap(dk => dk.rooms.flatMap(r => r.aboard.map(id => [id, { deck: dk.di, room: r.i }]))));
+
+// The camera's yaw that looks along (dx, dz) on the deck: yaw 0 looks toward -z, and turning left adds.
+export function yawToward(dx, dz) { return Math.atan2(-dx, -dz); }
+// The way a yaw looks, as [dx, dz].
+export function facing(yaw) { return [-Math.sin(yaw), -Math.cos(yaw)]; }
+
+// ---------- The deck plans ----------
+
+// The sheet's window on the grid: every deck fits it.
+export const VIEW = { x: 2.5, z: 2.5, w: 44, d: 22 };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// The size a room's name is written at so it fits its rectangle (in metres of the plan), and which name: its full
+// name where that fits at a readable size, or else its short one.
+export function labelFor(r) {
+  const fit = s => Math.min(0.95, (r.w - 0.7) / (s.length * 0.62), r.d * 0.28);
+  let text = r.name, size = fit(text);
+  if (size < 0.5) { text = r.short; size = fit(text); }
+  return { text, size: Math.max(0.42, size) };
+}
+
+// A deck's plan as SVG: each room a rectangle you can click (data-room), the walls drawn from the same edges the 3D
+// walls are built from (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints
+// (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until it's placed. With `names`,
+// each room is labelled with its name and number.
+export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '' } = {}) {
+  let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '';
+  for (const e of dk.edges) {
+    if (e.dr) continue;
+    const s = e.o === 'v' ? `M${e.x} ${e.z}v1` : `M${e.x} ${e.z}h1`;
+    if (e.win) win += s; else if (e.ext) hull += s; else wall += s;
+  }
+  for (const d of dk.doors) tick += d.o === 'v' ? `M${d.x - 0.3} ${d.z}h.6M${d.x - 0.3} ${d.z + DOOR}h.6` : `M${d.x} ${d.z - 0.3}v.6M${d.x + DOOR} ${d.z - 0.3}v.6`;
+  const n = v => +v.toFixed(2);
+  for (const [a, b, c, d] of fur) furn += `M${n(a)} ${n(b)}H${n(c)}V${n(d)}H${n(a)}Z`;
+  for (const r of dk.rooms) {
+    let text = '';
+    if (names) {
+      const { text: t, size } = labelFor(r), cx = r.x + r.w / 2, cy = r.z + r.d / 2;
+      text = `<text x="${cx}" y="${n(cy - size * 0.1)}" font-size="${n(size)}" text-anchor="middle">${esc(t)}</text>`
+        + `<text class="no" x="${cx}" y="${n(cy + size * 0.85)}" font-size="${n(size * 0.66)}" text-anchor="middle">${r.no}</text>`;
+    }
+    rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}"><title>${esc(r.name)} (${r.no})</title>`
+      + `<rect x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>${text}</g>`;
+  }
+  const { x, z, w, d } = VIEW;
+  return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="img" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`
+    + `<defs><pattern id="${uid}a" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" class="g1"/></pattern>`
+    + `<pattern id="${uid}b" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" class="g5"/></pattern></defs>`
+    + `<rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}a)"/><rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}b)"/>`
+    + `${rooms}<path class="fur" d="${furn}"/><path class="wall" d="${wall}"/><path class="hull" d="${hull}"/>`
+    + `<path class="win" d="${win}"/><path class="win2" d="${win}"/><path class="tick" d="${tick}"/>`
+    + `<g class="me" style="display:none"><circle r="1.5"/><path d="M1 0L-.7 .66L-.32 0L-.7 -.66Z"/></g></svg>`;
+}
+
+// The marker's transform for where you stand and which way you look.
+export function markerAt(x, z, yaw) {
+  const [fx, fz] = facing(yaw);
+  return `translate(${x.toFixed(2)} ${z.toFixed(2)}) rotate(${(Math.atan2(fz, fx) * 180 / Math.PI).toFixed(1)})`;
+}
+
+// ---------- Walking ----------
+
+// Keeps a walker of radius `rad` at (p.x, p.z) out of the walls (`segs`, a Map from "x,z" to [x0, z0, x1, z1] lines
+// near that square) and the furniture (`cols`, boxes [x0, z0, x1, z1]). Changes p in place.
+export function pushOut(p, segs, cols, rad = 0.3) {
+  const out = (x0, z0, x1, z1) => {
+    const cx = Math.max(x0, Math.min(x1, p.x)), cz = Math.max(z0, Math.min(z1, p.z)), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d >= rad) return;
+    if (d < 1e-5) {
+      const m = Math.min(p.x - x0, x1 - p.x, p.z - z0, z1 - p.z);
+      if (m === p.x - x0) p.x = x0 - rad; else if (m === x1 - p.x) p.x = x1 + rad; else if (m === p.z - z0) p.z = z0 - rad; else p.z = z1 + rad;
+      return;
+    }
+    p.x = cx + dx / d * rad; p.z = cz + dz / d * rad;
+  };
+  for (let it = 0; it < 2; it++) {
+    const ix = Math.floor(p.x), iz = Math.floor(p.z);
+    for (let a = ix - 1; a <= ix + 1; a++) for (let b = iz - 1; b <= iz + 1; b++) for (const s of segs.get(`${a},${b}`) || []) out(...s);
+    for (const c of cols) if (p.x > c[0] - 0.6 && p.x < c[2] + 0.6 && p.z > c[1] - 0.6 && p.z < c[3] + 0.6) out(...c);
+  }
+}
+
+// The wall lines of a deck by square, for pushOut: every edge that isn't a doorway.
+export function wallSegments(dk) {
+  const segs = new Map();
+  for (const e of dk.edges) {
+    if (e.dr) continue;
+    const k = `${e.x},${e.z}`;
+    if (!segs.has(k)) segs.set(k, []);
+    segs.get(k).push(e.o === 'v' ? [e.x, e.z, e.x, e.z + 1] : [e.x, e.z, e.x + 1, e.z]);
+  }
+  return segs;
+}
+
+// ---------- Outside ----------
+
+// The ship's axes in the catalogue's (x toward the March equinox, z toward the north celestial pole): her bow points
+// where the bridge's viewscreen was looking (`yaw` round the pole, `pitch` above the equator, as js/sky.js has them),
+// her deck is level with the viewscreen's horizon, and starboard is to its right. Returns { f, u, r }, unit vectors:
+// a direction d in the catalogue is (d·f, d·u, d·r) in the ship's 3D space (x to the bow, y up, z to starboard).
+export function shipAxes(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  const f = [cp * Math.cos(yaw), cp * Math.sin(yaw), Math.sin(pitch)];
+  let r = [f[1], -f[0], 0];
+  const rl = Math.hypot(r[0], r[1]) || 1;
+  r = [r[0] / rl, r[1] / rl, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { f, u, r };
+}
+export const toShip = ({ f, u, r }, d) => [d[0] * f[0] + d[1] * f[1] + d[2] * f[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * r[0] + d[1] * r[1] + d[2] * r[2]];

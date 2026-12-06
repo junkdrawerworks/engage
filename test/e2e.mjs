@@ -117,7 +117,7 @@ assert.ok(await page.locator('#engage').isDisabled(), 'engage works with no dest
   const want = LISTED.map(r => [r.href, r.name, r.line]);
   assert.deepEqual(await listed('#intro'), want, 'the welcome card does not list the rooms');
   assert.equal(await p.locator('#intro .intro-card > p:not([class])').count(), 2, 'the welcome card still has its long paragraph about the buttons');
-  // On a phone on its side the seventeen rooms are listed by picture and name alone, so the card is about a screen
+  // On a phone on its side the eighteen rooms are listed by picture and name alone, so the card is about a screen
   // tall and Take the helm is in reach; held upright, each keeps its line.
   assert.ok(await p.locator('#intro .room-text > span').first().isVisible(), 'a phone held upright lost the rooms’ lines');
   for (const [w, h] of [[844, 390], [667, 375]]) {
@@ -196,7 +196,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
   assert.equal(await p.locator('#intro').evaluate(el => el.scrollTop), 0, `the welcome card opened scrolled down past its heading on a ${viewport.width}×${viewport.height} screen`);
   const touch = await small.newCDPSession(p);
   const x = viewport.width / 2, from = viewport.height - 40, to = 40;
-  // A swipe up, and another while Take the helm is still below the screen: with seventeen rooms on the list, a phone
+  // A swipe up, and another while Take the helm is still below the screen: with eighteen rooms on the list, a phone
   // on its side takes more than one. Four at most.
   let go;
   for (let swipe = 0; swipe < 4; swipe++) {
@@ -370,7 +370,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
   await bridgeReady(p);
   await p.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30000 });
   await p.tap('#open-settings');
-  await p.waitForFunction(() => document.getElementById('phone-copy').textContent === 'Kept on this device: all eighteen rooms work with no signal.', null, { timeout: 20000 })
+  await p.waitForFunction(() => document.getElementById('phone-copy').textContent === 'Kept on this device: all nineteen rooms work with no signal.', null, { timeout: 20000 })
     .catch(async () => assert.fail(`On this phone said “${await p.locator('#phone-copy').innerText()}”`));
   assert.equal(await p.locator('#install').isHidden(), true, 'an Install button with nothing to install');
   assert.equal(await p.locator('#phone-ios').isHidden(), true, 'the iPhone’s way to install, on Android');
@@ -5383,7 +5383,7 @@ await page.emulateMedia({ reducedMotion: null });
   // And the pages fade into each other where the browser can do it, but not with reduced motion asked for. Every
   // page asks for it in its own head: asked for from the shared stylesheet, the fade failed with an error about
   // half the time once the service worker was handing the stylesheet over.
-  for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html']) {
+  for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html', 'ship.html']) {
     assert.match(await readFile(join(root, f), 'utf8'), /<style>@media \(prefers-reduced-motion: no-preference\) \{ @view-transition \{ navigation: auto; \}/, f);
   }
   for (const [reducedMotion, fades] of [['no-preference', true], ['reduce', false]]) {
@@ -7511,9 +7511,94 @@ await page.emulateMedia({ reducedMotion: null });
   await sy.close();
 }
 
+// The decks: your ship, walked in first person. Every room off the bridge has a console aboard, and the helm is on the
+// bridge; the plans jump you to any room; a console opens its room, and coming back finds you where you left. Out the
+// windows is the sky from wherever the bridge left her, with the star's own planet below where the survey has one,
+// and the plans' title block names her as Bridge settings does.
+{
+  const sc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await sc.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); });
+  const p = await sc.newPage();
+  p.on('pageerror', e => problems.push(e.message));
+  p.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+  const decksReady = () => p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.goto(base + 'ship.html');
+  await decksReady();
+  const { ROOMS: LIST } = await import('../js/rooms.js');
+  const stations = await p.evaluate(() => [0, 1, 2].flatMap(d => shipDecks.stations(d).map(s => ({ ...s, d }))));
+  assert.deepEqual(stations.map(s => s.id).sort(), [...LIST.filter(r => r.id !== 'decks').map(r => r.id), 'bridge'].sort(), 'a room off the bridge has no console aboard');
+  // A first visit starts on the bridge at Earth, the helm listed beside it.
+  assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
+  assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
+  assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
+  assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
+  // The plans: another deck's sheet, and a room on it tapped, is a jump there.
+  await p.click('#deck-tabs button[data-deck="2"]');
+  assert.equal(await p.locator('#plan .rm').count(), 7);
+  await p.locator('#plan .rm[data-room="4"] rect').click({ force: true });
+  await p.waitForFunction(() => shipDecks.room?.name === 'Main engineering', null, { timeout: 5000 });
+  assert.equal(await p.locator('#where-on').textContent(), 'Main engineering3-05');
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['engineering.html', 'warp.html']);
+  // Walls hold: two seconds at a run into main engineering's bow bulkhead leaves you inside the room.
+  await p.evaluate(() => { shipDecks.place(2, 40.5, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW'); });
+  const held = await p.evaluate(() => shipDecks.state);
+  assert.ok(held.x <= 42 - 0.29 && held.x > 40, `walked through the bulkhead to ${held.x}`);
+  // At the warp scale's console, looking at it: the prompt names the room, and E opens it.
+  const warp = stations.find(s => s.id === 'warp');
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  assert.equal(await p.locator('#prompt').isVisible(), true);
+  assert.equal(await p.locator('#prompt-name').innerText(), 'Warp scale');
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'warp.html');
+  // Turned away from it, the prompt goes.
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, Math.PI), warp);
+  await p.waitForFunction(() => shipDecks.near === null, null, { timeout: 5000 });
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
+  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await p.locator('#view').focus();
+  await Promise.all([p.waitForURL(/warp\.html$/), p.keyboard.press('e')]);
+  await p.goto(base + 'ship.html');
+  await decksReady();
+  assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');
+  // A lift: 2 takes you to deck 2, standing where you stood.
+  await p.evaluate(() => shipDecks.place(2, 16, 9, 0));
+  assert.equal(await p.locator('#lift-pick').isVisible(), true);
+  await p.locator('#view').focus();
+  await p.keyboard.press('2');
+  await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Lift');
+  assert.equal(await p.locator('#deck-tabs button[aria-pressed="true"]').getAttribute('data-deck'), '1');
+  // The sky follows the bridge: holding at Proxima Centauri, under her own name.
+  const proxima = await p.evaluate(async () => (await (await import('./js/catalog.js')).loadCatalog()).byName.get('Proxima Centauri'));
+  await p.evaluate(i => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i, ship: { name: 'Calypso', registry: 'NCC-74210' } })), proxima);
+  await p.reload();
+  await decksReady();
+  assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
+  assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
+  assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
+  // On a phone: no sideways scroll, a pad to walk with, and Open to tap at a console.
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
+  await sc.close();
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await ph.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); });
+  const q = await ph.newPage();
+  q.on('pageerror', e => problems.push(e.message));
+  await q.goto(base + 'ship.html');
+  await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.equal(await q.locator('#pad').isVisible(), true, 'no pad to walk with on a phone');
+  await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
+  await q.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  const open = await q.locator('#prompt-go').boundingBox();
+  assert.ok(open && open.height >= 44, 'Open is too small to tap');
+  assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
+  await ph.close();
+}
+
 // Works offline once it has been opened: every room, not only the bridge. The server goes down as well as the
 // browser: in some Chromium builds the browser's offline switch alone doesn't stop the service worker's own requests.
-const ROOMS = ['', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html'];
+const ROOMS = ['', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html', 'ship.html'];
 const until = async (ok, ms, what) => {
   for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await new Promise(r => setTimeout(r, 100)); }
 };
@@ -7531,7 +7616,7 @@ for (const room of ROOMS) { await page.goto(base + room); titles[room] = (await 
 const roomTitle = async () => { const t = await page.title(); return ROOMS.map(r => titles[r]).find(name => name !== 'Engage' && t.endsWith(name)) || (/(^| · )Engage$/.test(t) ? 'Engage' : t); };
 assert.equal(new Set(Object.values(titles)).size, ROOMS.length, 'two rooms share a title, so the checks below could not tell them apart');
 // Each room has drawn once its own script has run and left its hook (the bridge's is checked by bridgeReady).
-const HOOKS = { '': 'engage', 'survey.html': 'survey', 'maru.html': 'maru', 'missions.html': 'missions', 'tonight.html': 'tonight', 'xeno.html': 'xeno', 'contact.html': 'contact', 'warp.html': 'warpScale', 'system.html': 'systemView', 'away.html': 'awayTeam', 'radio.html': 'radio', 'astrometrics.html': 'astrometrics', 'distress.html': 'distress', 'temporal.html': 'temporal', 'longway.html': 'longway', 'engineering.html': 'engineering', 'directive.html': 'directive', 'shipyard.html': 'shipyard' };
+const HOOKS = { '': 'engage', 'survey.html': 'survey', 'maru.html': 'maru', 'missions.html': 'missions', 'tonight.html': 'tonight', 'xeno.html': 'xeno', 'contact.html': 'contact', 'warp.html': 'warpScale', 'system.html': 'systemView', 'away.html': 'awayTeam', 'radio.html': 'radio', 'astrometrics.html': 'astrometrics', 'distress.html': 'distress', 'temporal.html': 'temporal', 'longway.html': 'longway', 'engineering.html': 'engineering', 'directive.html': 'directive', 'shipyard.html': 'shipyard', 'ship.html': 'shipDecks' };
 const drawn = room => page.waitForFunction(h => (h === 'engage' ? typeof window.engage?.jump === 'function' : !!window[h]), HOOKS[room], { timeout: 8000 });
 net = 'down';
 await ctx.setOffline(true);
@@ -7596,7 +7681,7 @@ server.close();
 // a fingerprint of every file in SHELL (sha1 of each, in the list's order, an address like './' read as its
 // index.html; the first 8 hex of the sha1 of those).
 // Everything the ten pages and their scripts load is on the list: a file left off opens online and not offline.
-for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html']) {
+for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html', 'ship.html']) {
   const html = await readFile(join(root, f), 'utf8');
   for (const m of html.matchAll(/(?:src|href)="((?:css|js|fonts|img|data)\/[^"#?]+|icon[^"#?]*|manifest\.webmanifest)"/g)) assert.ok(shell.includes(m[1]), `${f} loads ${m[1]}, which sw.js does not keep for offline`);
 }
@@ -7606,7 +7691,7 @@ for (const f of shell.filter(f => f.startsWith('js/'))) {
   for (const m of js.matchAll(/^(?:import|\} from)[^'\n]*'\.\/([\w-]+\.js)';/gm)) assert.ok(shell.includes(`js/${m[1]}`), `${f} loads js/${m[1]}, which sw.js does not keep for offline`);
 }
 // A link to any page previews as Engage's: each names the site, and says in words what its picture shows.
-for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html']) {
+for (const f of ['index.html', 'survey.html', 'maru.html', 'missions.html', 'tonight.html', 'xeno.html', 'contact.html', 'warp.html', 'system.html', 'away.html', 'radio.html', 'astrometrics.html', 'distress.html', 'temporal.html', 'longway.html', 'engineering.html', 'directive.html', 'shipyard.html', 'ship.html']) {
   const html = await readFile(join(root, f), 'utf8');
   assert.match(html, /<meta property="og:site_name" content="Engage">/, `${f} does not say which site it is part of`);
   const alt = html.match(/<meta property="og:image:alt" content="([^"]+)">/)?.[1] || '';

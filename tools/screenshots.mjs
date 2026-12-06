@@ -1,4 +1,4 @@
-// Renders the README screenshots (docs/*.png) and the link previews (og.png, og-survey.png, og-maru.png, og-missions.png, og-tonight.png, og-xeno.png, og-contact.png, og-warp.png, og-system.png, og-away.png, og-radio.png, og-astrometrics.png, og-distress.png, og-temporal.png, og-longway.png, og-engineering.png, og-directive.png, og-shipyard.png):  node tools/screenshots.mjs
+// Renders the README screenshots (docs/*.png) and the link previews (og.png, og-survey.png, og-maru.png, og-missions.png, og-tonight.png, og-xeno.png, og-contact.png, og-warp.png, og-system.png, og-away.png, og-radio.png, og-astrometrics.png, og-distress.png, og-temporal.png, og-longway.png, og-engineering.png, og-directive.png, og-shipyard.png, og-ship.png):  node tools/screenshots.mjs
 // Only the planetary survey's, the Kobayashi Maru's or long missions':  node tools/screenshots.mjs survey  (or maru, missions, tonight, xeno, contact, warp, system, away, radio, astrometrics, distress, temporal, longway, engineering, directive or shipyard; bridge for the bridge's four phone pictures; courses for the shared courses' pictures, course/*.png)
 // Math.random is seeded, so the warp streaks come out the same each time. Needs Playwright, and upng-js from `npm install`.
 import { createRequire } from 'node:module';
@@ -700,6 +700,30 @@ if (!only || only === 'courses') {
   }
   await page.context().close();
   await card.context().close();
+}
+
+// The decks: on the bridge in Earth orbit, the helm before the windows and Earth below, beside the plans.
+if (!only || only === 'decks') {
+  const aboard = async page => {
+    await page.goto(base + 'ship.html');
+    await page.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => shipDecks.place(0, 40.3, 14.6, Math.atan2(-0.75, -0.66), -0.05));
+    await page.waitForFunction(() => window.shipDecks.planetShown, null, { timeout: 30000 }); // Earth is painted
+    await page.evaluate(() => { document.getElementById('look-hint').hidden = true; });
+    await page.waitForTimeout(300);
+  };
+  const page = await open({ width: 390, height: 844 }, 2);
+  await aboard(page);
+  await save(await page.screenshot(), 'docs/phone-ship.png');
+  await page.context().close();
+  const wide = await open({ width: 1100, height: 760 }, 1);
+  await aboard(wide);
+  await wide.evaluate(() => { document.getElementById('pad').hidden = true; });
+  const box = await wide.locator('#view').boundingBox();
+  const shot = await wide.screenshot({ clip: box });
+  await wide.context().close();
+  await ogCard('data:image/png;base64,' + shot.toString('base64'), box.height / box.width, 'Engage · Your ship', 'The decks', 'Walk your ship from the bridge to main engineering, and open any room from its console.', 'The real sky, out her windows', 'og-ship.png');
 }
 
 await browser.close();

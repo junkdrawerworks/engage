@@ -6,10 +6,16 @@
 // distress call, the temporal observatory, the long way home, main engineering and the shipyard (and from the warp
 // scale), from this list alone until the
 // bridge's round buttons are settled; the Prime Directive, from this list and the Kobayashi Maru's briefing); `icon`
-// is the inside of that button's 24 × 24 drawing, so the list shows the same picture as the button. Pure, checked by
+// is the inside of that button's 24 × 24 drawing, so the list shows the same picture as the button. The decks walk the
+// whole ship, and every other room has a console aboard (js/ship-plan.js). Pure, checked by
 // test/bridge.test.mjs.
 
 export const ROOMS = [
+  {
+    id: 'decks', href: 'ship.html', button: null, name: 'The decks',
+    line: 'Walk your ship from the bridge to main engineering, with the real stars out her windows.',
+    icon: '<path d="M2.5 12l3-5h11l5 5-5 5h-11z"/><path d="M5.5 9.5h11.5M5.5 14.5h11.5M9.5 7v10"/>',
+  },
   {
     id: 'survey', href: 'survey.html', button: 'open-survey', name: 'Planetary survey',
     line: 'Starfleet’s planet classes, beside the real planets astronomers have found.',

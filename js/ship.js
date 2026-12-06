@@ -1,0 +1,669 @@
+// The decks: walk your ship in first person. The ship is built from her plan (js/ship-plan.js, js/ship-build.js); out
+// her windows is the real sky from wherever the bridge left her (engage.v1: the star she holds at, how far off it, and
+// the way the viewscreen faces, which is her bow), with that star's own planet below where the survey has one. Every
+// room off the bridge has a console aboard: walk up to it and press E, or tap Open, or pick it from the list beside
+// the plans. Where you stand is kept under engage.ship, so coming back finds you where you left.
+/* global THREE */
+import { setUpRoom, typing, cardOpen } from './room.js';
+import { keep, watch } from './store.js';
+import { readShip, withRegistry } from './myship.js';
+import { ROOMS } from './rooms.js';
+import { loadCatalog } from './catalog.js';
+import { paintSoon } from './planet-art.js';
+import { filesForStar } from './classes.js';
+import { AU_PER_PC } from './physics.js';
+import { PLAN, ABOARD, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, facing } from './ship-plan.js';
+import { buildShip, H, DECK_STEP } from './ship-build.js';
+
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000;
+const KEY = 'engage.ship', BRIDGE = 'engage.v1';
+const coarse = matchMedia('(pointer: coarse)').matches;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+if (coarse) document.documentElement.classList.add('coarse');
+
+// ---------- Sound: a low hum aboard, the doors, the lift ----------
+const heard = name => { try { window.engageHeard?.push(name); } catch { /* no test listening */ } };
+const sound = {
+  on: true, ctx: null, master: null, noise: null, hum: null,
+  start() {
+    if (!this.on || this.ctx) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.5; this.master.connect(this.ctx.destination);
+      const rate = this.ctx.sampleRate;
+      this.noise = this.ctx.createBuffer(1, rate, rate);
+      const w = this.noise.getChannelData(0);
+      for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
+      const bn = this.ctx.createBuffer(1, rate * 4, rate), ch = bn.getChannelData(0);
+      let l = 0;
+      for (let i = 0; i < ch.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; ch[i] = l * 3.5; }
+      const src = this.ctx.createBufferSource(); src.buffer = bn; src.loop = true;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 170;
+      const g = this.ctx.createGain(); g.gain.value = 0.22;
+      src.connect(lp).connect(g).connect(this.master); src.start();
+      const parts = [src];
+      for (const [f, v] of [[55, 0.04], [110.4, 0.013]]) { const o = this.ctx.createOscillator(); o.frequency.value = f; const og = this.ctx.createGain(); og.gain.value = v; o.connect(og).connect(this.master); o.start(); parts.push(o); }
+      this.hum = parts;
+      heard('hum');
+    } catch { this.ctx = null; }
+  },
+  stop() { try { this.hum?.forEach(n => n.stop()); this.ctx?.close(); } catch { /* already stopped */ } this.ctx = null; this.hum = null; },
+  rush(f0, f1, dur, vol, name) {
+    heard(name);
+    if (!this.on || !this.ctx) return;
+    try {
+      const n = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noise;
+      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.3;
+      bp.frequency.setValueAtTime(f0, n); bp.frequency.exponentialRampToValueAtTime(f1, n + dur);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + 0.05); g.gain.exponentialRampToValueAtTime(0.001, n + dur);
+      s.connect(bp).connect(g).connect(this.master); s.start(); s.stop(n + dur + 0.05);
+    } catch { /* not now */ }
+  },
+  door() { this.rush(900, 320, 0.38, 0.2, 'door'); },
+  lift() { this.rush(220, 900, 0.9, 0.16, 'lift'); },
+  blip(freq = 880) {
+    heard('blip');
+    if (!this.on) return;
+    this.start();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 1.5, t + 0.08);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.16);
+  },
+};
+
+setUpRoom({ sound, keys: [['W A S D', 'Walk (the arrow keys too)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Free the mouse for the deck plans'], ['1 to 3', 'Choose a deck, in a lift']] });
+
+// ---------- Where the bridge left her ----------
+const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+const num = x => typeof x === 'number' && Number.isFinite(x);
+const START_YAW = 83 * DEG, START_PITCH = 3 * DEG; // the bridge's own start: facing Orion, the Sun behind
+function bridgeState() {
+  const s = read(BRIDGE) || {};
+  const yaw = num(s.yaw) ? s.yaw : START_YAW, pitch = num(s.pitch) ? s.pitch : START_PITCH;
+  const at = Number.isInteger(s.at) && s.at >= 0 ? s.at : 0;
+  const offset = Array.isArray(s.offset) && s.offset.length === 3 && s.offset.every(num) ? s.offset : null;
+  return { at, offset, yaw, pitch, log: Array.isArray(s.log) ? s.log : [], ship: readShip() };
+}
+let outside = bridgeState();
+
+// ---------- Screens, signs and consoles, drawn in Engage's colours ----------
+const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', text: '#e8edf6', muted: '#93a0b8', amber: '#ffb54a', cyan: '#86d8ff', green: '#4fd1a5' };
+const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const SCR = {};
+let cat = null, deckNow = 0;
+const frame = (g, w, h, title, sub) => {
+  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = C.line; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.fillStyle = C.amber; g.font = `600 22px ${DISPLAY}`; g.fillText(title.toUpperCase(), 22, 42);
+  if (sub) { g.fillStyle = C.muted; g.font = `16px ${BODY}`; g.fillText(sub, 22, 64); }
+};
+const DRAW = {
+  nav(g, w, h, t) {
+    frame(g, w, h, 'Position', whereSaid());
+    const cx = 150, cy = 160, a = t * 0.4;
+    g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, 118, 60, -0.15, 0, 6.3); g.stroke();
+    g.fillStyle = C.amber; g.beginPath(); g.arc(cx, cy, 14, 0, 6.3); g.fill();
+    const px = cx + 118 * Math.cos(a) * Math.cos(-0.15) - 60 * Math.sin(a) * Math.sin(-0.15), py = cy + 118 * Math.cos(a) * Math.sin(-0.15) + 60 * Math.sin(a) * Math.cos(-0.15);
+    g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
+    const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starName(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
+    rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 300, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, 300, 122 + i * 46, 196); });
+  },
+  sys(g, w, h, t) {
+    frame(g, w, h, 'Systems', 'All nominal');
+    ['Warp core', 'Impulse', 'Life support', 'Sensors', 'Comms', 'Structural field'].forEach((k, i) => {
+      const v = 0.6 + 0.16 * Math.sin(t * (0.6 + i * 0.17) + i * 1.7) + 0.08 * Math.sin(t * 1.9 + i), y = 84 + i * 26;
+      g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 22, y + 13);
+      g.fillStyle = 'rgba(255, 255, 255, 0.07)'; g.fillRect(170, y, 270, 14);
+      g.fillStyle = v > 0.78 ? C.amber : C.green; g.fillRect(170, y, 270 * Math.min(1, Math.max(0.05, v)), 14);
+      g.fillStyle = C.text; g.font = `600 14px ${DISPLAY}`; g.fillText(`${Math.round(v * 100)}%`, 450, y + 13);
+    });
+  },
+  sci(g, w, h, t) {
+    frame(g, w, h, 'Spectral scan', starName(outside.at));
+    g.strokeStyle = 'rgba(134, 216, 255, 0.14)'; g.lineWidth = 1;
+    for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(22, 92 + i * 28); g.lineTo(w - 22, 92 + i * 28); g.stroke(); }
+    g.strokeStyle = C.cyan; g.lineWidth = 2; g.beginPath();
+    for (let x = 22; x < w - 22; x += 3) { const u = (x + t * 60) / 40, y = 200 - 38 * (0.5 + 0.5 * Math.sin(u)) * Math.abs(Math.sin(u * 0.37)) - 50 * Math.exp(-((x - 300) ** 2) / 400) - 10 * Math.sin(u * 3.1); if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.stroke();
+  },
+  map(g, w, h) {
+    frame(g, w, h, shipTitle(), 'Side elevation, three decks');
+    PLAN.forEach((dk, i) => { const y = 90 + i * 50; g.fillStyle = i === deckNow ? 'rgba(255, 181, 74, 0.35)' : 'rgba(134, 216, 255, 0.22)'; g.fillRect(22 + dk.x0 * 9.6, y, (dk.x1 - dk.x0) * 9.6, 38); g.fillStyle = C.text; g.font = `600 17px ${DISPLAY}`; g.fillText(`${i + 1}  ${dk.name.toUpperCase()}`, 32 + dk.x0 * 9.6, y + 25); });
+  },
+  med(g, w, h, t) {
+    frame(g, w, h, 'Biobed', 'Monitor');
+    g.strokeStyle = C.green; g.lineWidth = 2.5; g.beginPath();
+    for (let x = 22; x < w - 22; x += 2) {
+      let p = (x / w * 3 - t * 1.1) % 1; if (p < 0) p += 1;
+      let y = 150;
+      if (p > 0.2 && p < 0.24) y -= 12; else if (p > 0.3 && p < 0.33) y += 10; else if (p > 0.33 && p < 0.36) y -= 70; else if (p > 0.36 && p < 0.39) y += 24; else if (p > 0.5 && p < 0.6) y -= 14 * Math.sin((p - 0.5) * 31.4);
+      if (x === 22) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  },
+  lift(g, w, h) {
+    g.fillStyle = C.bg; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.fillStyle = C.amber; g.font = `600 24px ${DISPLAY}`; g.fillText('LIFT', 18, 38);
+    PLAN.forEach((dk, i) => { const y = 58 + i * 64, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(18, y, w - 36, 52); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33); });
+  },
+  log(g, w, h) {
+    frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet');
+    const rows = outside.log.slice(0, 5);
+    if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110); g.fillText('is written here.', 22, 134); return; }
+    rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starName(e.star), 140, y, 340); });
+  },
+};
+for (const [k, w, h] of [['nav', 512, 256], ['sys', 512, 256], ['sci', 512, 256], ['map', 512, 256], ['med', 512, 256], ['lift', 256, 256], ['log', 512, 256]]) {
+  const c = canvas(w, h), tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  SCR[k] = { c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }) };
+}
+const redraw = (k, t = 0) => { const s = SCR[k]; DRAW[k](s.g, s.c.width, s.c.height, t); s.tex.needsUpdate = true; };
+
+// Each room off the bridge, as its console shows it: its picture from js/rooms.js, its name and its line.
+const HELM = { id: 'bridge', href: './', name: 'Helm', line: 'Set course for a real star, choose a warp factor and engage.', icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>' };
+function roomById(id) { return id === 'bridge' ? HELM : ROOMS.find(r => r.id === id); }
+const hrefFor = id => {
+  if (id === 'system' && cat) return `system.html#star=${encodeURIComponent(cat.names[outside.at])}`;
+  return roomById(id)?.href || './';
+};
+// Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
+function drawIcon(g, markup, x, y, size, color) {
+  const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml');
+  g.save(); g.translate(x, y); g.scale(size / 24, size / 24);
+  g.strokeStyle = color; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
+  const n = (el, a) => Number(el.getAttribute(a) || 0);
+  for (const el of doc.documentElement.children) {
+    const dash = el.getAttribute('stroke-dasharray');
+    g.setLineDash(dash ? dash.split(/[\s,]+/).map(Number) : []);
+    g.beginPath();
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'path') { g.stroke(new Path2D(el.getAttribute('d'))); continue; }
+    if (tag === 'circle') g.arc(n(el, 'cx'), n(el, 'cy'), n(el, 'r'), 0, Math.PI * 2);
+    else if (tag === 'ellipse') g.ellipse(n(el, 'cx'), n(el, 'cy'), n(el, 'rx'), n(el, 'ry'), 0, 0, Math.PI * 2);
+    else if (tag === 'rect') { const rx = n(el, 'rx'); if (g.roundRect) g.roundRect(n(el, 'x'), n(el, 'y'), n(el, 'width'), n(el, 'height'), rx); else g.rect(n(el, 'x'), n(el, 'y'), n(el, 'width'), n(el, 'height')); }
+    g.stroke();
+  }
+  g.restore();
+}
+function wrap(g, text, maxW) {
+  const words = text.split(' '), lines = [];
+  let line = '';
+  for (const w of words) { const t = line ? `${line} ${w}` : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+const stationTex = new Map();
+function drawStation(id) {
+  const s = stationTex.get(id), r = roomById(id), g = s.g, w = 512, h = 256;
+  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255, 181, 74, 0.6)'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = 'rgba(255, 181, 74, 0.1)'; g.fillRect(22, 40, 120, 120);
+  drawIcon(g, r.icon, 34, 52, 96, C.amber);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.fillStyle = C.text; g.font = `600 32px ${DISPLAY}`;
+  const nameLines = wrap(g, r.name, 330);
+  nameLines.slice(0, 2).forEach((l, i) => g.fillText(l, 162, 72 + i * 34));
+  g.fillStyle = C.muted; g.font = `17px ${BODY}`;
+  wrap(g, r.line, 330).slice(0, 3).forEach((l, i) => g.fillText(l, 162, 72 + Math.min(2, nameLines.length) * 34 + 6 + i * 22));
+  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? 'TAP OPEN' : 'PRESS E', 22, h - 30);
+  s.tex.needsUpdate = true;
+}
+function stationMat(id) {
+  if (!stationTex.has(id)) {
+    const c = canvas(512, 256), tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    stationTex.set(id, { g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }) });
+    drawStation(id);
+  }
+  return stationTex.get(id).mat;
+}
+const signs = [];
+function signMat(no, name) {
+  const c = canvas(512, 128), g = c.getContext('2d'), tex = new THREE.CanvasTexture(c);
+  const draw = () => {
+    g.fillStyle = C.deep; g.fillRect(0, 0, 512, 128); g.fillStyle = C.amber; g.fillRect(0, 0, 10, 128);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = C.text; g.font = `600 46px ${DISPLAY}`; g.fillText(name, 34, 66, 350);
+    g.textAlign = 'right'; g.fillStyle = C.amber; g.font = `600 32px ${DISPLAY}`; g.fillText(no, 490, 66); g.textAlign = 'left';
+    tex.needsUpdate = true;
+  };
+  draw(); signs.push(draw);
+  return new THREE.MeshBasicMaterial({ map: tex });
+}
+const dot = (() => { const c = canvas(32, 32), g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+const plasma = (() => {
+  const c = canvas(64, 256), g = c.getContext('2d');
+  for (let y = 0; y < 256; y++) { const v = y / 256, k = Math.max(0, Math.min(1, 0.35 + 0.35 * Math.sin(v * 6.283 * 3) + 0.3 * Math.sin(v * 6.283 * 7 + 1))); g.fillStyle = `rgba(${(90 + 120 * k) | 0},${(160 + 80 * k) | 0},255,${(0.25 + 0.6 * k).toFixed(2)})`; g.fillRect(0, y, 64, 1); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.5); return t;
+})();
+
+// ---------- The scene ----------
+const view = $('view'), cv = $('ship-view');
+const ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+ren.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#020409');
+const cam = new THREE.PerspectiveCamera(72, 1, 0.05, 9000);
+cam.rotation.order = 'YXZ';
+scene.add(cam);
+scene.add(new THREE.HemisphereLight('#eef3ff', '#4d525a', 0.55), new THREE.AmbientLight('#ffffff', 0.2));
+const sunLight = new THREE.DirectionalLight('#fff4e6', 0.25);
+scene.add(sunLight);
+const lamp = new THREE.PointLight('#fff1dc', 0.5, 14, 1.6);
+cam.add(lamp);
+
+const ship = buildShip(THREE, scene, { screen: k => SCR[k].mat, station: stationMat, sign: signMat, dot, plasma });
+for (const k of Object.keys(SCR)) redraw(k);
+
+// ---------- Outside: the real sky from where she is ----------
+const sky = new THREE.Group();
+scene.add(sky);
+let outsideSaid = { star: 'Sol', planet: null };
+function starName(i) { return cat ? cat.names[i] || 'an unnamed star' : i === 0 ? 'Sol' : '…'; }
+function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${starName(outside.at)}`; }
+function bowSaid() {
+  if (!cat?.constellationToward) return '…';
+  const { f } = shipAxes(outside.yaw, outside.pitch);
+  return cat.constellationToward(f) || '…';
+}
+function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
+
+function clearSky() { for (const o of [...sky.children]) { sky.remove(o); o.geometry?.dispose(); o.material?.map?.dispose?.(); o.material?.dispose?.(); } }
+let planetMesh = null, paintJob = 0;
+function buildSky() {
+  if (!cat) return;
+  clearSky();
+  const axes = shipAxes(outside.yaw, outside.pitch);
+  const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]];
+  const home = outside.offset || (outside.at === 0 ? axes.f.map(v => v / AU_PER_PC) : P(outside.at).map(v => -v / Math.hypot(...P(outside.at)) * 1e-5));
+  const camAbs = P(outside.at).map((v, k) => v + home[k]);
+  // The stars, as bright as they look from here.
+  const pos = [], colr = [], size = [], dpr = ren.getPixelRatio();
+  for (let i = 0; i < cat.count; i++) {
+    if (i === outside.at) continue;
+    const d = P(i).map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
+    if (dist < 1e-6) continue;
+    const m = cat.absmag[i] + 5 * Math.log10(dist / 10);
+    if (m > 6.6) continue;
+    const s = toShip(axes, d.map(v => v / dist));
+    pos.push(s[0] * SKY, s[1] * SKY, s[2] * SKY);
+    const k = Math.min(1.5, Math.max(0.3, 1.15 - 0.13 * m));
+    colr.push(cat.color[i * 3] * k, cat.color[i * 3 + 1] * k, cat.color[i * 3 + 2] * k);
+    size.push(Math.min(7, Math.max(1.3, 1.4 + (6.6 - m) * 0.62)) * dpr);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('starColor', new THREE.Float32BufferAttribute(colr, 3));
+  g.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
+  sky.add(new THREE.Points(g, new THREE.ShaderMaterial({
+    vertexShader: 'attribute float size; attribute vec3 starColor; varying vec3 vC; void main(){ vC = starColor; gl_PointSize = size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(vC * a, a); }',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  })));
+  // The Milky Way, from the bridge's own map of it.
+  if (milky) {
+    sky.add(new THREE.Mesh(new THREE.SphereGeometry(SKY * 1.2, 48, 24), new THREE.ShaderMaterial({
+      uniforms: { tex: { value: milky }, f: { value: new THREE.Vector3(...axes.f) }, u: { value: new THREE.Vector3(...axes.u) }, r: { value: new THREE.Vector3(...axes.r) } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D tex; uniform vec3 f; uniform vec3 u; uniform vec3 r; varying vec3 vD; void main(){ vec3 s = normalize(vD); vec3 d = f * s.x + u * s.y + r * s.z; vec2 uv = vec2(atan(d.y, d.x) / 6.2831853 + 0.5, 0.5 + asin(clamp(d.z, -1.0, 1.0)) / 3.1415927); float g = texture2D(tex, uv).r; gl_FragColor = vec4(vec3(0.55, 0.62, 0.8) * g * 0.42, 1.0); }',
+      side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
+    })));
+  }
+  // The star she holds at: a disc as big as it really looks from here, and its glare.
+  const toStar = home.map(v => -v), au = Math.hypot(...home) * AU_PER_PC;
+  const sunDir = toShip(axes, toStar.map(v => v / (Math.hypot(...toStar) || 1)));
+  const rgb = [cat.color[outside.at * 3], cat.color[outside.at * 3 + 1], cat.color[outside.at * 3 + 2]];
+  const theta = Math.min(0.2, (cat.radius[outside.at] || 1) * 0.00465 / Math.max(au, 1e-6));
+  const hex = new THREE.Color(...rgb);
+  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(1), color: hex, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(0), color: hex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+  const at = new THREE.Vector3(...sunDir).multiplyScalar(SKY * 0.9);
+  disc.position.copy(at); glare.position.copy(at);
+  const discSize = Math.max(28, 2 * SKY * 0.9 * Math.tan(theta) * 1.2);
+  disc.scale.setScalar(discSize); glare.scale.setScalar(Math.max(600, discSize * 9));
+  sky.add(glare, disc);
+  sunLight.position.set(...sunDir);
+  // Below her, a planet of this star's own where the survey has one (Earth at Sol).
+  const files = outside.at === 0 ? null : filesForStar(cat.names[outside.at]);
+  const world = outside.at === 0 ? { name: 'Earth', art: 'earth' } : files?.length ? { name: files[0].world.name, art: files[0].cls.art } : null;
+  outsideSaid = { star: starName(outside.at), planet: world?.name || null };
+  planetMesh = null;
+  const job = ++paintJob;
+  if (world) {
+    const seed = [...world.name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    paintSoon(world.art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map, sunDir); });
+  }
+  updateHere(true);
+  block();
+  redraw('nav'); redraw('log'); redraw('sci');
+}
+let milky = null;
+new THREE.TextureLoader().load('img/milkyway.png', t => { milky = t; buildSky(); });
+const glowCache = [];
+function glowTex(hard) {
+  if (glowCache[hard]) return glowCache[hard];
+  const c = canvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  if (hard) { gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
+  else { gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.08, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return (glowCache[hard] = new THREE.CanvasTexture(c));
+}
+function addPlanet(map, sunDir) {
+  const { w, h, color, cloud } = map, data = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const o = j * w + i, t = ((h - 1 - j) * w + i) * 4, k = cloud ? cloud[o] / 255 * 0.85 : 0;
+    data[t] = color[o * 3] * (1 - k) + 255 * k; data[t + 1] = color[o * 3 + 1] * (1 - k) + 255 * k; data[t + 2] = color[o * 3 + 2] * (1 - k) + 255 * k; data[t + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.needsUpdate = true; tex.wrapS = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  const R = 520, m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, sun: { value: new THREE.Vector3(...sunDir) } },
+    vertexShader: 'varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform sampler2D map; uniform vec3 sun; varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vP); float l = dot(n, sun); float d = smoothstep(-0.08, 0.5, l); vec3 c = texture2D(map, vU).rgb; float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); gl_FragColor = vec4(c * (0.03 + 1.04 * d) + vec3(0.55, 0.75, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, l), 1.0); }',
+  }));
+  m.position.copy(new THREE.Vector3(0.72, -0.3, 0.62).normalize().multiplyScalar(1500));
+  m.rotation.z = 0.35;
+  sky.add(m);
+  planetMesh = m;
+}
+
+// ---------- Where you are ----------
+const P = { d: 0, x: 40.3, z: 14.6, yaw: yawToward(0.75, 0.66), pitch: -0.05 };
+{
+  const s = read(KEY);
+  if (s && Number.isInteger(s.d) && PLAN[s.d] && num(s.x) && num(s.z) && PLAN[s.d].cell(Math.floor(s.x), Math.floor(s.z)) >= 0) Object.assign(P, { d: s.d, x: s.x, z: s.z, yaw: num(s.yaw) ? s.yaw : P.yaw, pitch: num(s.pitch) ? s.pitch : 0 });
+}
+let curRoom = -1, moved = false, lastKept = 0;
+const save = () => { keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3), yaw: +P.yaw.toFixed(4), pitch: +P.pitch.toFixed(4) }); moved = false; lastKept = performance.now(); };
+addEventListener('pagehide', save);
+
+// ---------- The plans and the card beside them ----------
+let sheet = 0;
+const furOf = d => ship.decks[d].cols;
+function drawPlan(d) {
+  sheet = d;
+  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}: tap a room to go there` });
+  for (const b of $('deck-tabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.deck === d));
+  block();
+  markHere();
+}
+function block() {
+  const ship = outside.ship;
+  const rows = [
+    ['Vessel', ship ? withRegistry(ship) : 'Unnamed: name her in Bridge settings'],
+    ['Class', 'Lodestar'],
+    ['Deck', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
+    ['Outside', whereSaid() + (outsideSaid.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
+  ];
+  $('block').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function markHere() {
+  for (const g of $('plan').querySelectorAll('.rm')) g.classList.toggle('here', +g.dataset.deck === P.d && +g.dataset.room === curRoom);
+}
+function describe(r) {
+  if (r.type === 'lounge' || r.type === 'bridge') {
+    const out = outsideSaid.planet ? `${outsideSaid.planet} below, ${outsideSaid.star === 'Sol' ? 'the Sun' : outsideSaid.star} astern` : `${outsideSaid.star === 'Sol' ? 'the Sun' : outsideSaid.star} close by`;
+    return `${r.desc} Out there now: ${out}.`;
+  }
+  return r.desc;
+}
+function updateHere(force = false) {
+  const dk = PLAN[P.d], ri = dk.cell(Math.floor(P.x), Math.floor(P.z));
+  if (ri < 0 || (ri === curRoom && !force)) return;
+  curRoom = ri;
+  const r = dk.rooms[ri];
+  $('here-deck').textContent = `Deck ${P.d + 1} ${dk.name} · ${r.no}`;
+  $('here-name').textContent = r.name;
+  $('here-desc').textContent = describe(r);
+  $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
+  $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`; }).join('');
+  $('lift-pick').hidden = r.type !== 'lift';
+  markHere();
+}
+
+// ---------- Moving about ----------
+const keys = new Set(), pad = { f: 0, s: 0 };
+let fading = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
+const fadeEl = $('fade');
+function transit(fn, ms = 260) {
+  if (still.matches) { fn(); return; }
+  fading = true; fadeEl.style.opacity = '1';
+  setTimeout(() => { fn(); fadeEl.style.opacity = '0'; setTimeout(() => { fading = false; }, 220); }, ms);
+}
+function setDeck(d) {
+  P.d = d; deckNow = d;
+  redraw('lift'); redraw('map');
+  for (const b of $('lift-pick').querySelectorAll('button')) b.setAttribute('aria-current', String(+b.dataset.deck === d));
+  if (sheet !== d) drawPlan(d);
+  curRoom = -1;
+}
+function jump(d, ri) {
+  const s = PLAN[d].spawn[ri];
+  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); updateHere(); save(); });
+}
+function ride(d) {
+  if (d === P.d || fading) return;
+  sound.lift();
+  transit(() => { setDeck(d); updateHere(); save(); }, 650);
+}
+function step(dt) {
+  const k = keys;
+  if (k.has('ArrowLeft')) P.yaw += dt * 1.9;
+  if (k.has('ArrowRight')) P.yaw -= dt * 1.9;
+  const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + pad.f;
+  const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + pad.s;
+  let mx = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * s, mz = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * s;
+  const m = Math.hypot(mx, mz);
+  if (m < 0.02) return 0;
+  const run = k.has('ShiftLeft') || k.has('ShiftRight'), v = (run ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
+  mx = mx / m * dist; mz = mz / m * dist;
+  const n = Math.ceil(dist / 0.12), dk = PLAN[P.d], { segs, cols } = ship.decks[P.d];
+  for (let i = 0; i < n; i++) {
+    const ox = P.x, oz = P.z;
+    P.x += mx / n; P.z += mz / n;
+    pushOut(P, segs, cols, RAD);
+    if (dk.cell(Math.floor(P.x), Math.floor(P.z)) < 0) { P.x = ox; P.z = oz; }
+  }
+  moved = true;
+  return dist;
+}
+
+// The console in front of you, if any: within reach, on its screen's side, and you looking at it.
+let near = null;
+function nearStation() {
+  const [fx, fz] = facing(P.yaw);
+  let best = null, bestD = Infinity;
+  for (const st of ship.decks[P.d].stations) {
+    const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz);
+    if (d > 2.3 || d < 1e-3) continue;
+    const [sx, sz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[st.dir];
+    if (-(dx * sx + dz * sz) < 0.15) continue; // behind it
+    if ((dx * fx + dz * fz) / d < 0.35) continue; // not looking at it
+    if (d < bestD) { best = st; bestD = d; }
+  }
+  return best;
+}
+function showPrompt(st) {
+  if (st === near) return;
+  near = st;
+  $('prompt').hidden = !st || !$('lift-pick').hidden;
+  if (!st) return;
+  const r = roomById(st.id);
+  $('prompt-name').textContent = r.name;
+  $('prompt-line').textContent = r.line;
+  $('prompt-go').href = hrefFor(st.id);
+  $('prompt-go').textContent = st.id === 'bridge' ? 'Take the helm' : 'Open';
+}
+function openStation(st) {
+  if (!st) return;
+  save();
+  sound.blip(660);
+  location.href = hrefFor(st.id);
+}
+
+// ---------- Looking ----------
+let lockOK = !coarse, everLocked = false, drag = null;
+const locked = () => document.pointerLockElement === cv;
+function lock() {
+  if (!lockOK) return;
+  try { const p = cv.requestPointerLock(); if (p?.catch) p.catch(() => { if (!everLocked) { lockOK = false; hint(); } }); } catch { lockOK = false; }
+  hint();
+}
+function hint() {
+  const on = locked();
+  if (on) everLocked = true;
+  view.classList.toggle('locked', on);
+  view.classList.toggle('drag', !lockOK);
+  const h = $('look-hint');
+  h.hidden = on || !!drag || !ready || fading;
+  h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
+}
+document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
+document.addEventListener('pointerlockerror', () => { if (!everLocked) lockOK = false; hint(); });
+document.addEventListener('mousemove', e => {
+  if (!locked()) return;
+  P.yaw -= e.movementX * 0.0022;
+  P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - e.movementY * 0.0022));
+});
+cv.addEventListener('pointerdown', e => {
+  sound.start();
+  active = true;
+  view.focus({ preventScroll: true });
+  if (e.pointerType === 'mouse' && lockOK) { lock(); return; }
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  try { cv.setPointerCapture(e.pointerId); } catch { /* fine */ }
+  hint();
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  P.yaw -= (e.clientX - drag.x) * 0.0045;
+  P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - (e.clientY - drag.y) * 0.0045));
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+const endDrag = e => { if (drag && e.pointerId === drag.id) { drag = null; hint(); } };
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+view.tabIndex = 0;
+view.setAttribute('aria-label', 'Your ship in first person. Walk with W A S D or the arrow keys; E opens the room at a lit console.');
+view.addEventListener('focus', () => { active = true; });
+view.addEventListener('blur', () => { if (!locked()) { active = false; keys.clear(); } });
+
+// A phone's pad: walk by how far the knob is pushed.
+const padEl = $('pad'), knob = $('knob');
+let padId = null;
+const padMove = e => {
+  if (e.pointerId !== padId) return;
+  const r = padEl.getBoundingClientRect();
+  let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+  const m = Math.hypot(dx, dy), R = r.width / 2 - 12;
+  if (m > R) { dx *= R / m; dy *= R / m; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  pad.f = -dy / R; pad.s = dx / R;
+};
+padEl.addEventListener('pointerdown', e => { sound.start(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padMove(e); });
+padEl.addEventListener('pointermove', padMove);
+const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = pad.s = 0; knob.style.transform = ''; };
+padEl.addEventListener('pointerup', padEnd);
+padEl.addEventListener('pointercancel', padEnd);
+padEl.hidden = !coarse;
+if (coarse) $('walk-note').textContent = 'Walk with the pad and drag to look. At a lit console, tap Open.';
+
+// Keys: walking only while the view has the keyboard, so the page still scrolls with the arrows otherwise.
+const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+addEventListener('keydown', e => {
+  if (typing(e) || cardOpen() || e.repeat && !WALK.has(e.code)) return;
+  if (!active && !locked()) return;
+  if (WALK.has(e.code)) { e.preventDefault(); keys.add(e.code); sound.start(); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); openStation(near); return; }
+  if (e.code === 'KeyP') { e.preventDefault(); if (locked()) document.exitPointerLock(); $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); return; }
+  if (/^Digit[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code[5] - 1); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// Clicks: a room on the plans, a deck tab, the lift's buttons.
+$('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); } });
+$('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) drawPlan(+b.dataset.deck); });
+$('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ride(+b.dataset.deck); });
+$('prompt-go').addEventListener('click', () => { save(); });
+$('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) save(); });
+
+// ---------- Drawing ----------
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  if (!w || !h) return;
+  ren.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+
+let ready = false, last = performance.now(), t = 0, bob = 0, lastScr = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now; t += dt;
+  const walked = !fading && (active || locked() || coarse) ? step(dt) : 0;
+  bob += walked * 2.3;
+  updateHere();
+  const deck = ship.decks[P.d];
+  for (const dr of deck.doors) {
+    const d = Math.hypot(P.x - dr.cx, P.z - dr.cz), tg = d < 2.7 ? 1 : 0;
+    if (tg && !dr.tgt && ready) sound.door();
+    dr.tgt = tg;
+    dr.open += Math.sign(tg - dr.open) * Math.min(Math.abs(tg - dr.open), dt * 3.2);
+    dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * 0.98; });
+  }
+  for (const a of ship.anims) a(dt, t);
+  if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
+  if (t - lastScr > 0.15) { lastScr = t; for (const k of ['sys', 'sci', 'med']) redraw(k, t); }
+  showPrompt(nearStation());
+  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (walked ? Math.sin(bob * 2.2) * 0.025 : 0), P.z);
+  cam.rotation.set(P.pitch, P.yaw, 0);
+  sky.position.copy(cam.position);
+  const me = $('plan').querySelector('.me');
+  if (me) { const show = sheet === P.d; me.style.display = show ? '' : 'none'; if (show) me.setAttribute('transform', markerAt(P.x, P.z, P.yaw)); }
+  if (moved && now - lastKept > 2000) save();
+  if (!document.hidden) ren.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+
+// ---------- Start ----------
+setDeck(P.d);
+drawPlan(P.d);
+updateHere(true);
+hint();
+requestAnimationFrame(loop);
+loadCatalog().then(c => {
+  cat = c;
+  buildSky();
+  ready = true;
+  $('loading').hidden = true;
+  hint();
+}).catch(() => { $('loading').textContent = 'Couldn’t chart the stars outside. Try reloading.'; });
+// The bridge flying her in another tab, or a new name in Bridge settings: the sky and the plans follow.
+watch(BRIDGE, () => { outside = bridgeState(); buildSky(); block(); redraw('map'); });
+// The screens' words wait for Engage's own fonts.
+if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const k of Object.keys(SCR)) redraw(k, t); for (const id of stationTex.keys()) drawStation(id); signs.forEach(f => f()); }).catch(() => {});
+
+// For tests and screenshots.
+window.shipDecks = {
+  get state() { return { ...P }; },
+  get room() { return PLAN[P.d].rooms[curRoom] || null; },
+  get near() { return near?.id || null; },
+  get outside() { return { ...outsideSaid, at: outside.at }; },
+  stations: d => ship.decks[d ?? P.d].stations.map(s => ({ ...s })),
+  aboard: id => ABOARD.get(id) || null,
+  jump, ride,
+  place(d, x, z, yaw = P.yaw, pitch = 0) { setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
+  walk(seconds, code = 'KeyW') { keys.add(code); for (let i = 0; i < Math.round(seconds * 60); i++) step(1 / 60); keys.delete(code); updateHere(); },
+  get ready() { return ready; },
+  get planetShown() { return !!planetMesh; },
+};
