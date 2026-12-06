@@ -198,11 +198,11 @@ export function readingOrder(dk) {
 }
 
 // A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid in its title, which is its
-// name for a screen reader too, and an inset ring that shows when it has the keyboard), in reading order; the walls drawn from the same edges the 3D walls are built from
-// (the hull heavier, windows as a double line), the doors' jambs, the furniture's footprints (`fur`, [x0, z0, x1, z1]
-// each) and a marker for where you are (class "me"), hidden until it's placed. With `names`, each room is labelled
-// (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at least) on a dark plate, so the
-// furniture's lines don't cross it.
+// name for a screen reader too, and an inset ring that shows when it has the keyboard), in reading order; the walls
+// drawn from the same edges the 3D walls are built from (the hull heavier, windows as a double line), the doors' jambs,
+// the furniture's footprints (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until
+// it's placed. With `names`, each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names
+// `minPx` pixels at least) on a dark plate, so the furniture's lines don't cross it.
 export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11, named = id => id } = {}) {
   let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '';
   for (const e of dk.edges) {

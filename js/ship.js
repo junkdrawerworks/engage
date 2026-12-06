@@ -1049,13 +1049,12 @@ window.shipDecks = {
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
-  // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins
+  // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
   get milkyWay() { return milky && { mipmaps: milky.generateMipmaps, linear: milky.minFilter === THREE.LinearFilter && milky.magFilter === THREE.LinearFilter }; },
   get skies() { return skies; }, // skies made, and planets painted, since the page opened
   get paints() { return paints; },
-  // What three.js holds on the graphics card: geometries, textures and shader programs.
   // Every screen aboard: its deck, what it shows, its plane's width and height (m), the shape its picture is drawn at
   // (256 tall) and its canvas's size.
   screens() {
@@ -1064,6 +1063,7 @@ window.shipDecks = {
     return out;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
+  // What three.js holds on the graphics card: geometries, textures and shader programs.
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };
 
