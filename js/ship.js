@@ -17,6 +17,9 @@ import { buildShip, H, DECK_STEP } from './ship-build.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000;
+// The longest frame counted in full (s): below 10 frames a second she slows rather than leaps. step() moves in short
+// steps against the walls whatever the frame, a hidden tab draws no frames, and leaving the window lets go of the keys.
+const MAX_DT = 0.1;
 const KEY = 'engage.ship', BRIDGE = 'engage.v1';
 const coarse = matchMedia('(pointer: coarse)').matches;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -636,7 +639,7 @@ resize();
 
 let ready = false, last = performance.now(), t = 0, bob = 0, lastScr = 0;
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
   const walked = fading || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
@@ -691,7 +694,8 @@ window.shipDecks = {
   aboard: id => ABOARD.get(id) || null,
   jump, ride,
   place(d, x, z, yaw = P.yaw, pitch = 0) { setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
-  walk(seconds, code = 'KeyW') { keys.add(code); for (let i = 0; i < Math.round(seconds * 60); i++) step(1 / 60); keys.delete(code); updateHere(); },
+  walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
+  get maxDt() { return MAX_DT; },
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
 };

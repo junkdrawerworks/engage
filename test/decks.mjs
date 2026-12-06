@@ -65,6 +65,13 @@ const LOCK = () => {
   await p.evaluate(() => { shipDecks.place(2, 40.5, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW'); });
   const held = await p.evaluate(() => shipDecks.state);
   assert.ok(held.x <= 42 - 0.29 && held.x > 40, `walked through the bulkhead to ${held.x}`);
+  // Slow frames don't slow her: two seconds of W down the command spine in frames of a tenth of a second (10 a second)
+  // cover what they do at 60 a second, and end inside the spine. (She moves in short steps, so the walls still hold.)
+  const legs = await p.evaluate(() => [1 / 60, 0.1].map(dt => { shipDecks.place(0, 8, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW', dt); return { ...shipDecks.state, room: shipDecks.room?.name }; }));
+  const [fast, slow] = legs.map(s => s.x - 8);
+  assert.ok(Math.abs(slow - fast) <= 0.02 * fast, `2 s of W covered ${slow.toFixed(2)} m at 10 frames a second, ${fast.toFixed(2)} m at 60`);
+  for (const s of legs) assert.ok(s.room === 'Command spine' && Math.abs(s.z - 13) < 1e-6, `2 s of W down the spine ended at ${s.x.toFixed(2)}, ${s.z.toFixed(2)} in ${s.room}`);
+  assert.equal(await p.evaluate(() => shipDecks.maxDt), 0.1, 'a frame longer than a tenth of a second is counted short');
   // At the warp scale's console, looking at it: the prompt names the room, and E opens it.
   const warp = stations.find(s => s.id === 'warp');
   await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
