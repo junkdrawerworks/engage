@@ -274,7 +274,14 @@ for (const k of Object.keys(SCR)) redraw(k);
 // ---------- Outside: the real sky from where she is ----------
 const sky = new THREE.Group();
 scene.add(sky);
-let outsideSaid = { star: 'Sol', planet: null, sun: [-1, 0, 0] }; // sun: the way to her star, in her own space
+// What's out there, as the card and the title block say it: her star's name, the planet below and the way to the star
+// in her own space. Unknown until the stars are charted, except at Sol: Earth below, and the Sun's way from the save.
+let outsideSaid = null;
+function saidBeforeStars() {
+  if (outside.at !== 0) return null;
+  const axes = shipAxes(outside.yaw, outside.pitch), home = outside.offset || axes.f.map(v => v / AU_PER_PC);
+  return { star: 'Sol', planet: 'Earth', sun: toShip(axes, home.map(v => -v / (Math.hypot(...home) || 1))) };
+}
 // Stars by the bridge's names (titleFor and inTextFor in js/log.js): the title on a screen or in a list (The Pleiades,
 // Epsilon Eridani), and the same in the middle of a sentence (at the Pleiades); the catalogue's name where the bridge
 // has none of its own.
@@ -443,7 +450,7 @@ function block() {
     ['Vessel', ship ? withRegistry(ship) : 'Unnamed: name her in Bridge settings'],
     ['Class', 'Lodestar'],
     ['Deck', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
-    ['Outside', whereSaid() + (outsideSaid.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
+    ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
   ];
   $('block').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }
@@ -460,8 +467,9 @@ function placeMe() {
 // The bridge and the lounge say what's out there: the planet below, if there is one, and where her star is. (The bridge
 // faces the star on every arrival, and her bow follows the viewscreen, so after a flight the star is off her bow.)
 function describe(r) {
-  if (r.type !== 'lounge' && r.type !== 'bridge') return r.desc;
-  const o = outsideSaid, star = o.star === 'Sol' ? 'the Sun' : o.star;
+  const o = outsideSaid;
+  if ((r.type !== 'lounge' && r.type !== 'bridge') || !o) return r.desc;
+  const star = o.star === 'Sol' ? 'the Sun' : o.star;
   return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
 }
 function updateHere(force = false) {
@@ -580,10 +588,13 @@ function hint() {
   view.classList.toggle('locked', on);
   view.classList.toggle('drag', !lockOK);
   // Out of the way while you look, during a jump, and while a console's prompt or the lift's decks are up (with the
-  // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked).
+  // mouse free on a PC it comes back with them gone; on a phone it goes for good once you've looked or walked). It shows
+  // from the start, the ship being built before anything here runs: the stars outside needn't be charted yet.
   const h = $('look-hint');
-  h.hidden = !ren || on || !!drag || !ready || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
+  h.hidden = !ren || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
+  // On a touch screen the console's prompt and the lift's decks go where the stars' line is: it gives way to them.
+  $('loading').classList.toggle('aside', coarse && (!$('prompt').hidden || !$('lift-pick').hidden));
 }
 document.addEventListener('pointerlockchange', () => { active = locked() || active; hint(); });
 document.addEventListener('pointerlockerror', () => { if (!everLocked) lockOK = false; hint(); });
@@ -734,6 +745,7 @@ function loop(now) {
 }
 
 // ---------- Start ----------
+outsideSaid = saidBeforeStars();
 setDeck(P.d);
 drawPlan(P.d);
 updateHere(true);
@@ -753,12 +765,19 @@ loadCatalog().then(c => {
   ready = true;
   if (ren) $('loading').hidden = true;
   hint();
-}).catch(() => { $('loading').textContent = 'Couldn’t chart the stars outside. Try reloading.'; });
+}, () => {
+  // Only the catalogue failing is reported as that (an error in making the sky shows as itself). Without WebGL the
+  // view's own message stays.
+  if (!ren) return;
+  $('loading').textContent = 'Couldn’t chart the stars outside. The decks still work: reload to try again.';
+  $('loading').classList.add('failed');
+});
 // The bridge flying her in another tab, or a new name in Bridge settings: the sky and the plans follow. The sky is made
 // again only when she has moved or turned; a save that does neither (the warp slider, a setting, a log entry, or this
 // tab coming back into view) leaves it as it is, and only the words follow.
 watch(BRIDGE, () => {
   outside = bridgeState();
+  if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
   const f = skyFrom, o = outside;
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
   else { block(); redraw('nav'); redraw('log'); }
@@ -772,7 +791,7 @@ window.shipDecks = {
   get state() { return { ...P }; },
   get room() { return PLAN[P.d].rooms[curRoom] || null; },
   get near() { return near?.id || null; },
-  get outside() { return { star: outsideSaid.star, planet: outsideSaid.planet, at: outside.at }; },
+  get outside() { return { star: outsideSaid?.star ?? null, planet: outsideSaid?.planet ?? null, at: outside.at }; },
   stations: d => ship.decks[d ?? P.d].stations.map(s => ({ ...s })),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,

@@ -16,7 +16,12 @@
   font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; max-width: calc(100% - 24px); }
 .where-on span { color: var(--amber); margin-left: 8px; }
 .where-on:empty { display: none; }
-.loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); font: 600 calc(13 * var(--px))/1.2 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
+/* While the stars outside are charted, and if they can't be: a line under the room's badge, since the ship is there to
+   walk already. On a touch screen it gives way to a console's prompt and the lift's decks, which go in that place. */
+.loading { position: absolute; left: 12px; right: auto; top: calc(28px + 18 * var(--px)); max-width: calc(100% - 24px); text-align: left; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
+  color: var(--muted); font: 600 calc(11 * var(--px))/1.35 var(--display); letter-spacing: 0.12em; text-transform: uppercase; pointer-events: none; }
+.loading.failed { color: var(--text); border-color: rgba(255, 181, 74, 0.55); }
+.loading.aside { visibility: hidden; }
 /* How to look: in the prompt's place at the foot of the view (it gives way to the prompt), and on a touch screen, where
    the pad is at the foot, a little below the middle until you first look or walk. */
 .look-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(5, 7, 13, 0.75); border: var(--bw) solid var(--line-strong);
@@ -24,7 +29,8 @@
 .coarse .look-hint { top: 58%; bottom: auto; }
 /* Without WebGL, or if the decks couldn't start: nothing is drawn, so the view says why, and what still works. */
 .no-view canvas, .no-view .look-hint, .no-view .pad, .no-view .station-prompt, .no-view .lift-pick { display: none; }
-.no-view .loading { padding: 24px; font: calc(15 * var(--px))/1.5 var(--body); letter-spacing: 0; text-transform: none; color: #cdd5e3; text-align: center; text-wrap: balance; }
+.no-view .loading { inset: 0; display: grid; place-items: center; max-width: none; padding: 24px; border: 0; border-radius: 0; background: none; visibility: visible;
+  font: calc(15 * var(--px))/1.5 var(--body); letter-spacing: 0; text-transform: none; color: #cdd5e3; text-align: center; text-wrap: balance; }
 .fade { position: absolute; inset: 0; background: #02040a; opacity: 0; pointer-events: none; transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) { .fade { transition: none; } }
 

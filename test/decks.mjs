@@ -492,6 +492,57 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await rc.close();
 }
 
+// While the stars outside are charted, the ship is already there to walk: a small line under the room's badge says so,
+// the hint to look shows, and the bridge's card says nothing yet of what's out there (at Proxima Centauri, not that the
+// Sun is close by). On a phone the line gives way to the lift's decks, which go in its place. If the stars can't be
+// charted the same line says so, and that the decks still work.
+{
+  const names = JSON.parse(await readFile(join(root, 'data/stars.json'), 'utf8')).names;
+  for (const phone of [false, true]) {
+    const lc = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }), serviceWorkers: 'block' });
+    await lc.addInitScript(i => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i })), names.indexOf('Proxima Centauri'));
+    const p = await lc.newPage();
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    let release;
+    const held = new Promise(r => { release = r; });
+    await p.route('**/data/stars.bin', async r => { await held; await r.continue(); });
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks && document.getElementById('here-name').textContent, null, { timeout: 30000 });
+    const rect = sel => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sel);
+    const pill = p.locator('#loading');
+    assert.equal(await pill.textContent(), 'Charting the stars outside…');
+    assert.equal(await pill.isVisible(), true);
+    const [line, badge, view] = [await rect('#loading'), await rect('#where-on'), await rect('#view')];
+    assert.ok(line.t >= badge.b && line.t - view.t < 80 && line.b - view.t < 0.2 * (view.b - view.t), `the stars' line isn't under the room's badge at the top of the view: ${JSON.stringify({ line, badge, view })}`);
+    assert.equal(await p.locator('#look-hint').isVisible(), true, 'no hint to look while the stars are charted');
+    assert.doesNotMatch(await p.locator('#here-desc').innerText(), /Out there now/, 'the card says what’s out there before the stars are charted');
+    if (phone) {
+      await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // in the lift
+      await p.waitForFunction(() => getComputedStyle(document.getElementById('loading')).visibility === 'hidden', null, { timeout: 3000 }).catch(() => assert.fail('the stars’ line lies over the lift’s decks'));
+      await p.evaluate(() => shipDecks.place(0, 37.4, 13.3, 0));
+      assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('loading')).visibility), 'visible', 'the stars’ line didn’t come back out of the lift');
+    }
+    release();
+    await p.waitForFunction(() => shipDecks.ready, null, { timeout: 30000 });
+    assert.equal(await pill.isVisible(), false);
+    assert.match(await p.locator('#here-desc').innerText(), /Out there now: Proxima b below/);
+    if (!phone) {
+      await p.unroute('**/data/stars.bin');
+      await p.route('**/data/stars.json', r => r.fulfill({ status: 404, body: '' }));
+      await p.reload();
+      await p.waitForFunction(() => /^Couldn’t chart/.test(document.getElementById('loading').textContent), null, { timeout: 30000 });
+      assert.equal(await pill.textContent(), 'Couldn’t chart the stars outside. The decks still work: reload to try again.');
+      assert.equal(await pill.isVisible(), true);
+      assert.equal(await p.locator('#look-hint').isVisible(), true, 'no hint to look with the stars uncharted');
+      assert.doesNotMatch(await p.locator('#here-desc').innerText(), /Out there now/);
+    }
+    assert.deepEqual(errors, [], `errors while the stars were charted${phone ? ' on a phone' : ''}`);
+    await lc.close();
+  }
+}
+
 // Without WebGL (a browser that has none, or Chrome after its graphics have crashed a few times) the decks still work as
 // a directory of the rooms aboard: the view says why it's empty and what still works, the plans and the room's card are
 // there, and a room picked on the plans is where you are, its consoles listed. And if the decks can't start at all (a
