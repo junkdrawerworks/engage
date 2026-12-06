@@ -81,6 +81,7 @@ export function buildShip(THREE, scene, kit) {
     scene.add(grp);
     const { rooms, cell, doors } = dk;
     const cols = [], stations = [];
+    let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     const P4 = (e, ya, yb) => (e.o === 'v'
       ? [[e.x, Y + ya, e.z], [e.x, Y + ya, e.z + 1], [e.x, Y + yb, e.z + 1], [e.x, Y + yb, e.z]]
       : [[e.x, Y + ya, e.z], [e.x + 1, Y + ya, e.z], [e.x + 1, Y + yb, e.z], [e.x, Y + yb, e.z]]);
@@ -258,7 +259,7 @@ export function buildShip(THREE, scene, kit) {
       lift(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, cz = z0 + r.d / 2;
         cb(cx, z0 + 0.06, 1.1, 0.12, 0.8, 2, '#20262e', 0);
-        scr(cx, 1.4, z0 + 0.13, 0.9, 0.9, 'S', 'lift');
+        liftPanel = scr(cx, 1.4, z0 + 0.13, 0.9, 0.9, 'S', 'lift');
         cb(x0 + 0.05, cz, 0.06, 2.8, 1, 1.04, '#c9ced6', 0); cb(x0 + r.w - 0.05, cz, 0.06, 2.8, 1, 1.04, '#c9ced6', 0);
         floorRing(cx, cz, 2.4, RS);
       },
@@ -462,7 +463,7 @@ export function buildShip(THREE, scene, kit) {
       F[r.type]?.(r);
     }
     grp.add(A.mesh(MAT), E.mesh(GLOW), G.mesh(GLASS));
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel };
   });
   return { decks, anims };
 }

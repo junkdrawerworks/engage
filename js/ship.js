@@ -117,6 +117,9 @@ const frame = (g, w, h, title, sub) => {
   g.fillStyle = C.amber; fitFont(g, T, w - 44, 22, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(T, 22, 42, w - 44);
   if (sub) { g.fillStyle = C.muted; fitFont(g, sub, w - 44, 16, 12, px => `${px}px ${BODY}`); g.fillText(sub, 22, 64, w - 44); }
 };
+// The lift panel's rows of decks, in its space 256 tall (and 256 wide): deck i's row from top + i × step, h tall, x in
+// from each side. A tap on a phone finds its deck by them (liftRow).
+const ROW = { top: 58, step: 64, h: 52, x: 18 };
 // Each kind of screen, drawn in a space 256 tall and `w` wide, the screen's own shape: a long console has room to spare.
 const DRAW = {
   nav(g, w, h, t) {
@@ -167,7 +170,7 @@ const DRAW = {
   lift(g, w, h) {
     g.fillStyle = C.bg; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillStyle = C.amber; g.font = `600 24px ${DISPLAY}`; g.fillText('LIFT', 18, 38);
-    PLAN.forEach((dk, i) => { const y = 58 + i * 64, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(18, y, w - 36, 52); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84); });
+    PLAN.forEach((dk, i) => { const y = ROW.top + i * ROW.step, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(ROW.x, y, w - 2 * ROW.x, ROW.h); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84); });
   },
   log(g, w, h) {
     frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet');
@@ -757,14 +760,26 @@ document.addEventListener('click', e => {
 // A tap on a phone at (x, y) on the view: on a console's screen in the room you stand in, and in its reach, it opens
 // that console's room, as E does. The ray goes from where her eye is now, the frame not yet drawn.
 const ray = new THREE.Raycaster(), tapAt = new THREE.Vector2();
+// In a lift, a tap on its own panel within 2.5 m rides to the deck whose row it is on, as the buttons do (her own deck
+// and the LIFT title go nowhere).
 function tapped(x, y) {
   if (fading || cardOpen()) return;
-  const r = cv.getBoundingClientRect(), sts = ship.decks[P.d].stations;
+  const r = cv.getBoundingClientRect(), { stations: sts, liftPanel } = ship.decks[P.d];
   tapAt.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2);
   placeCam(); cam.updateMatrixWorld();
   ray.setFromCamera(tapAt, cam);
+  if (liftPanel && PLAN[P.d].rooms[roomHere()]?.type === 'lift') {
+    const on = ray.intersectObject(liftPanel)[0], row = on && on.distance <= 2.5 ? liftRow(on.uv) : null;
+    if (row !== null) ride(row);
+    return;
+  }
   const hit = ray.intersectObjects(sts.map(s => s.mesh))[0], st = hit && sts.find(s => s.mesh === hit.object);
   if (st && st.room === roomHere() && atConsole(st, P.x, P.z, P.yaw)) openStation(st);
+}
+// The deck whose row on the lift's panel is at `uv` on it (the picture's top is v = 1), or null between and around them.
+function liftRow(uv) {
+  const cx = uv.x * 256, cy = (1 - uv.y) * 256, i = Math.floor((cy - ROW.top) / ROW.step);
+  return i >= 0 && i < PLAN.length && cy - ROW.top - i * ROW.step < ROW.h && cx >= ROW.x && cx <= 256 - ROW.x ? i : null;
 }
 
 // ---------- Looking ----------
@@ -1092,6 +1107,8 @@ window.shipDecks = {
   stations: d => ship.decks[d ?? P.d].stations.map(({ mesh, ...s }) => s),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,
+  // Where a point aboard (x, height above deck 1, z) is on the screen, from her eye now.
+  project(x, y, z) { placeCam(); cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
   place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },

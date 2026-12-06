@@ -559,6 +559,20 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 3000 }).catch(() => assert.fail('a one-finger tap on 3 Engineering didn’t ride'));
   await p.waitForTimeout(600);
   assert.equal(await p.evaluate(() => liftClicks), 2, 'a tap in the lift was taken twice, or not at all');
+  // The lift's own panel, in the middle of the view, takes a tap too: on a deck's row it rides there, as the bar's
+  // buttons across the top of the view do (the far end of the screen from both thumbs); on its LIFT title, nowhere.
+  const { PLAN } = await import('../js/ship-plan.js');
+  const lift = PLAN[0].rooms.find(r => r.type === 'lift'), at = cy => [lift.x + lift.w / 2, 1.85 - cy / 256 * 0.9, lift.z + 0.13]; // its 0.9 m panel, drawn 256 tall
+  const tapAt = async ([x, y]) => { await touch('touchStart', [[x, y, 5]]); await touch('touchEnd', []); };
+  await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // deck 1's lift, facing its panel
+  await p.waitForTimeout(300);
+  const title = await p.evaluate(w => { const s = shipDecks.project(...w); return [s.x, s.y]; }, at(28)), row = await p.evaluate(w => { const s = shipDecks.project(...w); return [s.x, s.y]; }, at(58 + 64 + 26));
+  await tapAt(title);
+  await p.waitForTimeout(1200);
+  assert.equal(await p.evaluate(() => shipDecks.state.d), 0, 'a tap on the lift panel’s title rode somewhere');
+  await tapAt(row);
+  await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 3000 }).catch(() => assert.fail('a tap on 2 Habitat on the lift’s own panel didn’t ride to deck 2'));
+  await p.waitForTimeout(600);
   // A drag that starts on a console's prompt looks, as anywhere else on the view (the prompt took it, and she didn't
   // turn), and a tap on its words opens nothing. With one finger looking, a second finger landing on the view (a left
   // thumb just off the pad) leaves the look with the first (it took it, and the first finger's drag turned her nothing).
