@@ -432,10 +432,14 @@ function updateHere(force = false) {
 const keys = new Set(), pad = { f: 0, s: 0 };
 let fading = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
 const fadeEl = $('fade');
+// One move at a time: a move asked for while another is still fading takes its place, and the controls come back only
+// once the last one has landed. (A lift ride is refused during a fade, so it never splits a jump.)
+let moving = null;
 function transit(fn, ms = 260) {
-  if (still.matches) { fn(); return; }
+  if (moving) { clearTimeout(moving.t); moving = null; }
+  if (still.matches) { fn(); fading = false; return; }
   fading = true; fadeEl.style.opacity = '1';
-  setTimeout(() => { fn(); fadeEl.style.opacity = '0'; setTimeout(() => { fading = false; }, 220); }, ms);
+  const m = moving = { t: setTimeout(() => { fn(); fadeEl.style.opacity = '0'; m.t = setTimeout(() => { if (moving === m) { moving = null; fading = false; } }, 220); }, ms) };
 }
 function setDeck(d) {
   P.d = d; deckNow = d;

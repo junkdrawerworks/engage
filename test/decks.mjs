@@ -100,6 +100,17 @@ const LOCK = () => {
     assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Command spine');
     assert.equal(await p.evaluate(() => shipDecks.near), null, `${id}'s console is offered through the wall, from the spine`);
   }
+  // A room tapped on the plans while the lift's fade is still running takes you to that room: not to the lift's deck at
+  // the room's spot, which is crew cabin B's wall for communications.
+  await p.evaluate(() => shipDecks.place(0, 16, 9, 0));
+  await p.evaluate(async () => { shipDecks.ride(1); await new Promise(r => setTimeout(r, 100)); shipDecks.jump(0, 5); });
+  await p.waitForTimeout(1300);
+  assert.deepEqual(await p.evaluate(() => [shipDecks.state.d, shipDecks.room?.name]), [0, 'Communications'], 'a tap on the plans during a lift ride went astray');
+  // Two quick taps: the first one's fade ending doesn't hand the controls back while the second is still under way
+  // (a lift ride asked for then is refused, as in any fade).
+  await p.evaluate(async () => { shipDecks.jump(0, 4); await new Promise(r => setTimeout(r, 300)); shipDecks.jump(0, 4); await new Promise(r => setTimeout(r, 300)); shipDecks.ride(2); });
+  await p.waitForTimeout(1400);
+  assert.equal(await p.evaluate(() => shipDecks.state.d), 0, 'the controls came back before the second tap had landed');
   // The sky follows the bridge: holding at Proxima Centauri, under her own name.
   const proxima = await p.evaluate(async () => (await (await import('./js/catalog.js')).loadCatalog()).byName.get('Proxima Centauri'));
   await p.evaluate(i => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: i, ship: { name: 'Calypso', registry: 'NCC-74210' } })), proxima);
