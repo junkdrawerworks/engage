@@ -689,10 +689,11 @@ function step(dt) {
 }
 
 // The console in front of you, if any: in the room you're in, its screen within reach, you on its screen's side and
-// looking at it; of two, the one you look at (consoleAt in js/ship-plan.js).
+// looking at it, some of it on screen; of two, the one you look at (consoleAt in js/ship-plan.js). The one offered now
+// stays offered to the view's very edge.
 let near = null;
 const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
-const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw);
+const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw, { half: halfWide(), keep: near });
 // E with no console in front says why, for a moment, in the prompt's place (and to a screen reader by the status line):
 // to walk up to one, or, in a room with none, that the plans take you to one that does. In a lift its decks are there
 // to press instead. Another E says it again, and a console coming into reach, or another room, puts it away.
@@ -1006,6 +1007,8 @@ function resize() {
   cam.fov = Math.min(90, Math.max(50, 2 * Math.atan(Math.tan(42 * DEG) / cam.aspect) / DEG));
   cam.updateProjectionMatrix();
 }
+// Half the view's width, in radians.
+function halfWide() { return Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect); }
 new ResizeObserver(resize).observe(view);
 resize();
 
@@ -1114,7 +1117,7 @@ window.shipDecks = {
   get maxDt() { return MAX_DT; },
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
   furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]), // what she can't walk through: boxes [x0, z0, x1, z1]
-  get fov() { return 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect) / DEG; }, // the view's width, in degrees
+  get fov() { return 2 * halfWide() / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted

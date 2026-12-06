@@ -202,6 +202,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await frame2();
     assert.equal(await p.evaluate(() => shipDecks.near), id, `at ${x}, ${z} facing ${yaw} the prompt isn't for ${id}`);
   }
+  // And only while some of its screen is on screen: 1.6 m in front of the helm, turned 66 degrees either way (looking at
+  // ops, or the windows) it isn't offered, where it was to 69 degrees; turned 30 it is.
+  const nearTurned = (page, deg) => page.evaluate(([s, deg]) => {
+    const [fx, fz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[s.dir];
+    shipDecks.place(0, s.x + fx * 1.6, s.z + fz * 1.6, Math.atan2(fx, fz) + deg * Math.PI / 180);
+    return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(shipDecks.near))));
+  }, [helm, deg]);
+  for (const [deg, id] of [[66, null], [-66, null], [30, 'bridge']]) assert.equal(await nearTurned(p, deg), id, `on a PC, 1.6 m in front of the helm and turned ${deg} degrees, the prompt is for ${id}`);
   // A room tapped on the plans while the lift's fade is still running takes you to that room: not to the lift's deck at
   // the room's spot, which is crew cabin B's wall for communications.
   await p.evaluate(() => shipDecks.place(0, 16, 9, 0));
@@ -408,6 +416,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await q.evaluate(() => shipDecks.state), rest, 'a thumb resting near the pad’s middle walked her');
   await thumb(46, 1000);
   assert.ok(await q.evaluate(() => shipDecks.state.x) > rest.x + 0.5, 'the pad pushed to its rim didn’t walk her');
+  // A phone's narrower view needs a real turn toward a console: the helm from 1.6 m, turned 60 degrees, is off the screen and
+  // not offered; turned 20, it is.
+  for (const [deg, id] of [[60, null], [-60, null], [20, 'bridge']]) assert.equal(await nearTurned(q, deg), id, `on a phone, 1.6 m in front of the helm and turned ${deg} degrees, the prompt is for ${id}`);
   await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
   await q.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   const open = await q.locator('#prompt-go').boundingBox();

@@ -87,6 +87,31 @@ test('the console you are at is the screen you look at, in reach of its nearest 
   assert.equal(consoleAt([sys, sky], 7, 17.6, 18.3, Math.PI / 2 + 0.25)?.id, 'tonight');
 });
 
+// The prompt offered a console off the screen: 1.6 m in front of the helm and turned 66 degrees away, looking at ops and
+// the windows, it still said Take the helm, on a PC and on a phone. A console is offered only while some of its screen
+// is 3 degrees inside the view's edge, and once offered, to the edge itself. The helm's 1.46 m screen, from 1.6 m in
+// front of its middle, spans 24.6 degrees either side; a PC's view is 84 degrees across (42 either side), and a phone's
+// held upright 61 (30.5).
+test('a console is offered only while its screen is on screen', () => {
+  const helm = { id: 'bridge', x: 43.4, z: 11.5, dir: 'W', len: 1.462, wall: false, room: 1 }, DEG = Math.PI / 180;
+  const x = helm.x - 1.6, z = helm.z, ahead = Math.atan2(-1, 0); // facing its screen, toward the bow
+  const turned = (deg, half, keep = null) => [-1, 1].map(s => consoleAt([helm], 1, x, z, ahead + s * deg * DEG, { half: half * DEG, keep })?.id ?? null);
+  const both = id => [id, id];
+  assert.equal(atConsole(helm, x, z, ahead).seen, 0);
+  assert.ok(Math.abs(atConsole(helm, x, z, ahead + 60 * DEG).seen / DEG - 35.44) < 0.05, `turned 60 degrees its screen's near end is ${atConsole(helm, x, z, ahead + 60 * DEG).seen / DEG} degrees off`);
+  // A PC: turned 30 and 60 degrees either way some of the screen is in view; at 66 none of it is.
+  for (const [deg, id] of [[0, 'bridge'], [30, 'bridge'], [60, 'bridge'], [66, null]]) assert.deepEqual(turned(deg, 42), both(id), `on a PC turned ${deg} degrees`);
+  // A phone held upright: offered at 20 and 45, not at 60.
+  for (const [deg, id] of [[20, 'bridge'], [45, 'bridge'], [60, null]]) assert.deepEqual(turned(deg, 30.5), both(id), `on a phone turned ${deg} degrees`);
+  // At the edge: turned 64.5 degrees (its end 40 degrees off, inside the view's 42 but not 3 degrees in) it isn't
+  // offered afresh, but the helm offered already stays offered.
+  assert.deepEqual(turned(64.5, 42), both(null));
+  assert.deepEqual(turned(64.5, 42, helm), both('bridge'));
+  assert.deepEqual(turned(64.5, 42, { id: 'warp' }), both(null), 'another console offered kept the helm');
+  // With no view given, as before: in reach and within about 70 degrees.
+  assert.deepEqual([66, 72].map(deg => consoleAt([helm], 1, x, z, ahead + deg * DEG)?.id ?? null), ['bridge', null]);
+});
+
 test('you arrive in each room a step inside its door, or where it says, inside the room', () => {
   for (const dk of PLAN) dk.rooms.forEach((r, i) => {
     const s = dk.spawn[i];

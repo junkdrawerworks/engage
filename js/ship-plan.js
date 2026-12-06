@@ -120,7 +120,10 @@ export const FACES = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 // whether it's on a wall) seen from (x, z) looking along yaw, or null when it's out of reach or you're behind it. Its
 // reach is to the nearest point of its screen, not its middle, so a long screen is in reach from its ends: 2.3 m for a
 // desk's, 3 m for a screen on a wall, and you in front of its face by 0.15 m at least. `look` is how nearly ahead that
-// point is (1 straight ahead, 0 square to the side), and `cross` whether the middle of the view crosses the screen.
+// point is (1 straight ahead, 0 square to the side), `cross` whether the middle of the view crosses the screen, and
+// `seen` how far to the side of where you look the nearest part of the screen is, in radians: 0 when the middle of the
+// view crosses it, else the angle to the nearer of its two ends (seen from in front, the way to a point on a straight
+// screen turns one way only as the point runs along it, so its ends bound it).
 export function atConsole(st, x, z, yaw) {
   const [sx, sz] = FACES[st.dir], ax = -sz, az = sx, half = st.len / 2;
   const along = (px, pz) => (px - st.x) * ax + (pz - st.z) * az;
@@ -129,17 +132,25 @@ export function atConsole(st, x, z, yaw) {
   if (d > (st.wall ? 3 : 2.3) || d < 1e-3 || -(dx * sx + dz * sz) < 0.15) return null;
   const [fx, fz] = facing(yaw), toward = fx * sx + fz * sz, out = -((st.x - x) * sx + (st.z - z) * sz); // out: how far in front
   const cross = toward < -1e-9 && Math.abs(along(x + fx * out / -toward, z + fz * out / -toward)) <= half;
-  return { d, look: (dx * fx + dz * fz) / d, cross };
+  const end = s => { const ex = st.x + ax * s * half - x, ez = st.z + az * s * half - z; return Math.acos(Math.max(-1, Math.min(1, (ex * fx + ez * fz) / Math.hypot(ex, ez)))); };
+  return { d, look: (dx * fx + dz * fz) / d, cross, seen: cross ? 0 : Math.min(end(-1), end(1)) };
 }
+// How far to the side a screen's nearest point may be (about 70 degrees), and how far in from the edge of the view some
+// of the screen must show to be offered.
+const LOOK = 0.35, EDGE = 3 * Math.PI / 180;
 // The console you're at, of those in the room you stand in (none through a wall): in reach, its screen's nearest point
-// within about 70 degrees of where you look, and of those the one whose screen the middle of the view crosses, or else
-// the one most nearly ahead.
-export function consoleAt(stations, room, x, z, yaw) {
+// within about 70 degrees of where you look and some of its screen on screen, and of those the one whose screen the
+// middle of the view crosses, or else the one most nearly ahead. `half` is half the view's width (radians): a screen
+// is on screen while some of it is 3 degrees inside the view's edge, and the console offered now (`keep`) stays offered
+// to the edge itself, so it doesn't flicker on and off there. Only side to side: standing at a desk, its screen is
+// below the foot of a PC's view, and still offered.
+export function consoleAt(stations, room, x, z, yaw, { half = Infinity, keep = null } = {}) {
   let best = null, bestAt = null;
+  const most = Math.min(Math.acos(LOOK), half - EDGE);
   for (const st of stations) {
     if (st.room !== room) continue;
     const at = atConsole(st, x, z, yaw);
-    if (!at || at.look < 0.35) continue;
+    if (!at || at.look < LOOK || at.seen > most + (keep && st.id === keep.id ? EDGE : 0)) continue;
     if (!best || at.cross > bestAt.cross || (at.cross === bestAt.cross && at.look > bestAt.look)) { best = st; bestAt = at; }
   }
   return best;
