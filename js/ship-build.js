@@ -222,12 +222,14 @@ export function buildShip(THREE, scene, kit) {
 
     // ---------- Each kind of room ----------
     const F = {
+      // A spine's posts along its walls and the beams across its ceiling, each stopping 1 cm short of the wall line: ending
+      // on it, their ends flickered through the wall into the rooms beside.
       corr(r) {
         for (let x = r.x + 2; x < r.x + r.w - 1; x += 4) {
           const clear = z => !doors.some(d => d.o === 'h' && d.z === z && x > d.x - 1.7 && x < d.x + DOOR + 1.7);
-          if (clear(r.z)) cb(x, r.z + 0.07, 0.34, 0.14, 0, H, '#9aa3ae');
-          if (clear(r.z + r.d)) cb(x, r.z + r.d - 0.07, 0.34, 0.14, 0, H, '#9aa3ae');
-          cb(x, r.z + r.d / 2, 0.3, r.d, H - 0.2, H, '#a6aeb8', 0);
+          if (clear(r.z)) cb(x, r.z + 0.075, 0.34, 0.13, 0, H, '#9aa3ae');
+          if (clear(r.z + r.d)) cb(x, r.z + r.d - 0.075, 0.34, 0.13, 0, H, '#9aa3ae');
+          cb(x, r.z + r.d / 2, 0.3, r.d - 0.02, H - 0.2, H, '#a6aeb8', 0);
         }
         glow(r.x + r.w / 2, r.z + 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
         glow(r.x + r.w / 2, r.z + r.d - 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
@@ -444,12 +446,23 @@ export function buildShip(THREE, scene, kit) {
     // pockets run from 1 to 2 m either side of the door's middle; each jamb's lit strip stands just in front of its
     // pocket (0.98 to 1 m) and each panel, open, just in front of that (`travel`), so no two faces share a plane, where
     // the two would flicker against each other as you walk. Each panel's seam stops just short of its end for the same
-    // reason.
+    // reason. Each pocket is solid as one box 0.24 m deep across the wall, and drawn as two halves: the corridor's in the
+    // doors' grey, the room's in the room's own wall (its skirting, wall, stripe and upper wall), so a cabin's cream wall
+    // runs on round its door rather than standing a dark grey slab either side of it.
     for (const dr of doors) {
-      const v = dr.o === 'v', { cx, cz } = dr, room = rooms[dr.room], acc = T[room.type].s;
+      const v = dr.o === 'v', { cx, cz } = dr, room = rooms[dr.room], t = T[room.type], acc = t.s;
       dr.ax = v ? 'z' : 'x'; dr.open = 0; dr.tgt = 0; dr.travel = 0.97; dr.came = -Infinity; dr.hold = -Infinity;
       for (const s of [-1, 1]) {
-        cb(v ? cx : cx + s * 1.5, v ? cz + s * 1.5 : cz, v ? 0.24 : 1, v ? 1 : 0.24, 0, H, '#5b6470');
+        const lo = Math.min(s, 2 * s), hi = Math.max(s, 2 * s), cor = dr.side * 0.12; // along the line; the corridor's side
+        // A slab of the pocket from `a` to `b` across the line (+ toward x or z), `ya` to `yb` high: drawn to 1 cm short
+        // of its far end, which can lie on the line of a wall across it (at a spine's end, and between two cabins), where
+        // the two faces flickered in that room's corner.
+        const [l0, l1] = s < 0 ? [lo + 0.01, hi] : [lo, hi - 0.01];
+        const slab = (a, b, ya, yb, k) => (v ? A.box(cx + Math.min(a, b), Y + ya, cz + l0, cx + Math.max(a, b), Y + yb, cz + l1, k)
+          : A.box(cx + l0, Y + ya, cz + Math.min(a, b), cx + l1, Y + yb, cz + Math.max(a, b), k));
+        slab(0, cor, 0, H, '#5b6470');
+        for (const [ya, yb, k] of BANDS.wall) slab(0, -cor, ya, yb, t[k]);
+        cols.push(v ? [cx - 0.12, cz + lo, cx + 0.12, cz + hi] : [cx + lo, cz - 0.12, cx + hi, cz + 0.12]);
         glow(v ? cx : cx + s * 0.99, v ? cz + s * 0.99 : cz, v ? 0.26 : 0.02, v ? 0.02 : 0.26, 0, 2.3, acc);
       }
       dr.p = [-1, 1].map(s => {
