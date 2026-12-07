@@ -1028,9 +1028,61 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const heard = await p.evaluate(() => engageHeard.slice());
   assert.ok(heard.includes('lift') && heard.includes('hum'), `a lift ride as the first thing pressed played ${JSON.stringify(heard)}, not the lift and the hum`);
   await p.waitForTimeout(600); // the fade clears
+  // The ride lands to the lift's own doors opening, after the lift.
+  const rode = await p.evaluate(() => engageHeard.slice());
+  assert.ok(rode.indexOf('lift') >= 0 && rode.lastIndexOf('door') > rode.indexOf('lift'), `a ride played ${JSON.stringify(rode)}, not the lift and then its doors`);
   await p.keyboard.press('Numpad3');
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail('3 on the numpad, in a lift, didn’t ride to deck 3'));
+  // A jump from the plans lands to a still room: no door opens behind her with a whoosh (every jump played one, the
+  // door she arrives a step inside of opening as if she had walked through it).
+  await p.waitForTimeout(600);
+  await p.evaluate(() => { engageHeard.length = 0; shipDecks.jump(0, 7); });
+  await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
+  await p.waitForTimeout(600);
+  assert.deepEqual(await p.evaluate(() => engageHeard.filter(n => n === 'door')), [], 'a jump from the plans landed to a door’s whoosh');
   await uc.close();
+}
+
+// The doors open for someone coming to them. Standing in the command spine between the ready room's door and the
+// captain's quarters' (2 m and 2.2 m off, where both opened), neither does. Walking at the ready room's door, it is fully
+// open before she reaches its doorway, at a walk and at a run. And walking into crew cabin A to its bed, its door shuts
+// behind her (every door stood open while she was within 2.7 m of its middle).
+{
+  const c = await browser.newContext({ viewport: { width: 640, height: 480 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const door = (d, room) => p.evaluate(([d, room]) => shipDecks.doors(d).find(x => x.room === room), [d, room]);
+  await p.evaluate(() => shipDecks.place(0, 32, 13, -Math.PI / 2));
+  await p.waitForTimeout(500);
+  for (const room of ['Ready room', 'Captain’s quarters']) assert.deepEqual(await door(0, room), { room, open: 0, target: 0 }, `standing in the spine between two doors, the ${room}’s opened`);
+  await p.locator('#view').focus();
+  for (const run of [false, true]) {
+    await p.evaluate(() => shipDecks.place(0, 32, 14, 0)); // facing the ready room's door, 3 m from its line (z = 11)
+    await p.waitForTimeout(300);
+    if (run) await p.keyboard.down('ShiftLeft');
+    await p.keyboard.down('KeyW');
+    // Each frame: how far she is from the door's line, and how far open it is.
+    const seen = await p.evaluate(() => new Promise(r => {
+      const out = [], t0 = performance.now();
+      const f = () => { const s = shipDecks.state; out.push([s.z - 11, shipDecks.doors(0).find(x => x.room === 'Ready room').open]); if (s.z > 10 && performance.now() - t0 < 5000) requestAnimationFrame(f); else r(out); };
+      requestAnimationFrame(f);
+    }));
+    await p.keyboard.up('KeyW');
+    if (run) await p.keyboard.up('ShiftLeft');
+    const at = seen.find(([a]) => Math.abs(a) <= 0.6);
+    assert.ok(at && at[1] > 0.999, `${run ? 'running' : 'walking'} at the ready room’s door, it was ${at ? at[1].toFixed(2) : '?'} open at its doorway: ${JSON.stringify(seen.map(([a, o]) => [+a.toFixed(2), +o.toFixed(2)]))}`);
+  }
+  await p.evaluate(() => shipDecks.place(1, 6.3, 13.4, 0)); // in the habitat spine, facing crew cabin A's door
+  await p.waitForTimeout(300);
+  await p.keyboard.down('KeyW');
+  await p.waitForFunction(() => shipDecks.state.z < 8.8, null, { timeout: 5000 }).catch(() => {});
+  await p.keyboard.up('KeyW');
+  assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Crew cabin A');
+  await p.waitForTimeout(700);
+  assert.deepEqual(await door(1, 'Crew cabin A'), { room: 'Crew cabin A', open: 0, target: 0 }, 'crew cabin A’s door stayed open with her at its bed');
+  await c.close();
 }
 
 // A spot saved inside the furniture (a stale save, or any save once a seat or a console moves) is settled as the decks

@@ -447,7 +447,7 @@ export function buildShip(THREE, scene, kit) {
     // reason.
     for (const dr of doors) {
       const v = dr.o === 'v', { cx, cz } = dr, room = rooms[dr.room], acc = T[room.type].s;
-      dr.ax = v ? 'z' : 'x'; dr.open = 0; dr.tgt = 0; dr.travel = 0.97;
+      dr.ax = v ? 'z' : 'x'; dr.open = 0; dr.tgt = 0; dr.travel = 0.97; dr.came = -Infinity; dr.hold = -Infinity;
       for (const s of [-1, 1]) {
         cb(v ? cx : cx + s * 1.5, v ? cz + s * 1.5 : cz, v ? 0.24 : 1, v ? 1 : 0.24, 0, H, '#5b6470');
         glow(v ? cx : cx + s * 0.99, v ? cz + s * 0.99 : cz, v ? 0.26 : 0.02, v ? 0.02 : 0.26, 0, 2.3, acc);

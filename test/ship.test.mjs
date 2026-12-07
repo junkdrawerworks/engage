@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt, settle, clearance } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -240,6 +240,31 @@ async function built() {
 // A saved spot inside the furniture (a stale save, or any save once a seat or a console moves) walked her through its
 // wall into the next room, or held her fast. On load it is settled: kept where a body fits, else the nearest spot
 // within a metre in the same room where one does, else that room's arrival spot.
+// A door opens for someone coming to it, and stays open while she stands in its doorway: every door opened for anyone
+// within 2.7 m of its middle, so standing in a spine opened the doors on both sides of it, and a door she never walked
+// through opened behind her on every arrival from the plans.
+test('a door opens for someone coming to it', () => {
+  const ready = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Ready room'); // on the line z = 11, its middle x = 32
+  const bridge = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Bridge'); // on the line x = 36, its middle z = 13
+  assert.deepEqual([ready.o, ready.cx, ready.cz, bridge.o, bridge.cx, bridge.cz], ['h', 32, 11, 'v', 36, 13]);
+  const at = (dr, x, z, dx, dz) => { const w = doorFor(dr, x, z, dx, dz); return [w.near, w.doorway, w.coming]; };
+  assert.deepEqual(at(ready, 32, 13), [true, false, false], 'standing 2 m off it');
+  assert.deepEqual(at(ready, 32, 13, 0, -0.05), [true, false, true], 'walking at it');
+  assert.deepEqual(at(ready, 32, 9, 0, 0.05), [true, false, true], 'walking at it from the room');
+  assert.deepEqual(at(ready, 32, 13, 0, 0.05), [true, false, false], 'walking away from it');
+  assert.deepEqual(at(ready, 32, 13, 0.05, 0), [true, false, false], 'walking past it');
+  assert.deepEqual(at(ready, 31, 13, 0.05, -0.02), [true, false, false], 'heading for the wall past it: across its line 4 m on');
+  assert.deepEqual(at(ready, 33, 12.5, -0.03, -0.03), [true, false, true], 'coming to it slantwise');
+  assert.deepEqual(at(ready, 32.5, 11.4), [true, true, false], 'standing in its doorway');
+  assert.deepEqual(at(ready, 32, 13.3, 0, -0.05), [false, false, false], 'more than 2.2 m off its line');
+  assert.deepEqual(at(ready, 33.4, 12, 0, -0.05), [false, false, false], 'more than 1.3 m along its line from its middle');
+  assert.deepEqual(at(bridge, 34.5, 13.2, 0.05, 0), [true, false, true], 'walking at a door across the spine’s end');
+  assert.deepEqual(at(bridge, 37.4, 13.3), [true, false, false], 'where the bridge’s arrival stands');
+  // Coming, how far she has to go before it must be open (0.8 m off its line), and her step toward it.
+  const w = doorFor(ready, 32, 13, 0, -0.05);
+  assert.ok(Math.abs(w.left - 1.2) < 1e-9 && Math.abs(w.toward - 0.05) < 1e-9);
+});
+
 test('a saved spot is settled where she fits', async () => {
   const cols = (await built()).decks.map(dk => dk.cols), segs = PLAN.map(wallSegments);
   const room = s => PLAN[s.d].rooms[PLAN[s.d].cell(Math.floor(s.x), Math.floor(s.z))]?.name;

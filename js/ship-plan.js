@@ -113,6 +113,22 @@ export function yawToward(dx, dz) { return Math.atan2(-dx, -dz); }
 // The way a yaw looks, as [dx, dz].
 export function facing(yaw) { return [-Math.sin(yaw), -Math.cos(yaw)]; }
 
+// ---------- Doors ----------
+
+// A door, for her at (x, z) having just stepped (dx, dz): whether it is `near` (within 1.3 m of its middle along its
+// line and 2.2 m of the line on either side), whether she stands in its doorway (near, and within 0.6 m of the line),
+// and whether she is `coming` to it: near, stepping toward the line on a heading that crosses it within 1.3 m of its
+// middle (not walking past it, nor standing before it). It opens for someone coming to it and stays open while she is in
+// the doorway. Coming, `toward` is her step toward the line and `left` how far she still has to come before it must be
+// fully open (0.8 m from the line), so it can keep pace with her however fast she comes.
+export function doorFor(dr, x, z, dx = 0, dz = 0) {
+  const v = dr.o === 'v', across = v ? x - dr.cx : z - dr.cz, along = v ? z - dr.cz : x - dr.cx, a = Math.abs(across);
+  const near = Math.abs(along) <= 1.3 && a <= 2.2;
+  const toward = -Math.sign(across) * (v ? dx : dz);
+  const coming = near && toward > 1e-6 && Math.abs(along + (v ? dz : dx) * a / toward) <= 1.3;
+  return { near, doorway: near && a <= 0.6, coming, toward: coming ? toward : 0, left: a - 0.8 };
+}
+
 // ---------- At a console ----------
 
 // The way each console's screen faces, toward whoever stands at it.

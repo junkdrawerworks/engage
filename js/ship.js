@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -670,16 +670,48 @@ function setDeck(d) {
   if (sheet !== d) drawPlan(d);
   curRoom = -1;
 }
+// The doors: each opens for her as she comes to it, and stays open while she stands in its doorway (doorFor in
+// js/ship-plan.js); with a whoosh only as it starts to open from shut. `came` is when she last came to it, so a step's
+// pause doesn't shut it in her face; `hold` keeps the lift's doors open a moment after a ride. A move settles the doors
+// of the deck she lands on at once and silently, so a jump arrives to a still room: none opens behind her.
+const panels = dr => dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * dr.travel; });
+function settleDoors(d) {
+  for (const dr of ship.decks[d].doors) {
+    dr.tgt = dr.open = doorFor(dr, P.x, P.z).doorway ? 1 : 0;
+    dr.came = -Infinity; dr.hold = -Infinity;
+    panels(dr);
+  }
+}
+function moveDoors(dt, dx, dz) {
+  for (const dr of ship.decks[P.d].doors) {
+    const w = doorFor(dr, P.x, P.z, dx, dz);
+    if (w.coming) dr.came = t;
+    const tg = (w.near && (w.doorway || t - dr.came < 0.3)) || t < dr.hold ? 1 : 0;
+    if (tg && !dr.tgt && dr.open < 0.05 && ready) sound.door();
+    dr.tgt = tg;
+    // At its own pace, or faster as she comes, to be fully open by the time she is 0.8 m from it: at a run too.
+    let rate = dt * 3.2;
+    if (tg && w.coming) rate = Math.max(rate, w.left > w.toward ? (1 - dr.open) * w.toward / w.left : 1);
+    dr.open += Math.sign(tg - dr.open) * Math.min(Math.abs(tg - dr.open), rate);
+    panels(dr);
+  }
+}
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
-  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); updateHere(false, true); save(); });
+  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); updateHere(false, true); save(); });
 }
+// A ride's doors open on the deck it comes to, with their whoosh (the lift's own: they are held open a moment).
 function ride(d) {
   if (fading) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
   if (d === P.d) return;
   sound.start(); // a ride may be the first thing pressed: the hum comes up with the lift
   sound.lift(d > P.d);
-  transit(() => { setDeck(d); updateHere(false, true); save(); }, 650);
+  transit(() => {
+    setDeck(d); settleDoors(d);
+    const lift = ship.decks[d].doors.find(dr => PLAN[d].rooms[dr.room].type === 'lift');
+    if (lift) lift.hold = t + 1.5;
+    updateHere(false, true); save();
+  }, 650);
 }
 function step(dt) {
   const k = keys;
@@ -1066,19 +1098,13 @@ function redrawMoving(t, all = false) {
 function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
+  const x0 = P.x, z0 = P.z;
   const walked = fading || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
   // Her eye bobs as she walks, easing in and out over about 0.15 s so a stop settles; with Reduce motion it doesn't.
   bobAmp = still.matches ? 0 : Math.max(0, Math.min(1, bobAmp + (walked ? dt : -dt) / 0.15));
   updateHere();
-  const deck = ship.decks[P.d];
-  for (const dr of deck.doors) {
-    const d = Math.hypot(P.x - dr.cx, P.z - dr.cz), tg = d < 2.7 ? 1 : 0;
-    if (tg && !dr.tgt && ready) sound.door();
-    dr.tgt = tg;
-    dr.open += Math.sign(tg - dr.open) * Math.min(Math.abs(tg - dr.open), dt * 3.2);
-    dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * dr.travel; });
-  }
+  moveDoors(dt, P.x - x0, P.z - z0);
   // With Reduce motion everything aboard holds still: the hologram, the warp core's plasma, the pads, the planet below
   // and the moving screens (drawn once, at a moment's values).
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
@@ -1097,6 +1123,7 @@ function loop(now) {
 // ---------- Start ----------
 outsideSaid = saidBeforeStars();
 setDeck(P.d);
+settleDoors(P.d);
 drawPlan(P.d);
 updateHere(true);
 hint();
@@ -1147,7 +1174,9 @@ window.shipDecks = {
   jump, ride,
   // Where a point aboard (x, height above deck 1, z) is on the screen, from her eye now.
   project(x, y, z) { placeCam(); cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
-  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); updateHere(true); },
+  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); updateHere(true); },
+  // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
+  doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
