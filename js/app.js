@@ -181,7 +181,7 @@ function showSettings() {
 function shipSaid() {
   $('ship-said').textContent = state.ship
     ? `The rooms speak of her as the ${withRegistry(state.ship)}.`
-    : 'Name her, and the Kobayashi Maru’s briefing, first contact, the captain’s log and your lane on the warp scale will use it.';
+    : 'Name her, and the Kobayashi Maru’s briefing, first contact, the captain’s log, your lane on the warp scale and the decks’ plans will use it.';
 }
 
 // The quiet line on the arrival log and the captain's log when the last save didn't work.

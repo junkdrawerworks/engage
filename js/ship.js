@@ -6,7 +6,7 @@
 /* global THREE */
 import { setUpRoom, typing, cardOpen } from './room.js';
 import { keep, unkept, watch } from './store.js';
-import { readShip, withRegistry } from './myship.js';
+import { readShip, withRegistry, fullName } from './myship.js';
 import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
@@ -588,10 +588,12 @@ new ResizeObserver(() => { const w = $('plan').clientWidth; if (w && Math.abs(w 
 // Every setting changed (the sound with M among them) sets the text size again: only a new one draws the sheet again.
 new MutationObserver(ms => { if (ms.some(m => m.oldValue !== document.documentElement.getAttribute('data-text'))) drawPlan(sheet); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'], attributeOldValue: true });
-// The plans' title block. Unnamed, the Vessel row says where to name her, the bridge a link to it (the row written as
-// HTML apart from the others, whose words are escaped).
+// The plans' title block, and the header's line over The decks: her name where she has one. Unnamed, the Vessel row
+// says where to name her, the bridge a link to it (the row written as HTML apart from the others, whose words are
+// escaped).
 function block() {
   const ship = outside.ship;
+  $('ship-eyebrow').textContent = `Engage · ${ship ? fullName(ship) : 'Your ship'}`;
   const rows = [
     ['Class', 'Lodestar'],
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],

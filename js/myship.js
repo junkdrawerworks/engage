@@ -1,7 +1,7 @@
 // Your ship's name and registry, set in Bridge settings and kept with the bridge's save (engage.v1, as `ship`). The
-// rooms that speak of your ship read it from there: the Kobayashi Maru's briefing, first contact's, the captain's log
-// and your lane on the warp scale. A ship with no name is spoken of as before ("a starship", "your bow"). Pure but
-// for readShip(); checked by test/voyage.test.mjs.
+// rooms that speak of your ship read it from there: the Kobayashi Maru's briefing, first contact's, the captain's log,
+// your lane on the warp scale and the decks' plans (and their header). A ship with no name is spoken of as before ("a
+// starship", "your bow"). Pure but for readShip(); checked by test/voyage.test.mjs.
 
 // A name as typed, tidied: letters, numbers, spaces and a few marks, at most 30 characters. '' for none. A prefix
 // typed in small letters is put in capitals: a phone's keyboard makes "uss enterprise" "Uss Enterprise", and that

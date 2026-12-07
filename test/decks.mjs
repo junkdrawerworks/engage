@@ -303,6 +303,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Proxima b below, Proxima Centauri off the bow\.$/);
   assert.deepEqual(await p.evaluate(() => [shipDecks.outside.star, shipDecks.outside.planet]), ['Proxima Centauri', 'Proxima b']);
   assert.match(await p.locator('#block').innerText(), /USS Calypso, NCC-74210/);
+  assert.equal(await p.locator('#ship-eyebrow').textContent(), 'Engage · USS Calypso', 'the header doesn’t name her');
   assert.match(await p.locator('#block').innerText(), /Holding at Proxima Centauri, above Proxima b/);
   // Her star lights the cabins in its own colour: a red dwarf's light is redder than the Sun's.
   assert.deepEqual(await p.evaluate(() => shipDecks.sunlight), { intensity: 0.25, color: proximaColour }, 'Proxima Centauri lights the cabins in another colour');
@@ -340,6 +341,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a save that doesn’t move her blanked the planet');
   assert.deepEqual(await made(), [skies0, paints0], 'a save that doesn’t move her made the sky again');
   assert.match(await p.locator('#block').innerText(), /USS Endeavour, NCC-71805/);
+  assert.equal(await p.locator('#ship-eyebrow').textContent(), 'Engage · USS Endeavour', 'the header doesn’t follow a new name');
   for (const yaw of [2.2, Math.atan2(toProxima[1], toProxima[0])]) {
     await bridgeSaves({ yaw });
     assert.equal(await p.evaluate(() => shipDecks.planetShown), true, 'a turn of her bow blanked the planet');
