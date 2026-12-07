@@ -166,12 +166,25 @@ export function buildShip(THREE, scene, kit) {
       const mesh = wall ? plane(cx, y, cz, len, h, dir, kit.station(id, len / h, h)) : con(cx, cz, len, dir, null, kit.station(id, 2 * len, 0.43));
       stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh });
     };
+    // A chair facing `dir`: a seat on a post (solid) and a back behind it. The captain's (`big`) is wider, with arms; its
+    // back is a dark shell with the chair's colour as a cushion on the seat side and a headrest above it in a dark rim,
+    // and its seat has a cushion a shade lighter than the seat (from behind, its back was one flat board of the chair's
+    // colour filling the view).
     const chair = (cx, cz, dir, k = '#3b4a63', big = 0) => {
       const [fx, fz] = DIRS[dir], s = big ? 0.72 : 0.5;
+      // A part `u` m toward the chair's front from its middle, `w` across it and `d` front to back.
+      const part = (u, w, d, ya, yb, c, solid = 0) => cb(cx + fx * u, cz + fz * u, fx ? d : w, fz ? d : w, ya, yb, c, solid);
       cb(cx, cz, 0.12, 0.12, 0, 0.42, '#22272e', 0);
-      cb(cx, cz, s, s, 0.42, 0.52, k);
-      cb(cx - fx * (s / 2 - 0.04), cz - fz * (s / 2 - 0.04), fx ? 0.08 : s, fz ? 0.08 : s, 0.52, big ? 1.3 : 0.98, k, 0);
-      if (big) for (const g of [-1, 1]) cb(cx + (fz ? g * (s / 2 + 0.06) : 0), cz + (fx ? g * (s / 2 + 0.06) : 0), fx ? s * 0.85 : 0.12, fz ? s * 0.85 : 0.12, 0.52, 0.68, '#262b31', 0);
+      part(0, s, s, 0.42, 0.52, k, 1);
+      if (!big) { part(0.04 - s / 2, s, 0.08, 0.52, 0.98, k); return; }
+      const shell = '#232a36', back = 0.07 - s / 2, face = 0.14 - s / 2; // the shell 0.14 thick at the back, and its front
+      part((face + s / 2 - 0.02) / 2, s - 0.1, s / 2 - face - 0.02, 0.52, 0.58, col(k).lerp(col('#ffffff'), 0.1));
+      part(back, s, 0.14, 0.52, 1.16, shell);
+      part(face + 0.005, 0.6, 0.05, 0.58, 1.1, k); // 3 cm proud of the shell, its other 2 cm in it
+      part(back - 0.01, 0.16, 0.08, 1.14, 1.2, shell);
+      part(back, 0.44, 0.14, 1.18, 1.38, shell);
+      part(face + 0.005, 0.36, 0.05, 1.21, 1.35, k);
+      for (const g of [-1, 1]) cb(cx + (fz ? g * (s / 2 + 0.06) : 0), cz + (fx ? g * (s / 2 + 0.06) : 0), fx ? s * 0.85 : 0.12, fz ? s * 0.85 : 0.12, 0.52, 0.68, '#262b31', 0);
     };
     const table = (cx, cz, w, d, k, h = 0.74) => { cb(cx, cz, w, d, h - 0.05, h, k); cb(cx, cz, 0.24, 0.24, 0, h - 0.05, '#2b3139', 0); };
     const stool = (cx, cz, k = '#2f343b') => cb(cx, cz, 0.36, 0.36, 0, 0.46, k);
@@ -382,7 +395,9 @@ export function buildShip(THREE, scene, kit) {
         rail.rotation.x = Math.PI / 2;
         for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; cyl(cx + Math.cos(a) * 2, cz + Math.sin(a) * 2, 0.035, 0, 1, '#8a7a5a', 0); }
         cols.push([cx - 2.05, cz - 2.05, cx + 2.05, cz + 2.05]);
-        floorRing(cx, cz, 4.7, RS);
+        // A round line on the floor round the round core and its rail (a square one, the shape it collides as, read wrong).
+        const line = add(new THREE.Mesh(new THREE.RingGeometry(2.3, 2.36, 96), BM(RS)), cx, 0.008, cz);
+        line.rotation.x = -Math.PI / 2;
         cb(x0 + 3.4, z0 + 3.6, 2.6, 1.4, 0, 0.9, '#2b323c'); scr(x0 + 3.4, 0.91, z0 + 3.6, 2.3, 1.15, 'S', 'map', Math.PI / 2);
         station(cx, z0 + 0.42, 3, 'S', 'engineering'); station(cx + 4.5, z0 + 0.42, 2.4, 'S', 'warp');
         con(x0 + r.w - 0.42, cz - 3, 3, 'W', 'nav'); con(x0 + r.w - 0.42, cz + 3, 3, 'W', 'sys');
