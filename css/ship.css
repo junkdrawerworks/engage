@@ -194,3 +194,4 @@
 .block dt { color: var(--muted); border-right: var(--bw) solid var(--line); font: 600 calc(11 * var(--px))/1.6 var(--display); letter-spacing: 0.12em; text-transform: uppercase; }
 .block dt:last-of-type, .block dd:last-of-type { border-bottom: 0; }
 .block a { color: var(--cyan); }
+.block .reg { white-space: nowrap; } /* her registry whole: NCC-1974 doesn't break at its hyphen */

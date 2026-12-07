@@ -3,8 +3,8 @@
 // link to it on the bridge (the round buttons, and the warp scale under the warp slider), or null for a room the
 // bridge reaches from the captain's log instead (the system view and the away team, from a star's planets; subspace
 // radio, from a star's line about Earth's broadcasts, and from Set course; astrometrics, from a star's own line and the log's chart; the
-// distress call, the temporal observatory, the long way home, main engineering and the shipyard (and from the warp
-// scale), from this list alone until the
+// decks, the distress call, the temporal observatory, the long way home, main engineering and the shipyard (and from
+// the warp scale), from this list alone until the
 // bridge's round buttons are settled; the Prime Directive, from this list and the Kobayashi Maru's briefing); `icon`
 // is the inside of that button's 24 × 24 drawing, so the list shows the same picture as the button. The decks walk the
 // whole ship, and every other room has a console aboard (js/ship-plan.js). Pure, checked by

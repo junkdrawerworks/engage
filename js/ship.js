@@ -599,7 +599,10 @@ function block() {
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
     ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
   ];
-  const vessel = ship ? esc(withRegistry(ship)) : 'Unnamed: name her on <a href="./">the bridge</a>, in Bridge settings';
+  // Her registry is kept whole on one line: at the largest text on a phone it broke at its hyphen.
+  const named = ship && withRegistry(ship), cut = ship?.registry ? named.lastIndexOf(', ') + 2 : -1;
+  const vessel = !ship ? 'Unnamed: name her on <a href="./">the bridge</a>, in Bridge settings'
+    : cut > 1 ? `${esc(named.slice(0, cut))}<span class="reg">${esc(named.slice(cut))}</span>` : esc(named);
   $('block').innerHTML = `<dt>Vessel</dt><dd>${vessel}</dd>` + rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

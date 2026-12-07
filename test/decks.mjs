@@ -744,6 +744,12 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.goto(base + 'ship.html');
     await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
     await check(p, `at ${w} px, ${text} text`, text === 'largest' ? 14 : 11);
+    if (w === 390 && text === 'largest') {
+      // Her registry stays whole in the title block: at this size the Vessel row broke after "NCC-".
+      await p.evaluate(() => { localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, ship: { name: 'Constellation', registry: 'NCC-1974' } })); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); });
+      await p.waitForFunction(() => document.getElementById('block').innerText.includes('Constellation'), null, { timeout: 5000 });
+      assert.deepEqual(await p.evaluate(() => { const r = document.querySelector('#block .reg'); return r && [r.textContent, r.getClientRects().length]; }), ['NCC-1974', 1], 'her registry breaks across two lines');
+    }
     if (w === 1280 && text === 'standard') {
       await p.evaluate(() => { localStorage.setItem('engage.prefs', JSON.stringify({ text: 'largest' })); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); });
       await p.waitForFunction(() => document.documentElement.dataset.text === 'largest');
