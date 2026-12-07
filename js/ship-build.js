@@ -281,7 +281,7 @@ export function buildShip(THREE, scene, kit) {
       comms(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2;
         cb(cx, z0 + 0.04, 6.6, 0.08, 0.85, 2.65, '#121820', 0);
-        scr(cx, 1.75, z0 + 0.09, 6.2, 1.55, 'S', 'sci');
+        scr(cx, 1.75, z0 + 0.09, 6.2, 1.55, 'S', 'comms');
         station(cx - 2, z0 + 2.3, 2.2, 'S', 'radio'); chair(cx - 2, z0 + 3.15, 'N');
         station(cx + 2, z0 + 2.3, 2.2, 'S', 'contact'); chair(cx + 2, z0 + 3.15, 'N');
         station(x0 + r.w - 0.42, z0 + 4.2, 1.8, 'W', 'distress');
@@ -336,7 +336,7 @@ export function buildShip(THREE, scene, kit) {
         const winN = cell(r.x, r.z - 1) < 0, zf = winN ? r.z : r.z + r.d, s = winN ? 1 : -1, zd = winN ? r.z + r.d : r.z;
         bed(r.x + 0.05, zf + s * 0.08, r.x + 1.5, zf + s * 2.2, winN ? 'N' : 'S');
         box(r.x + r.w - 0.7, zf + s * 0.85, r.x + r.w - 0.05, zf + s * 2.15, 0.7, 0.76, '#7a6450');
-        scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', 'sys');
+        scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', 'cabin');
         chair(r.x + r.w - 1.1, zf + s * 1.5, 'E', '#5d4f78');
         box(r.x + 0.05, zd - s * 0.05, r.x + 0.65, zd - s * 0.65, 0, 2, '#b9ad9c');
         cb(r.x + r.w / 2 + 0.3, r.z + r.d / 2, 1.8, 1.3, 0, 0.012, '#6a5a8a', 0);
@@ -348,7 +348,7 @@ export function buildShip(THREE, scene, kit) {
           const x = x0 + 2 + k * 3;
           cb(x, z0 + 1.6, 0.95, 2.05, 0, 0.6, '#cfd6dd'); cb(x, z0 + 1.65, 0.82, 1.85, 0.6, 0.7, '#9fc3d8', 0);
           glow(x, z0 + 2.64, 0.9, 0.02, 0.28, 0.32, RS);
-          cb(x, z0 + 0.05, 0.9, 0.1, 1.25, 2.05, '#1a2129', 0); scr(x, 1.65, z0 + 0.11, 0.76, 0.46, 'S', 'med');
+          cb(x, z0 + 0.05, 0.9, 0.1, 1.25, 2.05, '#1a2129', 0); scr(x, 1.65, z0 + 0.11, 0.76, 0.46, 'S', `bed${k + 1}`);
         }
         add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.42, 0.08, 32), BM('#ffffff')), x0 + 5, 2.45, z0 + 1.6);
         cb(x0 + 5, z0 + 1.6, 0.06, 0.06, 2.49, H, '#9aa6b1', 0);

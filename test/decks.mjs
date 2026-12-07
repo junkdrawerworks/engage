@@ -1085,6 +1085,52 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// The screens suit their rooms. Communications' 6.2 m wall listens on subspace, a channel for each of the last stars in
+// the log with how far it is (it showed a spectral scan); each cabin's desk, the captain's too, shows her name, off duty
+// and the log's last stardate (each showed the ship's systems); the medbay's three empty biobeds each show their number,
+// ready, over a flat line (one heart beat in step over all three), and the doctor's desk keeps the beat. The moving
+// screens of different shapes each move at a moment of their own (the bridge's systems consoles moved in step). And each
+// door's sign has its room's name as large as fits, not squeezed into it (Observation lounge was 419 px squeezed into 350).
+{
+  const c = await browser.newContext({ viewport: { width: 640, height: 480 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(() => {
+    window.drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      window.drawn.push({ text: String(text), font: this.font, max: rest[0] ?? null, width: this.measureText(String(text)).width });
+      return fill.call(this, text, x, y, ...rest);
+    };
+  });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const screens = await p.evaluate(() => shipDecks.screens());
+  const where = kind => screens.filter(s => s.shows === kind).map(s => [s.deck, +s.w.toFixed(2)]);
+  assert.deepEqual(where('comms'), [[0, 6.2]], 'communications’ wall doesn’t listen on subspace');
+  assert.deepEqual(where('cabin'), [[0, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
+  assert.deepEqual(['bed1', 'bed2', 'bed3', 'med'].map(where), [[[1, 0.76]], [[1, 0.76]], [[1, 0.76]], [[1, 0.7]]], 'the biobeds and the doctor’s desk show something else');
+  const bridgeSys = screens.filter(s => s.shows === 'sys' && s.deck === 0 && s.x > 36);
+  assert.equal(bridgeSys.length, 3);
+  for (const a of bridgeSys) for (const b of bridgeSys) assert.equal(a.phase === b.phase, a.picture[0] === b.picture[0], `the bridge’s systems screens ${a.picture[0]} and ${b.picture[0]} wide move ${a.phase === b.phase ? 'in step' : 'apart'}`);
+  // What the screens say, with a log: Proxima Centauri and then Vega visited, home at Sol now.
+  const [proxima, vega] = await p.evaluate(async () => { const c = await (await import('./js/catalog.js')).loadCatalog(); return ['Proxima Centauri', 'Vega'].map(n => c.byName.get(n)); });
+  await p.evaluate(([proxima, vega]) => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, log: [{ star: vega, stardate: '2026.512', sections: [] }, { star: proxima, stardate: '2026.401', sections: [] }] })), [proxima, vega]);
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => document.fonts.ready);
+  await p.evaluate(() => shipDecks.place(0, 9, 9.5, 0)); // in communications, facing its wall
+  await p.waitForTimeout(600);
+  const drawn = await p.evaluate(() => window.drawn);
+  const texts = new Set(drawn.map(d => d.text));
+  for (const t of ['SUBSPACE', 'Vega', '25 light years', 'Proxima Centauri', '4.2 light years', 'LISTENING', 'YOUR SHIP', 'Off duty', 'Stardate 2026.512', 'BIOBED 1', 'BIOBED 2', 'BIOBED 3', 'Ready', 'BIOBED', 'Monitor']) assert.ok(texts.has(t), `no screen says ${t}`);
+  const sign = drawn.filter(d => d.text === 'Observation lounge').pop(), px = +sign.font.match(/([\d.]+)px/)[1];
+  assert.ok(sign.max === null && px < 46 && sign.width <= 350.5, `Observation lounge’s sign is ${sign.width.toFixed(0)} px wide at ${px} px${sign.max ? `, squeezed into ${sign.max}` : ''}`);
+  const short = drawn.filter(d => d.text === 'Gym').pop();
+  assert.ok(short.max === null && /^600 46(\.0)?px/.test(short.font), `a short name’s sign is drawn at ${short.font}`);
+  await c.close();
+}
+
 // A spot saved inside the furniture (a stale save, or any save once a seat or a console moves) is settled as the decks
 // open: in the ready room clear of The long way home's desk, where W walked her through its wall into the briefing
 // room, and at the transporter room's arrival spot rather than the middle of its platform, where she was held fast.

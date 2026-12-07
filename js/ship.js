@@ -11,7 +11,7 @@ import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
-import { AU_PER_PC } from './physics.js';
+import { AU_PER_PC, LY_PER_PC } from './physics.js';
 import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
@@ -177,6 +177,29 @@ const DRAW = {
     if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110, w - 44); g.fillText('is written here.', 22, 134); return; }
     rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starTitle(e.star), 140, y, w - 162); });
   },
+  // Communications' wall: subspace, at the star she holds at, a channel for each of the last stars in the log (how far
+  // each is from her, and listening), over a slow trace of what comes in.
+  comms(g, w, h, t) {
+    frame(g, w, h, 'Subspace', starTitle(outside.at));
+    g.strokeStyle = 'rgba(134, 216, 255, 0.35)'; g.lineWidth = 2; g.beginPath();
+    for (let x = 22; x < w - 22; x += 3) { const u = x / 90 + t * 0.35, y = 176 + 26 * Math.sin(u) * Math.sin(u * 0.29 + 1.3) + 7 * Math.sin(u * 2.7 - t * 0.6); if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.stroke();
+    const stars = channels(), right = Math.min(w - 22, 760);
+    if (!stars.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('No stars in the log yet. Each one she reaches is listened for here.', 22, 110, w - 44); return; }
+    stars.forEach(([name, ly], i) => {
+      const y = 108 + i * 36;
+      g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(name, 22, y, right * 0.5 - 30);
+      g.fillStyle = C.cyan; g.font = `17px ${BODY}`; g.fillText(ly, right * 0.5, y, right * 0.3 - 20);
+      g.fillStyle = C.green; g.font = `600 15px ${DISPLAY}`; g.fillText('LISTENING', right * 0.8, y, right * 0.2);
+    });
+  },
+  // A cabin's desk, the captain's too: her name, off duty, and the stardate of the log's last entry.
+  cabin(g, w, h) {
+    frame(g, w, h, shipTitle(), 'Off duty');
+    const last = outside.log[0];
+    g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText('Captain’s log, last entry', 22, 122, w - 44);
+    g.fillStyle = C.text; g.font = `600 30px ${DISPLAY}`; g.fillText(last ? `Stardate ${last.stardate}` : 'None yet', 22, 162, w - 44);
+  },
   // A fabrication printer's little upright screen: the job, a bar and how far along.
   print(g, w, h) {
     frame(g, w, h, 'Printing', 'Hull bracket');
@@ -186,9 +209,34 @@ const DRAW = {
     g.fillStyle = C.text; g.font = `600 40px ${DISPLAY}`; g.fillText('64%', 22, 214);
   },
 };
-// The screens that move (the systems' bars, the spectral trace, the biobed's beat), redrawn every 0.15 s while they
-// are in view on the deck you're on.
-const MOVING = new Set(['sys', 'sci', 'med']);
+// The medbay's three biobeds, empty: each its number, ready, over a flat line (the doctor's desk keeps the beat).
+for (const n of [1, 2, 3]) {
+  DRAW[`bed${n}`] = (g, w, h) => {
+    frame(g, w, h, `Biobed ${n}`, 'Ready');
+    g.strokeStyle = 'rgba(79, 209, 165, 0.6)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(22, 160); g.lineTo(w - 22, 160); g.stroke();
+  };
+}
+// The channels on communications' wall: the last stars in the log other than hers, newest first, each with how far it
+// is from her in light years ('…' until the stars are charted).
+function channels() {
+  const out = [];
+  for (const e of outside.log) {
+    if (out.length === 4) break;
+    if (e.star === outside.at || out.some(c => c.star === e.star)) continue;
+    out.push({ star: e.star });
+  }
+  return out.map(({ star }) => {
+    if (!cat) return [starTitle(star), '…'];
+    const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]], a = P(outside.at), b = P(star);
+    const ly = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * LY_PER_PC;
+    return [starTitle(star), `${ly < 10 ? ly.toFixed(1) : Math.round(ly).toLocaleString('en')} light years`];
+  });
+}
+// The screens that move (the systems' bars, the spectral trace, the biobed's beat, the subspace trace), redrawn every
+// 0.15 s while they are in view on the deck you're on, each at a moment of its own (its canvas's `phase`, from its
+// key), so the bridge's systems consoles of different lengths don't move in step.
+const MOVING = new Set(['sys', 'sci', 'med', 'comms']);
+const phaseOf = key => { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 10; };
 // Every screen is drawn at its own shape, in a space 256 tall and 256 × its width ÷ height wide, into a canvas a power
 // of two each way (so it keeps its mipmaps and reads cleanly from across a room on any graphics card), and mapped back
 // to that shape on the screen. Screens of nearly one shape share a canvas: the shape is rounded to a quarter below 3:1
@@ -196,21 +244,21 @@ const MOVING = new Set(['sys', 'sci', 'med']);
 // the lift's, the tables') are drawn twice as fine. The moving ones are sent to the graphics card each time they move,
 // which costs more than by the pixel past half a megabyte, so they keep the 512 × 256 canvas every screen had.
 const shapeOf = a => (a < 3 ? Math.max(0.5, Math.round(a * 4) / 4) : Math.round(a * 2) / 2);
-function screenCanvas(kind, aspect, fine) {
+function screenCanvas(kind, aspect, fine, key = '') {
   const a = shapeOf(aspect), w = 256 * a, s = fine ? 2 : 1, across = MOVING.has(kind) ? 512 : 2 ** Math.ceil(Math.log2(w * s * 0.75));
   const c = canvas(Math.min(2048, across), 256 * s), tex = new THREE.CanvasTexture(c);
   tex.anisotropy = 4;
-  return { kind, a, w, c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }), meshes: [] };
+  return { kind, a, w, c, g: c.getContext('2d'), tex, mat: new THREE.MeshBasicMaterial({ map: tex }), meshes: [], phase: MOVING.has(kind) ? phaseOf(key) : 0 };
 }
 const SCR = new Map(); // `${kind} ${shape} ${scale}` -> its canvas and material, and its meshes on each deck
 function screenMat(kind, aspect = 2, tall = 0.43) {
   const fine = tall >= 0.8 && !MOVING.has(kind), key = `${kind} ${shapeOf(aspect)} ${fine ? 2 : 1}`;
-  if (!SCR.has(key)) { SCR.set(key, screenCanvas(kind, aspect, fine)); redraw(SCR.get(key)); }
+  if (!SCR.has(key)) { SCR.set(key, screenCanvas(kind, aspect, fine, key)); redraw(SCR.get(key)); }
   return SCR.get(key).mat;
 }
 // A screen that can't draw says so in the console and stays as it was, rather than stopping the decks.
 const redraw = (s, t = 0) => {
-  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t); } catch (e) { console.error(e); }
+  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t + s.phase); } catch (e) { console.error(e); }
   s.tex.needsUpdate = true;
 };
 const redrawKind = (k, t = 0) => { for (const s of SCR.values()) if (s.kind === k) redraw(s, t); };
@@ -282,7 +330,9 @@ function signMat(no, name) {
   const c = canvas(512, 128), g = c.getContext('2d'), tex = new THREE.CanvasTexture(c);
   const draw = () => {
     g.fillStyle = C.deep; g.fillRect(0, 0, 512, 128); g.fillStyle = C.amber; g.fillRect(0, 0, 10, 128);
-    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = C.text; g.font = `600 46px ${DISPLAY}`; g.fillText(name, 34, 66, 350);
+    // The room's name as large as fits in 350 px, up to 46 (squeezed to fit, a long one read as slanted).
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = C.text; g.font = `600 46px ${DISPLAY}`;
+    g.font = `600 ${(46 * Math.min(1, 350 / g.measureText(name).width)).toFixed(1)}px ${DISPLAY}`; g.fillText(name, 34, 66);
     g.textAlign = 'right'; g.fillStyle = C.amber; g.font = `600 32px ${DISPLAY}`; g.fillText(no, 490, 66); g.textAlign = 'left';
     tex.needsUpdate = true;
   };
@@ -439,7 +489,7 @@ function buildSky() {
   } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
   updateHere(true);
   block();
-  redrawKind('nav'); redrawKind('log'); redrawKind('sci', screenT());
+  redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('sci', screenT()); redrawKind('comms', screenT());
   // The console in front of you shows its link afresh, for where she is now.
   if (near) { const st = near; near = null; showPrompt(st); }
 }
@@ -1157,7 +1207,7 @@ watch(BRIDGE, () => {
   if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
   const f = skyFrom, o = outside;
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
-  else { block(); redrawKind('nav'); redrawKind('log'); }
+  else { block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
   redrawKind('map');
 });
 // The screens' words wait for Engage's own fonts.
@@ -1192,10 +1242,10 @@ window.shipDecks = {
   get skies() { return skies; }, // skies made, and planets painted, since the page opened
   get paints() { return paints; },
   // Every screen aboard: its deck, what it shows, its plane's width and height (m), the shape its picture is drawn at
-  // (256 tall) and its canvas's size.
+  // (256 tall), its canvas's size, the moment of its own a moving one is drawn at (s ahead), and where it is.
   screens() {
     const all = new Map([...SCR.values(), ...stationTex.values()].map(s => [s.mat, s])), out = [];
-    ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height] }); }));
+    ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height], phase: s.phase || 0, x: o.position.x, z: o.position.z }); }));
     return out;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
