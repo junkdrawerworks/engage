@@ -1000,6 +1000,13 @@ padEl.hidden = !coarse || !ren;
 // on the view or the pad, or within a second of the browser taking the touch from it, is a slip: she stays where she is
 // (the house kit's js/edge-guard.js, which holds one history entry for a slip in that time and none otherwise).
 if (coarse && ren) guardEdges({ surfaces: [cv, padEl] });
+// Leaving for a room with a thumb still on the pad (Open tapped with the other) or a finger still looking: a browser
+// that keeps the page for Back would bring it back with that finger held, walking her by herself and holding the guard's
+// entry. They are let go as the page is left, as when the browser takes a touch from it.
+addEventListener('pagehide', () => {
+  if (padId !== null) padEl.dispatchEvent(new PointerEvent('pointercancel', { pointerId: padId }));
+  if (drag) cv.dispatchEvent(new PointerEvent('pointercancel', { pointerId: drag.id }));
+});
 // On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC.
 $('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }));
 // What sits under the row along the top of the view sits under it however tall it is (a long name at a large text size

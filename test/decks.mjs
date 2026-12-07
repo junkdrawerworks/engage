@@ -650,6 +650,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const turned = await yaw() - y1;
   await touch('touchEnd', []);
   assert.ok(Math.abs(Math.abs(turned) - 0.225) < 0.03, `with a second finger down on the view, the first finger's 50 px turned her ${turned.toFixed(3)} rad`);
+  // Leaving the decks with a thumb still pushing the pad (Open tapped with the other): a browser that keeps the page for
+  // Back brings it back as it was, so the page lets go of the pad as it is left (pagehide), or she would walk on by
+  // herself and the edge guard would hold its entry for good.
+  await p.evaluate(() => shipDecks.place(1, 10, 13, -Math.PI / 2)); // the habitat spine, facing along it
+  await touch('touchStart', [pad]);
+  await touch('touchMove', [[pad[0], pad[1] - 40, 1]]);
+  await p.waitForTimeout(400);
+  assert.ok(await p.evaluate(() => shipDecks.state.x) > 10.1, 'the pad pushed forward didn’t walk her');
+  const left = await p.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); return shipDecks.state.x; });
+  await p.waitForTimeout(400);
+  assert.ok(Math.abs(await p.evaluate(() => shipDecks.state.x) - left) < 0.01, 'with the page left as a thumb pushed the pad, she walked on');
+  await p.waitForFunction(() => !history.state?.__edgeGuard, null, { timeout: 3000 }).catch(() => assert.fail('with the page left as a thumb pushed the pad, the edge guard kept its entry'));
+  await touch('touchEnd', []);
   await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
   await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), withThumb('#prompt-go')]).catch(() => assert.fail('a tap on Open with a thumb on the pad didn’t open the warp scale'));
