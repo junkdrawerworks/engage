@@ -588,15 +588,17 @@ new ResizeObserver(() => { const w = $('plan').clientWidth; if (w && Math.abs(w 
 // Every setting changed (the sound with M among them) sets the text size again: only a new one draws the sheet again.
 new MutationObserver(ms => { if (ms.some(m => m.oldValue !== document.documentElement.getAttribute('data-text'))) drawPlan(sheet); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'], attributeOldValue: true });
+// The plans' title block. Unnamed, the Vessel row says where to name her, the bridge a link to it (the row written as
+// HTML apart from the others, whose words are escaped).
 function block() {
   const ship = outside.ship;
   const rows = [
-    ['Vessel', ship ? withRegistry(ship) : 'Unnamed: name her in Bridge settings'],
     ['Class', 'Lodestar'],
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
     ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
   ];
-  $('block').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const vessel = ship ? esc(withRegistry(ship)) : 'Unnamed: name her on <a href="./">the bridge</a>, in Bridge settings';
+  $('block').innerHTML = `<dt>Vessel</dt><dd>${vessel}</dd>` + rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // The room you're in, marked on the plans for the eye and for a screen reader.

@@ -106,7 +106,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
   // Painted as the viewscreen and the system view paint it, from the same seed.
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
-  assert.match(await p.locator('#block').innerText(), /Unnamed: name her in Bridge settings/);
+  // Unnamed, the title block says where to name her, the bridge a link to it (a first visit from a link hasn't seen it).
+  assert.match(await p.locator('#block').innerText(), /Unnamed: name her on the bridge, in Bridge settings/);
+  assert.deepEqual(await p.locator('#block a').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])), [['the bridge', './']]);
   // The consoles open their rooms at where she is. In Earth orbit the transporter beams down to Earth and the system view
   // flies in to it; Earth's sky tonight, astrometrics and the survey open as ever.
   const linksIn = async (d, name) => {
