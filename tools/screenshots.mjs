@@ -702,25 +702,30 @@ if (!only || only === 'courses') {
   await card.context().close();
 }
 
-// The decks: on the bridge in Earth orbit where a first visit starts, behind the captain's chair, the helm and ops
-// before the windows and Earth below, beside the plans.
+// The decks. The README's phone picture is a first visit: on the bridge in Earth orbit behind the captain's chair (the
+// bridge's arrival from the plans, js/ship-plan.js), the helm and ops before the windows and Earth below, beside the
+// plans. The link preview steps back from there for the whole bridge: the chair small in the middle, the helm, ops and
+// Position consoles at the windows and Earth's edge to starboard, without the phone's pad and Deck plans button (the
+// pictures are taken on a touch screen, and the decks are played on a PC first).
 if (!only || only === 'decks') {
-  const aboard = async page => {
+  const { PLAN, ABOARD } = await import('../js/ship-plan.js');
+  const { deck, room } = ABOARD.get('bridge'), first = PLAN[deck].spawn[room];
+  const aboard = async (page, at) => {
     await page.goto(base + 'ship.html');
     await page.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate(() => shipDecks.place(0, 37.4, 13.3, Math.atan2(-1, -0.38), -0.1)); // as js/ship.js starts a first visit
+    await page.evaluate(at => shipDecks.place(...at), at);
     await page.waitForFunction(() => window.shipDecks.planetShown, null, { timeout: 30000 }); // Earth is painted
     await page.evaluate(() => { document.getElementById('look-hint').hidden = true; });
     await page.waitForTimeout(300);
   };
   const page = await open({ width: 390, height: 844 }, 2);
-  await aboard(page);
+  await aboard(page, [deck, first.x, first.z, first.yaw, -0.1]); // as js/ship.js starts a first visit
   await save(await page.screenshot(), 'docs/phone-ship.png');
   await page.context().close();
   const wide = await open({ width: 1100, height: 760 }, 1);
-  await aboard(wide);
-  await wide.evaluate(() => { document.getElementById('pad').hidden = true; });
+  await aboard(wide, [deck, 37.0, 13.0, Math.atan2(-1, -0.15), -0.05]);
+  await wide.evaluate(() => { for (const id of ['pad', 'plans-chip']) document.getElementById(id).style.display = 'none'; });
   const box = await wide.locator('#view').boundingBox();
   const shot = await wide.screenshot({ clip: box });
   await wide.context().close();
