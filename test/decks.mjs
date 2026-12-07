@@ -1124,6 +1124,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const drawn = await p.evaluate(() => window.drawn);
   const texts = new Set(drawn.map(d => d.text));
   for (const t of ['SUBSPACE', 'Vega', '25 light years', 'Proxima Centauri', '4.2 light years', 'LISTENING', 'YOUR SHIP', 'Off duty', 'Stardate 2026.512', 'BIOBED 1', 'BIOBED 2', 'BIOBED 3', 'Ready', 'BIOBED', 'Monitor']) assert.ok(texts.has(t), `no screen says ${t}`);
+  // The bridge's Position screen gives the stardate under its title, as the bridge writes it (it said where she holds,
+  // which its first row says again).
+  const today = await p.evaluate(async () => `Stardate ${(await import('./js/physics.js')).stardate()}`);
+  assert.ok(texts.has(today), `the Position screen doesn’t give ${today}`);
   const sign = drawn.filter(d => d.text === 'Observation lounge').pop(), px = +sign.font.match(/([\d.]+)px/)[1];
   assert.ok(sign.max === null && px < 46 && sign.width <= 350.5, `Observation lounge’s sign is ${sign.width.toFixed(0)} px wide at ${px} px${sign.max ? `, squeezed into ${sign.max}` : ''}`);
   const short = drawn.filter(d => d.text === 'Gym').pop();

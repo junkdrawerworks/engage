@@ -11,7 +11,7 @@ import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
-import { AU_PER_PC, LY_PER_PC } from './physics.js';
+import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
@@ -121,13 +121,17 @@ const frame = (g, w, h, title, sub) => {
 const ROW = { top: 58, step: 64, h: 52, x: 18 };
 // Each kind of screen, drawn in a space 256 tall and `w` wide, the screen's own shape: a long console has room to spare.
 const DRAW = {
+  // Where she is: the stardate as the bridge writes it, her star with the planet below circling it where there is one
+  // (at Sol, Earth, before the stars are charted), and where she holds, her bow and the log.
   nav(g, w, h, t) {
-    frame(g, w, h, 'Position', whereSaid());
+    frame(g, w, h, 'Position', `Stardate ${stardate()}`);
     const rx = w - 212, cx = rx / 2, cy = 160, a = t * 0.4, R = Math.min(118, cx - 30), r = R * 60 / 118;
-    g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, R, r, -0.15, 0, 6.3); g.stroke();
     g.fillStyle = C.amber; g.beginPath(); g.arc(cx, cy, 14, 0, 6.3); g.fill();
-    const px = cx + R * Math.cos(a) * Math.cos(-0.15) - r * Math.sin(a) * Math.sin(-0.15), py = cy + R * Math.cos(a) * Math.sin(-0.15) + r * Math.sin(a) * Math.cos(-0.15);
-    g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
+    if (cat ? below : outside.at === 0) {
+      g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, R, r, -0.15, 0, 6.3); g.stroke();
+      const px = cx + R * Math.cos(a) * Math.cos(-0.15) - r * Math.sin(a) * Math.sin(-0.15), py = cy + R * Math.cos(a) * Math.sin(-0.15) + r * Math.sin(a) * Math.cos(-0.15);
+      g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
+    }
     const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starTitle(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
     rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, rx, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, rx, 122 + i * 46, w - 22 - rx); });
   },
@@ -137,7 +141,7 @@ const DRAW = {
       const v = 0.6 + 0.16 * Math.sin(t * (0.6 + i * 0.17) + i * 1.7) + 0.08 * Math.sin(t * 1.9 + i), y = 84 + i * 26, bar = w - 240;
       g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, 22, y + 13);
       g.fillStyle = 'rgba(255, 255, 255, 0.07)'; g.fillRect(170, y, bar, 14);
-      g.fillStyle = v > 0.78 ? C.amber : C.green; g.fillRect(170, y, bar * Math.min(1, Math.max(0.05, v)), 14);
+      g.fillStyle = C.green; g.fillRect(170, y, bar * Math.min(1, Math.max(0.05, v)), 14); // all nominal: amber is for what's active
       g.fillStyle = C.text; g.font = `600 14px ${DISPLAY}`; g.fillText(`${Math.round(v * 100)}%`, w - 62, y + 13);
     });
   },

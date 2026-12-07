@@ -39,7 +39,7 @@ export const DECKS = [
       { name: 'Crew cabin B', short: 'Cabin B', type: 'quarters', x: 9, z: 6, w: 5, d: 5, desc: 'A crew cabin with a window to port.' },
       { name: 'Crew cabin C', short: 'Cabin C', type: 'quarters', x: 18, z: 6, w: 6, d: 5, desc: 'The first officer’s cabin.' },
       { name: 'Medbay', short: 'Medbay', type: 'medbay', x: 24, z: 4, w: 10, d: 7, desc: 'Three biobeds under a surgical light.' },
-      { name: 'Gym', short: 'Gym', type: 'gym', x: 34, z: 5, w: 8, d: 6, desc: 'Running decks and the weight rack.' },
+      { name: 'Gym', short: 'Gym', type: 'gym', x: 34, z: 5, w: 8, d: 6, desc: 'Two treadmills, a weight rack and a mat.' },
       { name: 'Crew cabin D', short: 'Cabin D', type: 'quarters', x: 4, z: 15, w: 7, d: 6, desc: 'A crew cabin with a window to starboard.' },
       { name: 'Crew cabin E', short: 'Cabin E', type: 'quarters', x: 11, z: 15, w: 7, d: 6, desc: 'A crew cabin with a window to starboard.' },
       { name: 'Arboretum', short: 'Garden', type: 'arbor', x: 18, z: 15, w: 12, d: 8, desc: 'The hydroponic garden, and everyone’s favourite room.' },
