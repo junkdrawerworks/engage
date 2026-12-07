@@ -124,9 +124,11 @@ test('you arrive in each room a step inside its door, or where it says, inside t
     const [fx, fz] = facing(s.yaw), [lx, lz] = r.look, d = Math.hypot(lx - s.x, lz - s.z);
     assert.ok(Math.abs(fx - (lx - s.x) / d) < 1e-9 && Math.abs(fz - (lz - s.z) / d) < 1e-9, `${r.name}: you arrive looking elsewhere`);
   });
-  // The transporter room faces you toward its pads, not its console a metre off; the briefing room down its table.
+  // The transporter room faces you toward its pads, not its console a metre off; the briefing room down its table; the
+  // bridge past the captain's chair to the helm, ops and the windows, as a first visit starts (a step inside its door
+  // faced the chair's back).
   const said = PLAN.flatMap(dk => dk.rooms.filter(r => r.at).map(r => r.name));
-  assert.deepEqual(said.sort(), ['Briefing room', 'Transporter room']);
+  assert.deepEqual(said.sort(), ['Bridge', 'Briefing room', 'Transporter room']);
 });
 
 test('the plans have a room for each room, each named where it fits', () => {

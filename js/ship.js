@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, yawToward, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -490,10 +490,12 @@ function addPlanet(map) {
 }
 
 // ---------- Where you are ----------
-// A first visit: on the bridge behind the captain's chair, facing the bow and a little to starboard, so the chair, the
-// helm and ops are before you with the windows and the planet below beyond them.
+// A first visit: where the plans land you on the bridge (its arrival in js/ship-plan.js), behind the captain's chair
+// facing the bow and a little to starboard, so the chair, the helm and ops are before you with the windows and the
+// planet below beyond them, looking a little down. The plans and a first visit are one view.
 // Coming back, where you stood, settled clear of anything that stands there now (settle in js/ship-plan.js).
-const P = { d: 0, x: 37.4, z: 13.3, yaw: yawToward(1, 0.38), pitch: -0.1 };
+const BRIDGE_AT = ABOARD.get('bridge');
+const P = { d: BRIDGE_AT.deck, ...PLAN[BRIDGE_AT.deck].spawn[BRIDGE_AT.room], pitch: -0.1 };
 Object.assign(P, settle(read(KEY), ship.decks.map(dk => dk.cols), RAD));
 // Where you stand is kept now and then (every 2 s while you move, at every jump or ride, on leaving). When the browser
 // won't keep it, a line under the view says so, in the bridge's words, until it can again.

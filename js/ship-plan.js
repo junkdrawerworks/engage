@@ -6,7 +6,8 @@
 // rectangle of squares; each door is 2 m wide, on the line between two rooms: 'v' on the line x = X from z to z + 2,
 // 'h' on the line z = Z from x to x + 2. `aboard` lists the rooms off the bridge (js/rooms.js ids) that have a
 // console in that room; 'bridge' is the helm itself. A room may say where you arrive from the plans, `at` [x, z], and
-// what you look at from there, `look` [x, z], where a step inside its door would face a wall or a screen.
+// what you look at from there, `look` [x, z], where a step inside its door would face a wall, a screen or the back of
+// a chair (the bridge's, whose arrival a first visit starts from too).
 
 import { HELD, planetByName, artFor, seedOf, standable } from './worlds.js';
 import { filesForStar, worldByName, grows } from './classes.js';
@@ -18,7 +19,7 @@ export const DECKS = [
     name: 'Command',
     rooms: [
       { name: 'Command spine', short: 'Spine', type: 'corr', x: 4, z: 11, w: 32, d: 4, desc: 'The fore-aft passage, with the bridge at the bow end.' },
-      { name: 'Bridge', short: 'Bridge', type: 'bridge', x: 36, z: 6, w: 9, d: 14, desc: 'The helm, the captain’s chair and windows on three sides. Out the bow is wherever the viewscreen was looking.', aboard: ['bridge'] },
+      { name: 'Bridge', short: 'Bridge', type: 'bridge', x: 36, z: 6, w: 9, d: 14, desc: 'The helm, the captain’s chair and windows on three sides. Out the bow is wherever the viewscreen was looking.', aboard: ['bridge'], at: [37.4, 13.3], look: [45, 16.188] },
       { name: 'Ready room', short: 'Ready', type: 'office', x: 28, z: 5, w: 8, d: 6, desc: 'The captain’s office, with the log on the wall.', aboard: ['longway'] },
       { name: 'Briefing room', short: 'Briefing', type: 'brief', x: 18, z: 4, w: 10, d: 7, desc: 'The long table, the Academy’s test and a board of inquiry.', aboard: ['maru', 'directive'], at: [25.6, 9.5], look: [18, 7.5] },
       { name: 'Lift', short: 'Lift', type: 'lift', x: 14, z: 7, w: 4, d: 4, desc: 'Serves all three decks: 1, 2 or 3.' },

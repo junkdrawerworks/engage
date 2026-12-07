@@ -79,6 +79,12 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
   assert.equal(await p.locator('#here-deck').textContent(), 'Deck 1, Command · 1-02');
+  // The bridge from the plans lands where a first visit starts, facing the same way: they are one view (a jump landed
+  // 1.9 m behind the captain's chair, facing straight down the bow at its back).
+  const firstVisit = await p.evaluate(() => shipDecks.state);
+  await p.evaluate(() => shipDecks.jump(0, 1));
+  await p.waitForFunction(() => shipDecks.state.pitch === 0, null, { timeout: 5000 });
+  assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z, s.yaw]; }), [0, 37.4, 13.3, firstVisit.yaw], 'the bridge from the plans lands somewhere a first visit doesn’t');
   // The note under the view says what the keys do (the arrows beside W and S turn her; they don't step aside).
   assert.match(await p.locator('#walk-note').innerText(), /^W A S D walk, Shift runs and ← → turn\. Click the view to look with the mouse; Esc frees it\. At a console showing a room, E opens it\.$/);
   // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the
