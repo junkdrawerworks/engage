@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -379,6 +379,21 @@ test('a sun’s disc is drawn as wide as it really looks', () => {
   assert.ok(Math.abs(drawn / truly - 1) < 0.1, `Vega's disc is drawn ${(drawn / truly).toFixed(2)} times its true width`);
   // A sun far off still shows a disc.
   assert.equal(sunDisc(1e-6, D), 28);
+});
+
+// A sun's glare is as wide as it is bright from where she holds, by the viewscreen's rule (drawSun in js/sky.js). It kept
+// one size whatever the sun, so the Sun from Earth's orbit, dead ahead after a flight home, read as one more bright star.
+test('a sun’s glare is as wide as it is bright', () => {
+  const D = Math.PI / 180, sunAt1AU = glareFor(4.83 + 5 * Math.log10(1 / 206264.8 / 10), 0.00465);
+  assert.ok(Math.abs(sunAt1AU.glow / D - 7.64) < 0.01 && sunAt1AU.bright === 1, `the Sun from Earth’s orbit has a glare of ${(sunAt1AU.glow / D).toFixed(2)} degrees`);
+  assert.ok(Math.abs(Math.tan(sunAt1AU.extent) / Math.tan(sunAt1AU.glow) - 5) < 1e-9, 'the glare isn’t drawn out to five glows');
+  // Toliman from Alpha Centauri A: about half as wide. A star as bright as Vega from Earth: a fraction of a degree, dimmer.
+  const toliman = glareFor(-18.8, 1.6e-4), vega = glareFor(0, 1e-8);
+  assert.ok(Math.abs(toliman.glow / D - 3.85) < 0.05, `Toliman’s glare is ${(toliman.glow / D).toFixed(2)} degrees`);
+  assert.ok(vega.glow / D < 0.3 && vega.bright < 0.7);
+  // Brighter is never narrower, up to where the viewscreen's glare stops growing (magnitude −23.7 or so).
+  for (let m = 6; m > -30; m -= 0.5) assert.ok(glareFor(m - 0.5, 0).glow >= glareFor(m, 0).glow);
+  assert.ok(glareFor(-20, 0).glow > glareFor(-15, 0).glow * 1.5);
 });
 
 // The planet below is painted as the viewscreen paints it in orbit (heldPlanet and drawPlanet in js/app.js) and the system

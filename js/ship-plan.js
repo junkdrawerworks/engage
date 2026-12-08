@@ -389,6 +389,21 @@ export const NEAR_PC = 0.01;
 export const DISC = [[0, 1], [0.9, 1], [1, 0]];
 export const sunDisc = (theta, D) => Math.max(28, 2 * D * Math.tan(theta) / 0.95);
 
+// A sun's glare, by the viewscreen's own rule for it (drawSun in js/sky.js), for a sun of apparent magnitude `m` whose
+// disc's radius is `theta` radians: from its light against a star at the limit, f = 10^(−0.4 (m − limit)), its glow g
+// (pixels) is 0.35 × min(max(4 f^0.15, 3), 260) and 0.6 of the disc's radius more, and at a distance d from the middle the
+// glare is 0.9 e^(−2.4 d/g) + 0.035 e^(−d/3g), drawn out to 5g (or 1.5 times the disc), as bright as `bright` (0 to 1,
+// full for any sun). The viewscreen works in pixels at its usual 60 degree field of view; here those pixels are the
+// angles they make there on a view 800 pixels tall, a PC's. So the brighter a sun looks from where she holds, the wider
+// its glare: the Sun from Earth's orbit (magnitude −26.7) 7.6 degrees, Toliman from Alpha Centauri A (−18.8) 3.9.
+// `glow` and `extent` in radians.
+export const VS_FOCAL = 400 / Math.tan(30 * Math.PI / 180);
+export function glareFor(m, theta, limit = 6.5) {
+  const f = 10 ** (-0.4 * (m - limit)), disc = theta * VS_FOCAL;
+  const g = 0.35 * Math.min(Math.max(4 * f ** 0.15, 3), 260) + 0.6 * disc;
+  return { glow: Math.atan(g / VS_FOCAL), extent: Math.atan(Math.max(5 * g, 1.5 * disc) / VS_FOCAL), bright: Math.max(0, Math.min(1, 0.4 + Math.log10(f) / 12)) };
+}
+
 // How a star of apparent magnitude `m` is drawn out the windows, by the viewscreen's own rule (STAR_VS in js/sky.js):
 // from its light against a star at the limit, f = 10^(−0.4 (m − limit)), its light (0 to 1, full from about magnitude
 // 3.5) and its size in CSS pixels (a magnitude 6 star 2.3 px at a fifth of full light, Sirius 14.5 px). The limit, 6.5,

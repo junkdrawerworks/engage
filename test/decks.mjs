@@ -406,6 +406,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // a point among the stars.
   await bridgeSaves({ at: rigil, offset: toRigil.map(v => -v * 0.26 / AU_PER_PC) });
   assert.deepEqual(await p.evaluate(() => shipDecks.suns), ['Rigil Kentaurus', 'Toliman']);
+  // Each sun's glare is as wide as it is bright from where she holds, by the viewscreen's rule: Toliman, 25 AU off, a
+  // lesser glare than the star she holds 0.26 AU from.
+  const [rigilGlare, tolimanGlare] = await p.evaluate(() => shipDecks.glares);
+  assert.ok(rigilGlare.glow > 2 * tolimanGlare.glow, `Rigil Kentaurus’s glare is ${rigilGlare.glow} degrees, Toliman’s ${tolimanGlare.glow}`);
+  // Home from Proxima Centauri, her bow toward the Sun: the Sun from Earth's orbit outshines its side of the sky, its
+  // glare 7.6 degrees as on the viewscreen. It was a small disc in a glare not much wider, one more bright star: the
+  // middle of the view round it was 28 bright of 255, and is now about 80.
+  await bridgeSaves({ at: 0, offset: toProxima.map(v => v / AU_PER_PC), yaw: Math.atan2(-toProxima[1], -toProxima[0]), pitch: Math.asin(-toProxima[2]) });
+  await p.evaluate(() => shipDecks.place(0, 40.5, 13, -Math.PI / 2, 0));
+  await frame2();
+  assert.deepEqual(await p.evaluate(() => shipDecks.glares), [{ star: 'Sol', glow: 7.64, bright: 1 }]);
+  const sunlit = await bright(120);
+  assert.ok(sunlit > 55, `the Sun from Earth’s orbit doesn’t outshine the sky round it: the middle of the view is ${sunlit.toFixed(0)} bright`);
   // Held 14 light years out from the Pleiades, as the bridge holds there, the cluster's star is one among the others,
   // with no glare, and the card says where it is: off the bow, which faces it.
   await bridgeSaves({ at: alcyone, offset: toAlcyone.map(v => -v * 885000 / AU_PER_PC), yaw: Math.atan2(toAlcyone[1], toAlcyone[0]), pitch: Math.asin(toAlcyone[2]) });

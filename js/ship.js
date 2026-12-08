@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -402,14 +402,14 @@ function bowSaid() {
 function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
 
 // Everything the last sky made goes, its planet's texture with it (that sits in the shader's uniforms, not in the
-// material's map); the glow textures stay, being shared from one sky to the next, and so does the planet while it is
-// still the one below her (dropPlanet lets it go when it isn't).
+// material's map); the suns' disc picture stays, being shared from one sky to the next, and so does the planet while it
+// is still the one below her (dropPlanet lets it go when it isn't).
 function clearSky() {
   for (const o of [...sky.children]) {
     if (o === planetMesh) continue;
     sky.remove(o); o.geometry?.dispose();
     const m = o.material;
-    if (m?.map && !glowCache.includes(m.map)) m.map.dispose();
+    if (m?.map && m.map !== discTex) m.map.dispose();
     m?.uniforms?.map?.value?.dispose?.();
     m?.dispose?.();
   }
@@ -422,7 +422,7 @@ function dropPlanet() {
 // The planet below (its mesh, painted texture and all) and which world it is; the paint jobs started and the skies
 // made, for tests; what the sky was made from; the way to her star in ship space, which lights the planet; and the
 // catalogue's names for the suns outside.
-let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], planetAt = null, suns = [];
+let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], planetAt = null, suns = [], glares = [];
 let below = null; // what is below her (belowHer in js/ship-plan.js), once the stars are charted
 function buildSky() {
   if (!cat) return;
@@ -471,6 +471,7 @@ function buildSky() {
   // The suns, the one she holds at first. The way to that star lights the planet below, and the cabins in its own colour
   // (a red dwarf's redder, Vega's bluer) if it is near enough to be a sun; and the card says where it is.
   nearby.sort((a, b) => (b.i === outside.at) - (a.i === outside.at) || a.i - b.i);
+  glares = [];
   for (const s of nearby) addSun(s.i, toShip(axes, s.d.map(v => v / s.dist)), s.dist);
   suns = nearby.map(s => cat.names[s.i]);
   const toStar = home.map(v => -v);
@@ -503,28 +504,38 @@ let milky = null;
 // Smoothed, with no mipmaps, as the viewscreen uploads it: where the map's two edges meet (right ascension 12h) the
 // angle the band is looked up by jumps, and from mipmaps the smallest would be taken there, a dark line across it.
 new THREE.TextureLoader().load('img/milkyway.png', t => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; milky = t; buildSky(); });
-const glowCache = [];
-// The glow pictures, shared by every sky: 0 a sun's glare, 1 its disc.
-function glowTex(disc) {
-  if (glowCache[disc]) return glowCache[disc];
+// A sun's disc, as a picture shared by every sky.
+const discTex = (() => {
   const c = canvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  if (disc) for (const [at, a] of DISC) gr.addColorStop(at, `rgba(255,255,255,${a})`);
-  else { gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.08, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
+  for (const [at, a] of DISC) gr.addColorStop(at, `rgba(255,255,255,${a})`);
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-  return (glowCache[disc] = new THREE.CanvasTexture(c));
-}
+  return new THREE.CanvasTexture(c);
+})();
+// A sun's glare, drawn on a square facing her by the viewscreen's own formula (glareFor), so its faint skirt fades out
+// smoothly rather than in the steps of a picture: `k` is how many glows from its middle the square's edge is.
+const GLARE = {
+  vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 col; uniform float k; uniform float bright; varying vec2 vU; void main(){ float r = length(vU - 0.5) * 2.0, q = r * k; float g = exp(-q * 2.4) * 0.9 + exp(-q / 3.0) * 0.035; gl_FragColor = vec4(col * g * bright * (1.0 - smoothstep(0.85, 1.0, r)), 1.0); }',
+};
 // A sun, star `i` seen `dist` parsecs off the way `dir` (her own space): a disc in its colour as wide as it really looks
-// from there (sunDisc), and its glare, which keeps the size it has always had: nine times the 1.2 true widths the disc
-// was once drawn at, and 600 units at least. Every sun is made here, so they all look alike.
+// from there (sunDisc), and its glare as wide as it is bright from there, by the viewscreen's rule (glareFor): the Sun
+// from Earth's orbit outshines its side of the sky, and Toliman, a second sun at Alpha Centauri, has a lesser glare than
+// the star she holds at. Every sun is made here, so they all look alike.
 function addSun(i, dir, dist) {
-  const theta = Math.min(0.2, (cat.radius[i] || 1) * 0.00465 / Math.max(dist * AU_PER_PC, 1e-6));
+  const theta = Math.min(0.2, (cat.radius[i] || 1) * 0.00465 / Math.max(dist * AU_PER_PC, 1e-6)), D = SKY * 0.9;
   const hex = new THREE.Color(cat.color[i * 3], cat.color[i * 3 + 1], cat.color[i * 3 + 2]);
-  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(1), color: hex, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(0), color: hex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-  const at = new THREE.Vector3(...dir).multiplyScalar(SKY * 0.9);
+  const look = glareFor(cat.absmag[i] + 5 * Math.log10(dist / 10), theta), w = 2 * D * Math.tan(look.extent);
+  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: discTex, color: hex, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const glare = new THREE.Mesh(new THREE.PlaneGeometry(w, w), new THREE.ShaderMaterial({
+    ...GLARE, uniforms: { col: { value: hex }, k: { value: Math.tan(look.extent) / Math.tan(look.glow) }, bright: { value: look.bright } },
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  }));
+  const at = new THREE.Vector3(...dir).multiplyScalar(D);
   disc.position.copy(at); glare.position.copy(at);
-  disc.scale.setScalar(sunDisc(theta, SKY * 0.9)); glare.scale.setScalar(Math.max(600, 2 * SKY * 0.9 * Math.tan(theta) * 1.2 * 9));
+  glare.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), at.clone().normalize().negate());
+  disc.scale.setScalar(sunDisc(theta, D));
   sky.add(glare, disc);
+  glares.push({ star: cat.names[i], glow: +(look.glow / DEG).toFixed(2), bright: +look.bright.toFixed(3) });
 }
 function addPlanet(map) {
   const { w, h, color, cloud } = map, data = new Uint8Array(w * h * 4);
@@ -1263,6 +1274,7 @@ window.shipDecks = {
   },
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
+  get glares() { return glares.map(g => ({ ...g })); }, // each sun's glare: its glow (degrees) and how bright (0 to 1)
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins
   // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.
   get milkyWay() { return milky && { mipmaps: milky.generateMipmaps, linear: milky.minFilter === THREE.LinearFilter && milky.magFilter === THREE.LinearFilter }; },
