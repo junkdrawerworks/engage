@@ -4,7 +4,7 @@
 // room off the bridge has a console aboard: walk up to it and press E, or tap Open, or pick it from the list beside
 // the plans. Where you stand is kept under engage.ship, so coming back finds you where you left.
 /* global THREE */
-import { setUpRoom, typing, cardOpen } from './room.js';
+import { setUpRoom, typing, cardOpen, FROM_DECKS } from './room.js';
 import { keep, unkept, watch } from './store.js';
 import { readShip, withRegistry, fullName } from './myship.js';
 import { ROOMS } from './rooms.js';
@@ -870,8 +870,17 @@ function openStation(st) {
   if (!st) return;
   save();
   sound.blip(660);
+  leaving(st.id);
   go(hrefFor(st.id));
 }
+// A room opened from a console here says Decks in its back link, and leads back here (wayBack in js/room.js): the decks
+// leave its page in this tab's session storage as they open it. The helm opens the bridge itself, which needs no way
+// back. Back on the decks, by that link or the browser's Back, it is cleared.
+function leaving(id) {
+  if (id === 'bridge') return;
+  try { sessionStorage.setItem(FROM_DECKS, JSON.stringify({ to: new URL(roomById(id).href, location.href).pathname })); } catch { /* the room says Bridge */ }
+}
+addEventListener('pageshow', () => { try { sessionStorage.removeItem(FROM_DECKS); } catch { /* nothing kept */ } });
 // Leaving for a room. Within a second of a finger on the view or the pad, the edge guard's history entry for a slip is
 // the current one (see guardEdges below): the room takes its place rather than going on top of it, so Back from the room
 // comes straight back here and one more Back leaves the decks, as without the guard.
@@ -1107,8 +1116,11 @@ function toPlans() {
 }
 $('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { drawPlan(+b.dataset.deck); toView(e); } });
 $('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ride(+b.dataset.deck); toView(e); } });
-$('prompt-go').addEventListener('click', () => { save(); });
-$('here-aboard').addEventListener('click', e => { if (e.target.closest('a')) save(); });
+// A plain click or tap: one with a key held, or another button, opens the room in another tab or window, which is
+// not on its way back here.
+const plain = e => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+$('prompt-go').addEventListener('click', e => { save(); if (near && plain(e)) leaving(near.id); });
+$('here-aboard').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; save(); if (plain(e)) leaving(a.dataset.room); });
 // A tap with a second finger (a thumb resting on the pad, the other tapping a deck in the lift, Open or Deck plans) makes
 // no click in the browser, its pointer not being the primary one. Such a tap on a button or link over the view, one
 // that barely moves and lifts within a moment on what it went down on, is clicked here as a one-finger tap would be; a

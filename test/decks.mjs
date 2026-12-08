@@ -173,6 +173,35 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   await p.locator('#view').focus();
   await Promise.all([p.waitForURL(/engineering\.html$/), p.keyboard.press('e')]);
+  // A room opened from a console says Decks in its back link for that visit, a reload of it too, and the link leads back
+  // to the decks at the console you left. It said Bridge, and only the browser's Back came back here, which an installed
+  // app on an iPhone hasn't got. The same room opened any other way (a shared link, the bridge, another room) still says
+  // Bridge, and so does any room you go on to from it.
+  const back = () => p.locator('header a.back').evaluate(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-label')]);
+  const roomUp = () => p.waitForFunction(() => window.engineering, null, { timeout: 15000 });
+  await roomUp();
+  assert.deepEqual(await back(), ['Decks', 'ship.html', 'Back to the decks'], 'a room opened from a console on the decks has no way back to them');
+  await p.reload();
+  await roomUp();
+  assert.deepEqual(await back(), ['Decks', 'ship.html', 'Back to the decks'], 'a room opened from the decks, reloaded, lost its way back to them');
+  await Promise.all([p.waitForURL(/ship\.html$/), p.click('header a.back')]);
+  await decksReady();
+  assert.deepEqual(await p.evaluate(() => [shipDecks.room?.name, shipDecks.near]), ['Main engineering', 'engineering'], 'the way back from the room didn’t find you at its console');
+  await p.goto(base + 'engineering.html');
+  await roomUp();
+  assert.deepEqual(await back(), ['Bridge', './', 'Back to the bridge'], 'a room opened from a link, after the decks, says Decks');
+  await p.goto(base + 'ship.html');
+  await decksReady();
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
+  await p.locator('#view').focus();
+  await Promise.all([p.waitForURL(/engineering\.html$/), p.keyboard.press('e')]);
+  await roomUp();
+  await p.goto(base + 'warp.html');
+  await p.waitForFunction(() => window.warpScale, null, { timeout: 15000 });
+  assert.equal(await p.locator('header a.back span').textContent(), 'Bridge', 'a room gone on to from one opened at the decks says Decks');
+  await p.goto(base + 'engineering.html');
+  await roomUp();
+  assert.equal(await p.locator('header a.back span').textContent(), 'Bridge', 'a room opened again from another room says Decks');
   await p.goto(base + 'ship.html');
   await decksReady();
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');

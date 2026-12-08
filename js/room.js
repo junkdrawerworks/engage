@@ -185,12 +185,34 @@ export function keysCard(rows, sound) {
   }, true);
 }
 
-// Every room calls this once: the text size and contrast, the speaker, its Keys card, and the settings followed when another tab
-// changes them.
+// ---------- The way back to the decks ----------
+
+// A room opened from a console on the decks says Decks in its back link for that visit, and the link takes you back to
+// the decks, where you stood at that console (they keep where you stand). The decks leave the room's page under
+// FROM_DECKS in this tab's session storage as they open it ({ to: its path }); that room reads it, a reload of it too,
+// and any other page clears it: the bridge, the decks themselves, another room. So the same room opened from the
+// bridge, from another room or from a shared link still says Bridge.
+export const FROM_DECKS = 'engage.from';
+function wayBack() {
+  let to = null;
+  try { to = JSON.parse(sessionStorage.getItem(FROM_DECKS) || 'null')?.to ?? null; } catch { /* no session storage, or not ours */ }
+  if (!to) return;
+  if (to !== location.pathname) { try { sessionStorage.removeItem(FROM_DECKS); } catch { /* fine */ } return; }
+  const a = document.querySelector('a.back');
+  if (!a) return;
+  a.href = 'ship.html';
+  a.setAttribute('aria-label', 'Back to the decks');
+  const word = a.querySelector('span');
+  if (word) word.textContent = 'Decks';
+}
+
+// Every room calls this once: the text size and contrast, the speaker, its Keys card, the way back to the decks, and the
+// settings followed when another tab changes them.
 export function setUpRoom({ sound = null, keys = [] } = {}) {
   applyText();
   applyContrast();
   speaker(sound);
   keysCard(keys, sound);
+  wayBack();
   watch(PREFS, () => { held = null; applyPrefs(); });
 }
