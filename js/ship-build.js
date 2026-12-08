@@ -241,8 +241,10 @@ export function buildShip(THREE, scene, kit) {
         chair(cx - 1, cz, 'E', '#2f4a7a', 1); chair(cx - 1.1, cz - 1.6, 'E'); chair(cx - 1.1, cz + 1.6, 'E');
         station(x0 + r.w - 1.6, cz - 1.5, 1.7, 'W', 'bridge'); chair(x0 + r.w - 2.45, cz - 1.5, 'E');
         con(x0 + r.w - 1.6, cz + 1.5, 1.7, 'W', 'sys'); chair(x0 + r.w - 2.45, cz + 1.5, 'E');
-        con(cx - 1.2, z0 + 1.2, 2.4, 'S', 'sci'); con(cx + 1.8, z0 + 1.2, 2, 'S', 'map');
-        con(cx - 1.2, z0 + r.d - 1.2, 2.4, 'N', 'sys'); con(cx + 1.8, z0 + r.d - 1.2, 2, 'N', 'nav');
+        // The science console on the port side opens the system view, and the navigation console to starboard, forward of
+        // the captain's chair, the warp scale, as those rooms' headers say; her position is on the screen beside it.
+        station(cx - 1.2, z0 + 1.2, 2.4, 'S', 'system'); con(cx + 1.8, z0 + 1.2, 2, 'S', 'map');
+        con(cx - 1.2, z0 + r.d - 1.2, 2.4, 'N', 'nav'); station(cx + 1.8, z0 + r.d - 1.2, 2, 'N', 'warp');
         con(x0 + 0.42, z0 + 2.8, 2.6, 'E', 'sys'); con(x0 + 0.42, z0 + r.d - 2.8, 2.6, 'E', 'sci');
         cb(x0 + 1.75, (z0 + 1 + cz - 1.25) / 2, 0.07, cz - 1.25 - z0 - 1, 0, 1, '#8d97a6');
         cb(x0 + 1.75, (cz + 1.25 + z0 + r.d - 1) / 2, 0.07, z0 + r.d - 1 - cz - 1.25, 0, 1, '#8d97a6');
@@ -328,7 +330,6 @@ export function buildShip(THREE, scene, kit) {
         cb(r.x + r.w - 2.4, r.z + 0.4, 4.1, 0.8, 1.05, 1.1, '#d8c9b2', 0);
         glow(r.x + r.w - 2.4, r.z + 0.76, 3.9, 0.02, 0.2, 0.24, RS);
         for (let i = 0; i < 4; i++) stool(r.x + r.w - 3.9 + i, r.z + 1.25, '#3a2f28');
-        station(r.x + 0.42, r.z + 2.4, 1.4, 'E', 'system');
         station(r.x + 0.42, r.z + 4.4, 1.4, 'E', 'tonight');
         plant(r.x + r.w - 0.55, z1 - 0.55, 1.2);
       },
@@ -401,7 +402,7 @@ export function buildShip(THREE, scene, kit) {
         const line = add(new THREE.Mesh(new THREE.RingGeometry(2.3, 2.36, 96), BM(RS)), cx, 0.008, cz);
         line.rotation.x = -Math.PI / 2;
         cb(x0 + 3.4, z0 + 3.6, 2.6, 1.4, 0, 0.9, '#2b323c'); scr(x0 + 3.4, 0.91, z0 + 3.6, 2.3, 1.15, 'S', 'map', Math.PI / 2);
-        station(cx, z0 + 0.42, 3, 'S', 'engineering'); station(cx + 4.5, z0 + 0.42, 2.4, 'S', 'warp');
+        station(cx, z0 + 0.42, 3, 'S', 'engineering'); con(cx + 4.5, z0 + 0.42, 2.4, 'S', 'sys');
         con(x0 + r.w - 0.42, cz - 3, 3, 'W', 'nav'); con(x0 + r.w - 0.42, cz + 3, 3, 'W', 'sys');
         con(cx, z0 + r.d - 0.42, 3, 'N', 'sci'); con(cx - 4, z0 + r.d - 0.42, 2.4, 'N', 'nav');
         for (const [a, b] of [[x0 + 1.2, z0 + 1.4], [x0 + r.w - 0.8, z0 + 1.4], [x0 + 1.2, z0 + r.d - 1.4], [x0 + r.w - 0.8, z0 + r.d - 1.4]]) cyl(a, b, 0.55, 0, 2.6, '#6c7682');

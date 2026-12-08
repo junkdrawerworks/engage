@@ -102,7 +102,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.x, s.z]; }), [12.5, 9.8], 'the plans’ transporter room lands you somewhere else');
   await p.evaluate(() => shipDecks.place(0, 37.4, 13.3, 0));
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
-  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./', 'warp.html', 'system.html#star=Sol&planet=Earth']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
   // Painted as the viewscreen and the system view paint it, from the same seed, and as wide: 18 degrees across (it was 41).
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
@@ -122,7 +122,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     return p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   };
   assert.deepEqual(await linksIn(2, 'Transporter room'), ['away.html#world=Earth']);
-  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['system.html#star=Sol&planet=Earth', 'tonight.html']);
+  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['tonight.html']);
   assert.deepEqual(await linksIn(0, 'Astrometrics'), ['astrometrics.html', 'temporal.html', 'missions.html']);
   assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html', 'xeno.html']);
   // The view is about 84 degrees across on a PC (and on a phone it follows the phone's shape: below).
@@ -139,7 +139,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#where-on').textContent(), 'Main engineering3-05');
   // The tab names where you stand, as Engage's other rooms name what is on screen (it said The decks wherever she was).
   assert.equal(await p.title(), 'Main engineering · The decks · Engage');
-  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['engineering.html', 'warp.html']);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['engineering.html']);
   // Walls hold: two seconds at a run into main engineering's bow bulkhead leaves you inside the room.
   await p.evaluate(() => { shipDecks.place(2, 40.5, 13, -Math.PI / 2); shipDecks.walk(2, 'KeyW'); });
   const held = await p.evaluate(() => shipDecks.state);
@@ -159,29 +159,29 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.ok(Math.abs(slow - fast) <= 0.02 * fast, `2 s of W covered ${slow.toFixed(2)} m at 10 frames a second, ${fast.toFixed(2)} m at 60`);
   for (const s of legs) assert.ok(s.room === 'Command spine' && Math.abs(s.z - 13) < 1e-6, `2 s of W down the spine ended at ${s.x.toFixed(2)}, ${s.z.toFixed(2)} in ${s.room}`);
   assert.equal(await p.evaluate(() => shipDecks.maxDt), 0.1, 'a frame longer than a tenth of a second is counted short');
-  // At the warp scale's console, looking at it: the prompt names the room, and E opens it.
-  const warp = stations.find(s => s.id === 'warp');
-  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  // At main engineering's console, looking at it: the prompt names the room, and E opens it.
+  const eng = stations.find(s => s.id === 'engineering');
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   assert.equal(await p.locator('#prompt').isVisible(), true);
-  assert.equal(await p.locator('#prompt-name').innerText(), 'Warp scale');
-  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'warp.html');
+  assert.equal(await p.locator('#prompt-name').innerText(), 'Main engineering');
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'engineering.html');
   // Turned away from it, the prompt goes.
-  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, Math.PI), warp);
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, Math.PI), eng);
   await p.waitForFunction(() => shipDecks.near === null, null, { timeout: 5000 });
-  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   await p.locator('#view').focus();
-  await Promise.all([p.waitForURL(/warp\.html$/), p.keyboard.press('e')]);
+  await Promise.all([p.waitForURL(/engineering\.html$/), p.keyboard.press('e')]);
   await p.goto(base + 'ship.html');
   await decksReady();
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Main engineering', 'coming back didn’t find you where you left');
   // E in the dark of a move doesn't open the console she is leaving (the prompt stayed up under the fade, and E opened
-  // the warp scale): she lands where she was going. From the view during a jump, and from a room on the plans (Enter,
+  // main engineering's room): she lands where she was going. From the view during a jump, and from a room on the plans (Enter,
   // then E).
   for (const plans of [false, true]) {
-    await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
-    await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+    await p.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), eng);
+    await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
     if (plans) { await p.locator('#plan .rm[data-room="5"]').focus(); await p.keyboard.press('Enter'); } // the cargo bay
     else { await p.locator('#view').focus(); await p.evaluate(() => shipDecks.jump(0, 7)); } // the observation lounge
     await p.waitForTimeout(100);
@@ -191,6 +191,24 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.waitForTimeout(600);
     assert.match(p.url(), /ship\.html$/, `E in the dark of ${how} opened ${p.url()}, the console she was leaving`);
   }
+  // The bridge has three consoles that open rooms: the helm, and where those rooms' headers say they are, the warp scale
+  // at the navigation console on the starboard side, forward of the captain's chair, and the system view at the science
+  // console on the port side, each drawn and lit as the helm is (they stood in main engineering and the observation
+  // lounge, and the bridge's other seven consoles opened nothing). E at the navigation console opens the warp scale.
+  const bridgeConsoles = stations.filter(s => s.d === 0 && s.room === 1), [nav, sci] = ['warp', 'system'].map(id => bridgeConsoles.find(s => s.id === id));
+  assert.deepEqual(bridgeConsoles.map(s => s.id).sort(), ['bridge', 'system', 'warp'], 'the bridge’s consoles open other rooms');
+  assert.ok(nav.z > 13 && nav.x > 39.5 && sci.z < 13, `the warp scale’s console is at ${nav.x}, ${nav.z} and the system view’s at ${sci.x}, ${sci.z}`);
+  assert.deepEqual(screens.filter(s => s.deck === 0 && (s.shows === 'warp' || s.shows === 'system')).map(s => s.shows).sort(), ['system', 'warp'], 'the bridge’s navigation and science consoles don’t show their rooms');
+  for (const s of [sci, nav]) {
+    await p.evaluate(s => { const [fx, fz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[s.dir]; shipDecks.place(0, s.x + fx * 1.2, s.z + fz * 1.2, Math.atan2(fx, fz)); }, s);
+    await p.waitForFunction(id => shipDecks.near === id, s.id, { timeout: 5000 }).catch(() => assert.fail(`in front of the bridge’s ${s.id} console it isn’t offered`));
+  }
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'warp.html');
+  await p.locator('#view').focus();
+  await Promise.all([p.waitForURL(/warp\.html$/), p.keyboard.press('e')]);
+  await p.goto(base + 'ship.html');
+  await decksReady();
+  assert.deepEqual(await p.evaluate(() => [shipDecks.room?.name, shipDecks.near]), ['Bridge', 'warp'], 'coming back from the warp scale didn’t find her at its console');
   // E with no console in front says why, in the prompt's place, for a moment, and to a screen reader by the status line
   // (the line on the view isn't in the page's reading until it shows): on the bridge, beside the captain's chair facing
   // port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in there
@@ -247,9 +265,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     assert.equal(await p.evaluate(() => shipDecks.near), null, `${id}'s console is offered through the wall, from the spine`);
   }
   // The prompt goes by the screen you look at, not by the console nearest your feet: the Kobayashi Maru's 3.6 m wall
-  // screen from near its south end and from across the briefing room, and of the observation lounge's two consoles side
-  // by side, the one whose screen is before you.
-  for (const [x, z, yaw, id] of [[19.2, 9.7, 1.1, 'maru'], [20.5, 9.6, Math.PI / 2, 'maru'], [17.55, 18.15, 2.182, 'tonight'], [17.45, 18.45, 1.134, 'system']]) {
+  // screen from near its south end and from across the briefing room, and of communications' two consoles side by side,
+  // the one whose screen is before you, from nearer the other.
+  for (const [x, z, yaw, id] of [[19.2, 9.7, 1.1, 'maru'], [20.5, 9.6, Math.PI / 2, 'maru'], [8.6, 9, -0.954, 'contact'], [9.4, 9, 0.954, 'radio']]) {
     await p.evaluate(([x, z, yaw]) => shipDecks.place(0, x, z, yaw), [x, z, yaw]);
     await frame2();
     assert.equal(await p.evaluate(() => shipDecks.near), id, `at ${x}, ${z} facing ${yaw} the prompt isn't for ${id}`);
@@ -335,7 +353,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'away.html#world=Proxima%20b', 'the transporter doesn’t beam down to the planet below');
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['away.html#world=Proxima%20b']);
   assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html#M', 'xeno.html#world=Proxima%20b']);
-  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['system.html#star=Proxima%20Centauri&planet=Proxima%20b', 'tonight.html#star=Proxima%20Centauri']);
+  assert.deepEqual(await linksIn(0, 'Observation lounge'), ['tonight.html#star=Proxima%20Centauri']);
+  assert.deepEqual(await linksIn(0, 'Bridge'), ['./', 'warp.html', 'system.html#star=Proxima%20Centauri&planet=Proxima%20b']);
   assert.deepEqual(await linksIn(0, 'Astrometrics'), ['astrometrics.html#star=Proxima%20Centauri', 'temporal.html', 'missions.html']);
   assert.deepEqual(await linksIn(0, 'Communications'), ['radio.html#star=Proxima%20Centauri', 'contact.html', 'distress.html']);
   // After a flight her bow faces the star, and the planet below sits on her side away from it, abaft the starboard beam,
@@ -398,7 +417,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Ran');
   assert.deepEqual(await linksIn(2, 'Transporter room'), ['away.html']);
   assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html#J', 'xeno.html']);
-  await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]); // back in the lounge
+  await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]); // back at the bridge's science console
   await bridgeSaves({ at: alcyone });
   assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at the Pleiades$/);
   // The suns outside are the stars within 0.01 pc of her (about 2,000 AU), as on the viewscreen. At Alpha Centauri, held
@@ -502,8 +521,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // A phone's narrower view needs a real turn toward a console: the helm from 1.6 m, turned 60 degrees, is off the screen and
   // not offered; turned 20, it is.
   for (const [deg, id] of [[60, null], [-60, null], [20, 'bridge']]) assert.equal(await nearTurned(q, deg), id, `on a phone, 1.6 m in front of the helm and turned ${deg} degrees, the prompt is for ${id}`);
-  await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), warp);
-  await q.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await q.evaluate(s => shipDecks.place(s.d, s.x, s.z + 1.2, 0), eng);
+  await q.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   const open = await q.locator('#prompt-go').boundingBox();
   assert.ok(open && open.height >= 44, 'Open is too small to tap');
   assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
@@ -602,18 +621,18 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // A room opened from a console within a second of a finger on the pad, and Back from it.
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
-  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  const eng = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'engineering'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   await p.locator('#view').scrollIntoViewIfNeeded();
   await tap(...await middle('#pad')); // the middle of the pad: she doesn't move
   assert.ok(await p.evaluate(() => !!history.state?.__edgeGuard), 'no slip’s entry after a finger on the pad');
-  await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), tap(...await middle('#prompt-go'))]);
-  await p.waitForFunction(() => window.warpScale, null, { timeout: 15000 });
+  await Promise.all([p.waitForURL(/engineering\.html$/, { timeout: 5000 }), tap(...await middle('#prompt-go'))]);
+  await p.waitForFunction(() => window.engineering, null, { timeout: 15000 });
   await p.waitForTimeout(500); // as long as a person takes to look, and the page's arrival to settle
   await p.goBack();
-  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(async () => assert.fail(`Back from the warp scale reached ${p.url()}`));
-  assert.equal(await p.evaluate(() => shipDecks.near), 'warp', 'Back from the warp scale didn’t find her at its console');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(async () => assert.fail(`Back from main engineering reached ${p.url()}`));
+  assert.equal(await p.evaluate(() => shipDecks.near), 'engineering', 'Back from main engineering didn’t find her at its console');
   await p.goBack();
   assert.equal(p.url(), before, 'Back from a room opened just after a finger on the pad took two Backs to leave the decks');
   await ec.close();
@@ -671,16 +690,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // turn), and a tap on its words opens nothing. With one finger looking, a second finger landing on the view (a left
   // thumb just off the pad) leaves the look with the first (it took it, and the first finger's drag turned her nothing).
   const yaw = () => p.evaluate(() => shipDecks.state.yaw);
-  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  const eng = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'engineering'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   const [lx, ly] = await middle('#prompt-line'), y0 = await yaw();
   await touch('touchStart', [[lx - 40, ly, 3]]);
   for (let k = 1; k <= 6; k++) await touch('touchMove', [[lx - 40 + k * 10, ly, 3]]);
   await touch('touchEnd', []);
   assert.ok(Math.abs(await yaw() - y0) > 0.15, `a 60 px drag from the console's prompt turned her ${(await yaw() - y0).toFixed(3)} rad`);
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
   await touch('touchStart', [[lx, ly, 3]]);
   await touch('touchEnd', []);
   await p.waitForTimeout(600);
@@ -710,9 +729,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.ok(Math.abs(await p.evaluate(() => shipDecks.state.x) - left) < 0.01, 'with the page left as a thumb pushed the pad, she walked on');
   await p.waitForFunction(() => !history.state?.__edgeGuard, null, { timeout: 3000 }).catch(() => assert.fail('with the page left as a thumb pushed the pad, the edge guard kept its entry'));
   await touch('touchEnd', []);
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
-  await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
-  await Promise.all([p.waitForURL(/warp\.html$/, { timeout: 5000 }), withThumb('#prompt-go')]).catch(() => assert.fail('a tap on Open with a thumb on the pad didn’t open the warp scale'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
+  await Promise.all([p.waitForURL(/engineering\.html$/, { timeout: 5000 }), withThumb('#prompt-go')]).catch(() => assert.fail('a tap on Open with a thumb on the pad didn’t open main engineering'));
   await tc.close();
 }
 
@@ -757,7 +776,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
       await p.locator('#lift-pick button[data-deck="2"]').tap();
       await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail(`${at}, tapping 3 in the lift didn't ride to deck 3`));
       await p.waitForTimeout(500);
-      for (const id of ['longway', 'bridge', 'system']) { // the system view's console in the observation lounge, the longest name
+      for (const id of ['longway', 'bridge', 'system']) { // the system view's console, on the bridge's port side, the longest name
         await p.evaluate(id => {
           const D = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, s = [0, 1, 2].flatMap(d => shipDecks.stations(d).map(t => ({ ...t, d }))).find(t => t.id === id), [dx, dz] = D[s.dir];
           shipDecks.place(s.d, s.x + dx * 1.2, s.z + dz * 1.2, Math.atan2(dx, dz)); // 1.2 m in front of it, looking at it
@@ -914,9 +933,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.room?.name === 'Main engineering', null, { timeout: 5000 });
   await p.waitForTimeout(1200);
   const landed = await lines();
-  assert.ok(landed.length === 1 && /^Main engineering, deck 3\. Two consoles: Main engineering and Warp scale\./.test(landed[0]), `a jump to main engineering said ${JSON.stringify(landed)}`);
-  const warp = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'warp'));
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  assert.ok(landed.length === 1 && /^Main engineering, deck 3\. One console: Main engineering\./.test(landed[0]), `a jump to main engineering said ${JSON.stringify(landed)}`);
+  await p.evaluate(() => shipDecks.jump(0, 1));
+  await p.waitForFunction(() => shipDecks.room?.name === 'Bridge', null, { timeout: 5000 });
+  await p.waitForTimeout(1200);
+  const onBridge = await lines();
+  assert.ok(onBridge.length === 1 && /^Bridge, deck 1\. Three consoles: Helm, Warp scale and System view\./.test(onBridge[0]), `a jump to the bridge said ${JSON.stringify(onBridge)}`);
+  // 1.2 m in front of a console, looking at it (`turn` radians off that).
+  const front = (s, turn = 0) => p.evaluate(([s, turn]) => { const [fx, fz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[s.dir]; shipDecks.place(0, s.x + fx * 1.2, s.z + fz * 1.2, Math.atan2(fx, fz) + turn); }, [s, turn]);
+  const warp = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'warp'));
+  await front(warp);
   await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   await p.waitForTimeout(700);
   assert.deepEqual(await lines(), ['A console showing Warp scale is in front of you: E opens it.']);
@@ -957,19 +983,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await ax('#plan .rm[data-room="5"]'), ['button', '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call', '']);
   await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // in deck 1's lift
   assert.deepEqual((await ax('#lift-pick button[data-deck="2"]')).slice(0, 2), ['button', 'Deck 3, Engineering']);
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), warp);
+  await front(warp);
   await p.waitForFunction(() => shipDecks.near === 'warp', null, { timeout: 5000 });
   assert.deepEqual((await ax('#prompt-go')).slice(0, 2), ['link', 'Open Warp scale']);
   const current = () => p.locator('#here-aboard a').evaluateAll(as => as.map(a => [a.dataset.room, a.getAttribute('aria-current')]));
-  assert.deepEqual(await current(), [['engineering', null], ['warp', 'true']], 'the console you stand at isn’t marked in the list');
-  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, Math.PI), warp);
+  assert.deepEqual(await current(), [['bridge', null], ['warp', 'true'], ['system', null]], 'the console you stand at isn’t marked in the list');
+  await front(warp, Math.PI);
   await p.waitForFunction(() => shipDecks.near === null, null, { timeout: 5000 });
-  assert.deepEqual(await current(), [['engineering', null], ['warp', null]], 'a console turned away from is still marked');
+  assert.deepEqual(await current(), [['bridge', null], ['warp', null], ['system', null]], 'a console turned away from is still marked');
   const helm = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'bridge'));
   await p.evaluate(s => shipDecks.place(0, s.x - 1.2, s.z, -Math.PI / 2), helm);
   await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
   assert.deepEqual((await ax('#prompt-go')).slice(0, 2), ['link', 'Take the helm']);
-  assert.deepEqual(await current(), [['bridge', 'true']]);
+  assert.deepEqual(await current(), [['bridge', 'true'], ['warp', null], ['system', null]]);
   await ac.close();
 }
 
@@ -1181,7 +1207,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(where('cabin'), [[0, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
   assert.deepEqual(['bed1', 'bed2', 'bed3', 'med'].map(where), [[[1, 0.76]], [[1, 0.76]], [[1, 0.76]], [[1, 0.7]]], 'the biobeds and the doctor’s desk show something else');
   const bridgeSys = screens.filter(s => s.shows === 'sys' && s.deck === 0 && s.x > 36);
-  assert.equal(bridgeSys.length, 3);
+  assert.equal(bridgeSys.length, 2); // ops, and the one on the aft wall: the starboard side's shows her position now
   for (const a of bridgeSys) for (const b of bridgeSys) assert.equal(a.phase === b.phase, a.picture[0] === b.picture[0], `the bridge’s systems screens ${a.picture[0]} and ${b.picture[0]} wide move ${a.phase === b.phase ? 'in step' : 'apart'}`);
   // What the screens say, with a log: Proxima Centauri and then Vega visited, home at Sol now.
   const [proxima, vega] = await p.evaluate(async () => { const c = await (await import('./js/catalog.js')).loadCatalog(); return ['Proxima Centauri', 'Vega'].map(n => c.byName.get(n)); });
@@ -1463,10 +1489,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.locator('#view').evaluate(v => [v.getAttribute('role'), v.getAttribute('aria-label'), v.tabIndex]), [null, 'Your ship. This browser can’t draw the decks.', -1], 'without WebGL the empty view is offered as something to walk with the keys');
   assert.equal(await p.locator('#plan .rm').count(), 9);
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
-  assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm']);
+  assert.deepEqual(await p.locator('#here-aboard b').allInnerTexts(), ['Helm', 'Warp scale', 'System view']);
   await p.locator('#plan .rm[data-room="7"] .fl').tap({ force: true });
   await p.waitForFunction(() => document.getElementById('here-name').textContent === 'Observation lounge', null, { timeout: 5000 });
-  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['system.html#star=Sol&planet=Earth', 'tonight.html']);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['tonight.html']);
   assert.deepEqual(errors, [], 'errors without WebGL');
   await p.route('**/js/ship.js', r => r.fulfill({ status: 404, body: '' }));
   await p.reload();

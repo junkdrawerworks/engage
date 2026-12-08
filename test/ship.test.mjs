@@ -193,7 +193,8 @@ test('the plans’ rooms are buttons, named and in reading order', () => {
   assert.equal(listed(['A', 'B']), 'A and B');
   assert.equal(listed(['A', 'B', 'C']), 'A, B and C');
   assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Communications'), named), '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call');
-  assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Bridge'), named), '1-02 Bridge, one console: Helm');
+  assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Bridge'), named), '1-02 Bridge, 3 consoles: Helm, Warp scale and System view');
+  assert.equal(roomSaid(PLAN[0].rooms.find(r => r.name === 'Observation lounge'), named), '1-08 Observation lounge, one console: Tonight’s sky');
   assert.equal(roomSaid(PLAN[0].rooms[0], named), '1-01 Command spine');
   assert.deepEqual(readingOrder(PLAN[0]).map(r => r.name), ['Communications', 'Lift', 'Briefing room', 'Ready room', 'Command spine', 'Bridge', 'Astrometrics', 'Observation lounge', 'Captain’s quarters']);
   assert.deepEqual(readingOrder(PLAN[2]).map(r => r.name), ['Transporter room', 'Lift', 'Fabrication', 'Engineering spine', 'Main engineering', 'Cargo bay', 'Survey lab']);
