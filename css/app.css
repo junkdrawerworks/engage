@@ -461,6 +461,10 @@ body.red .today .weekly.is-done .bar span { background: var(--text); }
 .field input:focus { border-color: var(--cyan); }
 .field.registry input { font-family: var(--display); letter-spacing: 0.06em; }
 .ship-said { margin: 6px 0 0; font-size: calc(13 * var(--px)); }
+/* Under her name, the way to walk her: the decks' picture and a link, a 44 px tap. */
+.walk-decks { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 2px; color: var(--cyan); text-decoration: none; }
+.walk-decks svg { flex: none; width: 20px; height: 20px; }
+.walk-decks:hover span, .walk-decks:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
 /* Everything under the settings' heading scrolls as one, so on a short screen "What you're seeing" isn't squeezed
    into a sliver, and the heading and its close button stay where they are. (It is the part under the heading that
    scrolls and not the sheet itself: with the whole sheet scrolling, Chromium drew a lit band above it under night
@@ -536,6 +540,12 @@ body.red .primary, body.red .engage:not(:disabled) { background: none; box-shado
   .round { width: 38px; height: 38px; }
   .round::after { inset: -4px; }
   .round svg { width: 18px; height: 18px; }
+}
+
+/* Between a phone and a tablet's width the ten round buttons don't fit in one row beside the star's name (at 500 px
+   they ran off the screen), so they take two rows of five there too, at their full size. */
+@media (min-width: 481px) and (max-width: 759px) {
+  .hud-buttons { flex-wrap: wrap; justify-content: flex-end; max-width: calc(5 * 42px + 4 * 8px); }
 }
 
 /* Narrower than 375 px, the buttons leave the star's name less room than its longest word, and the name ran on under

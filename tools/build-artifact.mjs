@@ -83,7 +83,7 @@ window.fetch = async url => {
 
 const title = html.match(/<title>.*?<\/title>/)[0];
 let body = pageBody(html);
-for (const room of ['survey', 'maru', 'missions', 'tonight', 'xeno', 'contact', 'warp']) {
+for (const room of ['ship', 'survey', 'maru', 'missions', 'tonight', 'xeno', 'contact', 'warp']) {
   body = swap(body, `href="${room}.html"`, `href="${LIVE}${room}.html" target="_blank" rel="noopener"`, 'index.html');
 }
 const bridgeOut = `${title}

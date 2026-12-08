@@ -136,7 +136,14 @@ assert.ok(await page.locator('#engage').isDisabled(), 'engage works with no dest
   }));
   assert.deepEqual(misses, [], 'a round button’s tap area is less than 44 px across');
   assert.equal(await p.locator('#open-log').evaluate(b => b.getBoundingClientRect().width), 38, 'the round buttons are drawn at a new size');
+  // The decks have a round button with their own picture, first after Look toward the Sun, and on a phone the ten take
+  // the two rows the nine did, so the header is no taller. Bridge settings has a way aboard too, under her name.
+  const rounds = await p.evaluate(() => [...document.querySelectorAll('.hud-buttons .round')].map(b => [b.id, Math.round(b.getBoundingClientRect().top)]));
+  assert.deepEqual(rounds.slice(0, 2).map(([id]) => id), ['look-home', 'open-decks'], 'the decks’ round button isn’t first after Look toward the Sun');
+  assert.equal(new Set(rounds.map(([, top]) => top)).size, 2, 'on a phone the round buttons take more than two rows');
+  assert.deepEqual(await p.locator('#open-decks').evaluate(a => [a.getAttribute('href'), a.getAttribute('aria-label')]), ['ship.html', 'The decks: walk your ship']);
   await p.tap('#open-settings');
+  assert.deepEqual(await p.locator('#settings .walk-decks').evaluate(a => [a.textContent, a.getAttribute('href'), a.getBoundingClientRect().height >= 44]), ['Walk her decks', 'ship.html', true], 'Bridge settings has no way to walk her decks under her name');
   assert.deepEqual(await listed('#settings'), want, 'Bridge settings does not list the rooms');
   await p.tap('#show-intro');
   assert.ok(await p.locator('#intro').evaluate(el => !el.hidden), 'Show the welcome again did not bring the card back');
@@ -480,7 +487,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 740 }
         blocks: [...document.querySelectorAll('.hud .where, .hud-buttons')].map(el => box(el.getBoundingClientRect())), labels: engage.labels(),
       };
     });
-    assert.ok(hud.words.length && hud.buttons.length === 9, `nothing to measure in the header at ${viewport.width} px`);
+    assert.ok(hud.words.length && hud.buttons.length === 10, `nothing to measure in the header at ${viewport.width} px`);
     for (const w of hud.words) {
       assert.ok(w.left >= 0 && w.right <= viewport.width, `${hud.name} runs off a ${viewport.width} px screen`);
       for (const b of hud.buttons) assert.ok(w.left >= b.right || w.right <= b.left || w.top >= b.bottom || w.bottom <= b.top, `${hud.name} runs under a button at ${viewport.width} px`);
