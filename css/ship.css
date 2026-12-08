@@ -104,6 +104,8 @@
 /* A phone's walking pad */
 .pad { position: absolute; left: 14px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; border: var(--bw) solid var(--line-strong); background: rgba(5, 7, 13, 0.45); touch-action: none; }
 .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 181, 74, 0.75); }
+/* Pushed to the rim, she runs: the knob bright amber, with a glow. */
+.pad.run .knob { background: var(--amber); box-shadow: 0 0 0 3px rgba(255, 181, 74, 0.35), 0 0 16px rgba(255, 181, 74, 0.7); }
 /* On a touch screen the console's prompt and the lift's decks go across the top of the view, under the room's badge,
    clear of both thumbs: the pad's at the foot, and the other drags to look. */
 .coarse .station-prompt, .coarse .lift-pick { top: var(--under); bottom: auto; left: 12px; right: 12px; transform: none; width: auto; max-width: none; }

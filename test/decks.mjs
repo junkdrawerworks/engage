@@ -547,6 +547,32 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await q.evaluate(() => shipDecks.state), rest, 'a thumb resting near the pad’s middle walked her');
   await thumb(46, 1000);
   assert.ok(await q.evaluate(() => shipDecks.state.x) > rest.x + 0.5, 'the pad pushed to its rim didn’t walk her');
+  // Pushed out to its rim the pad runs, as Shift does on a PC (a phone topped out at a walk), and the knob shows it bright
+  // amber. It runs on while the thumb wavers just inside the rim, and walks again once the thumb comes back in or lets go.
+  // Short of the rim it walks. The note under the view says so.
+  // (A touch's moves reach the page at the next frame, which is slow here: each check waits for the knob to follow.)
+  const pb = await q.locator('#pad').boundingBox(), px = pb.x + pb.width / 2, py = pb.y + pb.height / 2;
+  const padAt = async (type, off) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: px, y: py - off, id: 4 }] });
+    await q.waitForFunction(o => { const k = document.getElementById('knob'), r = k.parentElement.getBoundingClientRect(); return Math.abs(new DOMMatrix(getComputedStyle(k).transform).f + Math.min(o, r.width / 2 - 12)) < 1; }, off, { timeout: 5000 });
+  };
+  const runState = () => q.evaluate(() => [shipDecks.running, document.getElementById('pad').classList.contains('run')]);
+  await padAt('touchStart', 38);
+  assert.deepEqual(await runState(), [false, false], 'the pad short of its rim runs');
+  assert.equal(await q.locator('#knob').evaluate(k => getComputedStyle(k).boxShadow), 'none', 'the knob glows at a walk');
+  await padAt('touchMove', 60);
+  assert.deepEqual(await runState(), [true, true], 'the pad pushed to its rim doesn’t run');
+  assert.deepEqual(await q.locator('#knob').evaluate(k => [getComputedStyle(k).backgroundColor, getComputedStyle(k).boxShadow !== 'none']), ['rgb(255, 181, 74)', true], 'the knob isn’t bright amber at the rim');
+  await padAt('touchMove', 42);
+  assert.deepEqual(await runState(), [true, true], 'a thumb wavering just inside the rim stopped the run');
+  await padAt('touchMove', 36);
+  assert.deepEqual(await runState(), [false, false], 'the thumb brought back in from the rim still runs');
+  await padAt('touchMove', 60);
+  assert.equal(await q.evaluate(() => shipDecks.running), true);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await q.waitForFunction(() => !document.getElementById('knob').style.transform, null, { timeout: 5000 });
+  assert.deepEqual(await runState(), [false, false], 'the pad let go at its rim still runs');
+  assert.match(await q.locator('#walk-note').innerText(), /^Walk with the pad, pushed to its rim to run, and drag anywhere else to look\./, 'the phone’s note doesn’t say the pad runs at its rim');
   // A phone's narrower view needs a real turn toward a console: the helm from 1.6 m, turned 60 degrees, is off the screen and
   // not offered; turned 20, it is.
   for (const [deg, id] of [[60, null], [-60, null], [20, 'bridge']]) assert.equal(await nearTurned(q, deg), id, `on a phone, 1.6 m in front of the helm and turned ${deg} degrees, the prompt is for ${id}`);
@@ -1499,7 +1525,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.goto(base + 'ship.html', { waitUntil: 'commit' });
     await p.waitForFunction(() => document.readyState === 'interactive'); // parsed, the module still to come
     await p.evaluate(() => document.fonts.ready);
-    assert.match(await p.locator('#walk-note').innerText(), phone ? /^Walk with the pad and drag anywhere else to look\./ : /^W A S D walk, Shift runs/, `before the script, the ${phone ? 'phone' : 'PC'} is told how to walk with the other's controls`);
+    assert.match(await p.locator('#walk-note').innerText(), phone ? /^Walk with the pad, pushed to its rim to run, and drag anywhere else to look\./ : /^W A S D walk, Shift runs/, `before the script, the ${phone ? 'phone' : 'PC'} is told how to walk with the other's controls`);
     assert.equal(await p.locator('#plans-how').innerText(), phone ? 'Tap a room to go there.' : 'Choose a room to go there.');
     for (const sel of ['#here', '#plan', '#block']) assert.equal(await p.locator(sel).isVisible(), false, `before the script, ${sel} shows empty`);
     assert.equal(await p.evaluate(() => window.shipDecks), undefined);

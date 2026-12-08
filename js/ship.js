@@ -724,7 +724,9 @@ function consoleChanged(st) {
 }
 
 // ---------- Moving about ----------
-const keys = new Set(), pad = { f: 0, s: 0 };
+const keys = new Set(), pad = { f: 0, s: 0, run: false };
+// Shift runs on a PC, and on a phone the pad pushed to its rim (see padMove).
+const running = () => keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.run;
 let fading = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
 const fadeEl = $('fade');
 // One move at a time: a move asked for while another is still fading takes its place, and the controls come back only
@@ -810,7 +812,7 @@ function step(dt) {
   let mx = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * s, mz = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * s;
   const m = Math.hypot(mx, mz);
   if (m < 0.02) return 0;
-  const run = k.has('ShiftLeft') || k.has('ShiftRight'), v = (run ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
+  const v = (running() ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
   mx = mx / m * dist; mz = mz / m * dist;
   // In steps of 0.12 m at most, each pushed out of the walls and the furniture: a single push of about a third of a
   // metre can cross a wall, and test/ship.test.mjs keeps the margin for this step.
@@ -1011,8 +1013,10 @@ view.addEventListener('focus', () => { active = true; });
 view.addEventListener('blur', () => { if (locked()) document.exitPointerLock(); active = false; keys.clear(); });
 
 // A phone's pad: walk by how far the knob is pushed. Near the middle (under 18% of the way to the rim) is still, so a
-// resting thumb doesn't creep; beyond it the walk still ramps from nothing to full speed at the rim.
-const padEl = $('pad'), knob = $('knob'), DEAD = 0.18;
+// resting thumb doesn't creep; beyond it the walk still ramps from nothing to full speed at the rim. Pushed out to the
+// rim she runs, as Shift runs on a PC, and the knob shows it bright: from 96% of the way out, and on until the thumb
+// comes back inside 88%, so a thumb held at the rim doesn't flicker between the two.
+const padEl = $('pad'), knob = $('knob'), DEAD = 0.18, RIM = [0.96, 0.88];
 let padId = null;
 const padMove = e => {
   if (e.pointerId !== padId) return;
@@ -1023,10 +1027,12 @@ const padMove = e => {
   knob.style.transform = `translate(${dx}px, ${dy}px)`;
   const k = Math.min(m, R) / R, s = k < DEAD ? 0 : (k - DEAD) / (1 - DEAD) / k;
   pad.f = -dy / R * s; pad.s = dx / R * s;
+  runPad(k >= RIM[pad.run ? 1 : 0]);
 };
+const runPad = on => { pad.run = on; padEl.classList.toggle('run', on); };
 padEl.addEventListener('pointerdown', e => { sound.start(); looked = true; hint(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padMove(e); });
 padEl.addEventListener('pointermove', padMove);
-const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = pad.s = 0; knob.style.transform = ''; };
+const padEnd = e => { if (e.pointerId !== padId) return; padId = null; pad.f = pad.s = 0; runPad(false); knob.style.transform = ''; };
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 padEl.hidden = !coarse || !ren;
@@ -1284,6 +1290,7 @@ window.shipDecks = {
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
   get maxDt() { return MAX_DT; },
+  get running() { return running(); }, // Shift held, or the pad pushed to its rim
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
   furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]), // what she can't walk through: boxes [x0, z0, x1, z1]
   get fov() { return 2 * halfWide() / DEG; }, // the view's width, in degrees
