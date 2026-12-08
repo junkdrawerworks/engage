@@ -36,10 +36,14 @@
 /* Along the top of the view, the room's badge, and on a touch screen the deck plans' button at the right, the plans
    being below the view there. What goes under them (the stars' line, and on a touch screen a console's prompt and the
    lift's decks) goes under however tall they are: --row-h is the row's height (js/ship.js), --bh the badge's on one
-   line. The button is 44 px tall to tap and drawn the badge's height. */
+   line. The button is 44 px tall to tap and drawn the badge's height. The badge takes the room its longest word needs
+   beside the buttons, its number going under its name where both don't fit on a line; where even a word doesn't fit (a
+   narrow phone, a larger text size, with Full screen beside Deck plans), the buttons go above it, so nothing in it is
+   ever under them. */
 .view { --bh: calc(10px + 2 * var(--bw) + 14.4 * var(--px)); --under: calc(16px + var(--row-h, var(--bh)) + 3.6 * var(--px)); }
-.view-top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
-.where-on { min-width: 0; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
+.view-top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 10px 8px; pointer-events: none; }
+.view-buttons { display: flex; flex: none; align-items: flex-start; gap: 8px; margin-left: auto; pointer-events: none; }
+.where-on { flex: 1 1 0; min-width: min-content; max-width: max-content; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);
   font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; }
 .where-on span { color: var(--amber); margin-left: 8px; white-space: nowrap; }
 .where-on:empty { display: none; }

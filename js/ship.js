@@ -689,7 +689,7 @@ function updateHere(force = false, landed = false) {
     unsay();
     $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
     $('here-name').textContent = r.name;
-    $('where-on').innerHTML = `${esc(r.name)}<span>${r.no}</span>`;
+    $('where-on').innerHTML = `${esc(r.name)}<wbr><span>${r.no}</span>`; // the number under the name where both don't fit
     // The tab names where you stand, as the other rooms name what is on screen; a lift says its deck (the spines' names
     // say theirs). ship.html's own title is there for the first moment.
     document.title = `${r.type === 'lift' ? `Lift, deck ${P.d + 1}` : r.name} · The decks · Engage`;

@@ -879,6 +879,23 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
         const [badge, chip] = [await rect('#where-on'), await rect('#plans-chip')];
         assert.ok(!meet(pr, badge) && !meet(pr, chip), `${at}, ${id}'s prompt lies over the room's badge or the deck plans' button: ${JSON.stringify({ pr, badge, chip })}`);
       }
+      // Every room's badge beside Deck plans and Full screen: its name and number inside it, clear of both buttons and the
+      // view's edge, no word broken. (With Full screen beside Deck plans, Communications' number ran out of its badge under
+      // Deck plans at the usual text size; where a word doesn't fit beside them, the buttons go above the badge.)
+      const spots = await p.evaluate(async () => (await import('./js/ship-plan.js')).PLAN.flatMap((dk, d) => dk.rooms.map((r, i) => [d, dk.spawn[i], r.name])));
+      for (const [d, s, name] of spots) {
+        await p.evaluate(([d, s]) => shipDecks.place(d, s.x, s.z, s.yaw), [d, s]);
+        const m = await p.evaluate(() => {
+          const R = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+          const w = document.getElementById('where-on'), t = w.firstChild, full = document.getElementById('full');
+          const broken = [...t.textContent.matchAll(/\S+/g)].filter(m => { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); return new Set([...g.getClientRects()].map(x => Math.round(x.top))).size > 1; }).map(m => m[0]);
+          return { text: w.textContent, badge: R(w), no: R(w.querySelector('span')), chip: R(document.getElementById('plans-chip')), full: full.hidden ? null : R(full), broken };
+        });
+        assert.ok(m.text.startsWith(name), `${at}, the badge says ${m.text} in ${name}`);
+        assert.ok(inside(m.no, m.badge) && inside(m.badge, view), `${at}, ${name}'s number runs out of its badge, or the badge out of the view: ${JSON.stringify(m)}`);
+        assert.ok(!meet(m.badge, m.chip) && !(m.full && meet(m.badge, m.full)), `${at}, ${name}'s badge lies under Deck plans or Full screen: ${JSON.stringify(m)}`);
+        assert.deepEqual(m.broken, [], `${at}, ${name}'s badge breaks a word`);
+      }
     }
     await c.close();
   }
