@@ -12,7 +12,7 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, FIRST_SPOT, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -422,7 +422,7 @@ function dropPlanet() {
 // The planet below (its mesh, painted texture and all) and which world it is; the paint jobs started and the skies
 // made, for tests; what the sky was made from; the way to her star in ship space, which lights the planet; and the
 // catalogue's names for the suns outside.
-let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], suns = [];
+let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], planetAt = null, suns = [];
 let below = null; // what is below her (belowHer in js/ship-plan.js), once the stars are charted
 function buildSky() {
   if (!cat) return;
@@ -480,9 +480,11 @@ function buildSky() {
   sunLight.intensity = nearby.some(s => s.i === outside.at) ? 0.25 : 0;
   sunNow = sunDir;
   // Below her, the planet whose orbit the bridge holds in (Earth at Sol, Proxima b at Proxima Centauri), painted as the
-  // viewscreen and the system view paint it: once for each world, and kept (only its light turned) while she holds at
-  // the same star, so a turn of her bow doesn't blank it. At any other star nothing is below her.
+  // viewscreen and the system view paint it: once for each world, and kept (only moved and its light turned) while she
+  // holds at the same star, so a turn of her bow doesn't blank it. It sits on her side away from the star, where the
+  // bridge's side windows show it at least half lit (planetSpot). At any other star nothing is below her.
   below = belowHer(cat.names[outside.at], { lum: cat.lum[outside.at], temp: cat.temp[outside.at] });
+  planetAt = planetSpot(sunDir);
   outsideSaid = { star: starInText(outside.at), planet: below?.name || null, sun: sunDir };
   const key = below ? `${below.art} ${below.name} ${below.seed}` : null;
   if (key !== planetKey) {
@@ -490,7 +492,7 @@ function buildSky() {
     planetKey = key;
     const job = ++paintJob, { art, seed } = below || {};
     if (below && ren) { paints++; paintSoon(art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map); }); }
-  } else planetMesh?.material.uniforms.sun.value.set(...sunDir);
+  } else if (planetMesh) { planetMesh.material.uniforms.sun.value.set(...sunDir); planetMesh.position.set(...planetAt).multiplyScalar(PLANET_D); }
   updateHere(true);
   block();
   redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('sci', screenT()); redrawKind('comms', screenT());
@@ -537,7 +539,7 @@ function addPlanet(map) {
     vertexShader: 'varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'uniform sampler2D map; uniform vec3 sun; varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vP); float l = dot(n, sun); float d = smoothstep(-0.08, 0.5, l); vec3 c = texture2D(map, vU).rgb; float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); gl_FragColor = vec4(c * (0.03 + 1.04 * d) + vec3(0.55, 0.75, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, l), 1.0); }',
   }));
-  m.position.set(...FIRST_SPOT).multiplyScalar(PLANET_D);
+  m.position.set(...planetAt).multiplyScalar(PLANET_D);
   m.rotation.z = 0.35;
   sky.add(m);
   planetMesh = m;

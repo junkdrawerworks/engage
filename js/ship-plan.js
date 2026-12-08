@@ -418,7 +418,27 @@ export const filedAt = (name, below) => below?.filed || filesForStar(name)[0] ||
 // sills from the middle of the bridge, which stand a metre under her eye (about 8 degrees down from 7 m off). On a first
 // visit it is forward of her starboard beam, 41 degrees off the bow, where the bow and starboard windows meet.
 export const PLANET_ACROSS = 18 * Math.PI / 180, PLANET_DROP = 6 * Math.PI / 180;
-export const FIRST_SPOT = (() => { const a = Math.atan2(0.62, 0.72), c = Math.cos(PLANET_DROP); return [c * Math.cos(a), -Math.sin(PLANET_DROP), c * Math.sin(a)]; })();
+// The planet below's middle at `a` radians off the bow, to starboard (to port below 0), a unit vector in her own space.
+const spotAt = a => { const c = Math.cos(PLANET_DROP); return [c * Math.cos(a), -Math.sin(PLANET_DROP), c * Math.sin(a)]; };
+export const FIRST_SPOT = spotAt(Math.atan2(0.62, 0.72));
+// How much of the planet's face she sees lit, the planet the way `p` from her and her star the way `sun` (both in her own
+// space): her star far beyond it lights it from the star's way, so seen at an angle d from that way, (1 - cos d) / 2.
+export const litFrom = (p, sun) => { const l = Math.hypot(...sun) || 1; return (1 - (p[0] * sun[0] + p[1] * sun[1] + p[2] * sun[2]) / l) / 2; };
+// Where the side windows show the planet below: from FIRST_SPOT, where the bow and side windows meet, to 100 degrees off
+// the bow, a little abaft the beam, either side.
+export const PLANET_ARC = [Math.atan2(0.62, 0.72), 100 * Math.PI / 180];
+// Where the planet below sits, with her star the way `sun` in her own space: on her side turned away from the star, so
+// she sees it at least half lit through the bridge's side windows. A first visit's spot (the Sun astern) is kept while
+// it shows three quarters lit or more; otherwise it goes where along PLANET_ARC, to port or to starboard, it is most lit,
+// to starboard when the two sides are alike (her star dead ahead, as on every arrival).
+export function planetSpot(sun) {
+  if (litFrom(FIRST_SPOT, sun) >= 0.75) return FIRST_SPOT;
+  const [A, B] = PLANET_ARC, away = Math.atan2(-sun[2], -sun[0]); // straight away from the star, along her deck
+  const off = a => Math.abs(Math.atan2(Math.sin(a - away), Math.cos(a - away)));
+  const best = (lo, hi) => (away >= lo && away <= hi ? away : off(lo) <= off(hi) ? lo : hi);
+  const stbd = spotAt(best(A, B)), port = spotAt(best(-B, -A));
+  return litFrom(port, sun) > litFrom(stbd, sun) + 1e-9 ? port : stbd;
+}
 
 // The link a console opens its room by, at where she is: `href` is the room's own link, and `here` { star, home, below,
 // filed } the catalogue's name for the star she holds at, whether that is Sol, belowHer's planet below (or null) and

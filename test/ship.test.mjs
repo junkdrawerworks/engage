@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -407,6 +407,32 @@ test('the planet below is the bridge’s own, painted the same', () => {
   assert.equal(PLANET_ACROSS, 18 * Math.PI / 180);
   assert.ok(FIRST_SPOT[1] < 0 && FIRST_SPOT[0] > 0 && FIRST_SPOT[2] > 0 && Math.abs(Math.hypot(...FIRST_SPOT) - 1) < 1e-12);
   assert.ok(Math.abs(Math.asin(-FIRST_SPOT[1]) - PLANET_DROP) < 1e-12);
+});
+
+// The planet below sits on her side away from her star, where the bridge's side windows show it at least half lit. It
+// was always ahead of her starboard beam, so after a flight, her bow toward the star, it was lit from behind: a dark
+// disc with a thin rim, 14% lit. A first visit, with the Sun astern, keeps that spot, 88% lit.
+test('the planet below shows at least half lit through her side windows', () => {
+  const D = Math.PI / 180, sun = (az, el) => [Math.cos(el * D) * Math.cos(az * D), Math.sin(el * D), Math.cos(el * D) * Math.sin(az * D)];
+  const off = p => Math.atan2(p[2], p[0]) / D;
+  assert.equal(planetSpot([-1, 0, 0]), FIRST_SPOT, 'a first visit’s planet moved');
+  assert.ok(litFrom(FIRST_SPOT, [-1, 0, 0]) > 0.87);
+  assert.ok(litFrom(FIRST_SPOT, [1, 0, 0]) < 0.15, 'the old spot wasn’t dark after a flight');
+  // Her star dead ahead, as on every arrival: abaft the starboard beam, a little over half lit; higher (a phone lifts the
+  // star above the log) more.
+  const ahead = planetSpot([1, 0, 0]);
+  assert.ok(Math.abs(off(ahead) - 100) < 1e-9 && litFrom(ahead, [1, 0, 0]) > 0.58, `with the star ahead it is ${off(ahead).toFixed(1)} degrees off the bow`);
+  assert.ok(litFrom(planetSpot(sun(0, 20)), sun(0, 20)) > litFrom(ahead, [1, 0, 0]) + 0.01);
+  // Her star to starboard puts it to port, nearly full; to port, the first visit's spot to starboard serves.
+  assert.ok(off(planetSpot(sun(90, 0))) < 0 && litFrom(planetSpot(sun(90, 0)), sun(90, 0)) > 0.95);
+  assert.equal(planetSpot(sun(-90, 0)), FIRST_SPOT);
+  // Wherever her star is, but far under her keel, it is half lit or more, below her horizon by PLANET_DROP, and between
+  // 41 and 100 degrees off the bow to one side or the other, where the side windows show it.
+  for (let az = -180; az < 180; az += 5) for (let el = -50; el <= 85; el += 5) {
+    const s = sun(az, el), p = planetSpot(s), a = Math.abs(off(p));
+    assert.ok(litFrom(p, s) >= 0.5, `with her star ${az} degrees round and ${el} up the planet is ${(litFrom(p, s) * 100).toFixed(0)}% lit`);
+    assert.ok(Math.abs(Math.asin(-p[1]) - PLANET_DROP) < 1e-12 && a >= PLANET_ARC[0] / D - 1e-9 && a <= PLANET_ARC[1] / D + 1e-9, `with her star ${az} degrees round and ${el} up the planet is ${a.toFixed(0)} degrees off the bow`);
+  }
 });
 
 // The consoles open their rooms at where she is, by the links the rooms already take from one another.

@@ -108,6 +108,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
   await p.waitForFunction(() => shipDecks.planetShown, null, { timeout: 15000 });
   assert.equal(await p.evaluate(() => shipDecks.planetSeen.across), 18, 'the planet below isn’t as wide as on the viewscreen');
+  // On a first visit, with the Sun astern, it is forward of her starboard beam, mostly lit.
+  const first = await p.evaluate(() => shipDecks.planetSeen);
+  assert.ok(first.lit > 0.85 && first.dir[0] > 0 && first.dir[2] > 0, `on a first visit the planet below is ${Math.round(first.lit * 100)}% lit, the way ${first.dir}`);
   // Unnamed, the title block says where to name her, the bridge a link to it (a first visit from a link hasn't seen it).
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her on the bridge, in Bridge settings/);
   assert.deepEqual(await p.locator('#block a').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])), [['the bridge', './']]);
@@ -193,6 +196,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // port, to walk up to a console showing a room and face it; in a crew cabin, which has none, that nothing in there
   // opens a room. At the helm E still opens it.
   const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // How bright the middle of the view is, `size` px square, 0 to 255 (the view's own canvas, as the screen shows it).
+  const bright = async (size = 60) => {
+    const v = await p.locator('#view').boundingBox();
+    const png = (await p.screenshot({ clip: { x: v.x + v.width / 2 - size / 2, y: v.y + v.height / 2 - size / 2, width: size, height: size } })).toString('base64');
+    return p.evaluate(async src => {
+      const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+      return sum / (d.length / 4) / 3;
+    }, png);
+  };
   const said = () => p.evaluate(() => { const s = document.getElementById('said'); return s && s.checkVisibility() ? [s.textContent, document.getElementById('say').textContent.trim()] : null; });
   await p.evaluate(() => shipDecks.place(0, 39, 13, 0));
   await frame2();
@@ -322,10 +338,21 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await linksIn(0, 'Observation lounge'), ['system.html#star=Proxima%20Centauri&planet=Proxima%20b', 'tonight.html#star=Proxima%20Centauri']);
   assert.deepEqual(await linksIn(0, 'Astrometrics'), ['astrometrics.html#star=Proxima%20Centauri', 'temporal.html', 'missions.html']);
   assert.deepEqual(await linksIn(0, 'Communications'), ['radio.html#star=Proxima%20Centauri', 'contact.html', 'distress.html']);
+  // After a flight her bow faces the star, and the planet below sits on her side away from it, abaft the starboard beam,
+  // where the bridge's side windows show it at least half lit (ahead of the beam, as it always was, it was lit from
+  // behind: a dark disc with a thin rim, 14% lit). From beside the starboard consoles, looking at it, it fills the
+  // middle of the view.
+  await p.waitForFunction(() => shipDecks.planetShown, null, { timeout: 15000 });
+  const seen = await p.evaluate(() => shipDecks.planetSeen), abeam = Math.atan2(seen.dir[2], seen.dir[0]) * 180 / Math.PI;
+  assert.ok(seen.lit >= 0.5 && abeam > 41 && abeam < 100.01 && seen.dir[1] < 0, `after a flight the planet below is ${abeam.toFixed(0)} degrees off the bow, ${Math.round(seen.lit * 100)}% lit`);
+  await p.evaluate(d => shipDecks.place(0, 41, 17.6, Math.atan2(-d[0], -d[2]), Math.asin(d[1])), seen.dir);
+  await frame2();
+  const disc = await bright();
+  assert.ok(disc > 25, `the planet below doesn’t show through the bridge’s starboard windows (the middle of the view is ${disc.toFixed(0)} bright)`);
   // The bridge flying her between Sol and Proxima Centauri in another tab: each new sky, its planet in view through the
   // bridge's starboard windows, leaves nothing behind on the graphics card (the planet's old texture went with it).
   const bridgeSaves = change => p.evaluate(change => { const s = JSON.parse(localStorage.getItem('engage.v1')); Object.assign(s, change); localStorage.setItem('engage.v1', JSON.stringify(s)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, change);
-  await p.evaluate(() => shipDecks.place(0, 41, 17.5, Math.atan2(-0.72, -0.62), -0.29));
+  await p.evaluate(() => shipDecks.place(0, 41, 17.5, Math.atan2(-Math.cos(70 * Math.PI / 180), -Math.sin(70 * Math.PI / 180)), -0.1));
   const flown = [];
   for (const k of [1, 2, 3, 4]) {
     await bridgeSaves({ at: k % 2 ? 0 : proxima, offset: null });
