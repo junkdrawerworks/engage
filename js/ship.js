@@ -1,6 +1,6 @@
 // The decks: walk your ship in first person. The ship is built from her plan (js/ship-plan.js, js/ship-build.js); out
 // her windows is the real sky from wherever the bridge left her (engage.v1: the star she holds at, how far off it, and
-// the way the viewscreen faces, which is her bow), with that star's own planet below where the survey has one. Every
+// the way the viewscreen faces, which is her bow), with the planet below where the bridge holds in its orbit. Every
 // room off the bridge has a console aboard: walk up to it and press E, or tap Open, or pick it from the list beside
 // the plans. Where you stand is kept under engage.ship, so coming back finds you where you left.
 /* global THREE */
@@ -12,12 +12,12 @@ import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, FIRST_SPOT, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
 const $ = id => document.getElementById(id);
-const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000;
+const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000, PLANET_D = 1500; // the stars' sphere, and how far off the planet below is drawn
 // The longest frame counted in full (s): below 10 frames a second she slows rather than leaps. step() moves in short
 // steps against the walls whatever the frame, a hidden tab draws no frames, and leaving the window lets go of the keys.
 const MAX_DT = 0.1;
@@ -273,7 +273,7 @@ function roomById(id) { return id === 'bridge' ? HELM : ROOMS.find(r => r.id ===
 // Once the stars are charted, at where she is: the transporter beams down to the planet below, and so on (roomLink).
 const hrefFor = id => {
   const href = roomById(id)?.href || './';
-  return cat ? roomLink(id, href, { star: cat.names[outside.at], home: outside.at === 0, below }) : href;
+  return cat ? roomLink(id, href, { star: cat.names[outside.at], home: outside.at === 0, below, filed: filedAt(cat.names[outside.at], below) }) : href;
 };
 // Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
 function drawIcon(g, markup, x, y, size, color) {
@@ -479,9 +479,9 @@ function buildSky() {
   sunLight.color.setRGB(cat.color[outside.at * 3], cat.color[outside.at * 3 + 1], cat.color[outside.at * 3 + 2]);
   sunLight.intensity = nearby.some(s => s.i === outside.at) ? 0.25 : 0;
   sunNow = sunDir;
-  // Below her, a planet of this star's own where the survey has one (Earth at Sol), painted as the viewscreen and the
-  // system view paint it: once for each world, and kept (only its light turned) while she holds at the same star, so a
-  // turn of her bow doesn't blank it.
+  // Below her, the planet whose orbit the bridge holds in (Earth at Sol, Proxima b at Proxima Centauri), painted as the
+  // viewscreen and the system view paint it: once for each world, and kept (only its light turned) while she holds at
+  // the same star, so a turn of her bow doesn't blank it. At any other star nothing is below her.
   below = belowHer(cat.names[outside.at], { lum: cat.lum[outside.at], temp: cat.temp[outside.at] });
   outsideSaid = { star: starInText(outside.at), planet: below?.name || null, sun: sunDir };
   const key = below ? `${below.art} ${below.name} ${below.seed}` : null;
@@ -532,12 +532,12 @@ function addPlanet(map) {
   }
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.needsUpdate = true; tex.wrapS = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
-  const R = 520, m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(new THREE.SphereGeometry(PLANET_D * Math.sin(PLANET_ACROSS / 2), 96, 64), new THREE.ShaderMaterial({
     uniforms: { map: { value: tex }, sun: { value: new THREE.Vector3(...sunNow) } },
     vertexShader: 'varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'uniform sampler2D map; uniform vec3 sun; varying vec3 vN; varying vec3 vP; varying vec2 vU; void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vP); float l = dot(n, sun); float d = smoothstep(-0.08, 0.5, l); vec3 c = texture2D(map, vU).rgb; float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); gl_FragColor = vec4(c * (0.03 + 1.04 * d) + vec3(0.55, 0.75, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, l), 1.0); }',
   }));
-  m.position.copy(new THREE.Vector3(0.72, -0.3, 0.62).normalize().multiplyScalar(1500));
+  m.position.set(...FIRST_SPOT).multiplyScalar(PLANET_D);
   m.rotation.z = 0.35;
   sky.add(m);
   planetMesh = m;
@@ -1252,6 +1252,13 @@ window.shipDecks = {
   get fov() { return 2 * halfWide() / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
+  // The planet below as she sees it: the way to it in her own space (x to the bow, y up, z to starboard), how wide it
+  // looks (degrees) and how much of its face she sees lit (0 to 1, by the way to her star).
+  get planetSeen() {
+    if (!planetMesh) return null;
+    const p = planetMesh.position.clone(), d = p.length(), u = p.clone().normalize(), s = new THREE.Vector3(...sunNow).normalize();
+    return { dir: u.toArray().map(v => +v.toFixed(4)), across: +(2 * Math.asin(planetMesh.geometry.parameters.radius / d) / DEG).toFixed(2), lit: +((1 - u.dot(s)) / 2).toFixed(3) };
+  },
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins

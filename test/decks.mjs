@@ -40,7 +40,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 
 // The decks: your ship, walked in first person. Every room off the bridge has a console aboard, and the helm is on the
 // bridge; the plans jump you to any room; a console opens its room, and coming back finds you where you left. Out the
-// windows is the sky from wherever the bridge left her, with the star's own planet below where the survey has one,
+// windows is the sky from wherever the bridge left her, with the planet below where the bridge holds in its orbit,
 // and the plans' title block names her as Bridge settings does.
 {
   const sc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
@@ -104,8 +104,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./']);
   assert.equal(await p.evaluate(() => shipDecks.outside.planet), 'Earth');
-  // Painted as the viewscreen and the system view paint it, from the same seed.
+  // Painted as the viewscreen and the system view paint it, from the same seed, and as wide: 18 degrees across (it was 41).
   assert.deepEqual(await p.evaluate(() => shipDecks.below), { name: 'Earth', art: 'earth', seed: 4698 });
+  await p.waitForFunction(() => shipDecks.planetShown, null, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => shipDecks.planetSeen.across), 18, 'the planet below isn’t as wide as on the viewscreen');
   // Unnamed, the title block says where to name her, the bridge a link to it (a first visit from a link hasn't seen it).
   assert.match(await p.locator('#block').innerText(), /Unnamed: name her on the bridge, in Bridge settings/);
   assert.deepEqual(await p.locator('#block a').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])), [['the bridge', './']]);
@@ -358,12 +360,17 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Sol&planet=Earth', 'the system view’s console still links to the last star');
   // Stars go by the bridge's names: Epsilon Eridani, not the catalogue's Ran, and the Pleiades in the middle of a
   // sentence, not Alcyone. The system view's link keeps the catalogue's name, which is what that room looks up.
+  // There the bridge holds close by the star, nowhere near a planet's orbit, so nothing is below her: the title block
+  // and the card name no planet (they said she was above Ægir, 3.5 AU out), the system view opens at the star among its
+  // worlds, the transporter opens as ever, and the survey still opens Ægir's file.
   await bridgeSaves({ at: ran });
-  assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at Epsilon Eridani\b/);
+  assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at Epsilon Eridani$/);
   assert.equal(await p.evaluate(() => shipDecks.outside.star), 'Epsilon Eridani');
-  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Ran&planet=%C3%86gir');
-  // Ægir, below her there, is a giant with no ground to stand on: the transporter opens as ever.
+  assert.deepEqual(await p.evaluate(() => [shipDecks.outside.planet, shipDecks.planetShown]), [null, false], 'a planet is below her at Epsilon Eridani');
+  assert.match(await p.locator('#here-desc').innerText(), /Out there now: Epsilon Eridani [a-z ]+\.$/);
+  assert.equal(await p.locator('#prompt-go').getAttribute('href'), 'system.html#star=Ran');
   assert.deepEqual(await linksIn(2, 'Transporter room'), ['away.html']);
+  assert.deepEqual(await linksIn(2, 'Survey lab'), ['survey.html#J', 'xeno.html']);
   await p.evaluate(([s, sx, sz]) => shipDecks.place(s.d, s.x + sx * 1.2, s.z + sz * 1.2, Math.atan2(sx, sz)), [sys, sx, sz]); // back in the lounge
   await bridgeSaves({ at: alcyone });
   assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at the Pleiades$/);

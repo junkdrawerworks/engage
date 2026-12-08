@@ -398,27 +398,37 @@ export function starLook(m, limit = 6.5) {
   return { size: Math.min(30, Math.max(1.6, 2 * f ** 0.27)), light: Math.min(1, 0.16 * f ** 0.6) };
 }
 
-// What is below her at a star (its catalogue name, and { lum, temp } from the catalogue), or null: the planet the bridge
-// holds in orbit of there (HELD in js/worlds.js: Earth at Sol), or else the first world the survey files at that star.
-// `name` as the card says it (the survey's own label for a world the planet table hasn't got, "HR 8799 b, c, d and e");
-// `planet` from the planet table, or null; `filed`, the survey's file on it ({ world, cls }), or null; and how it is
-// painted, as the viewscreen and the system view paint it: `art` by artFor and `seed` by seedOf of its name (a world the
-// table hasn't got, in its survey class's colours).
+// What is below her at a star (its catalogue name, and { lum, temp } from the catalogue), or null: the planet whose
+// orbit the bridge holds in there, at the five stars where it holds in one (HELD in js/worlds.js: Earth at Sol, Proxima b
+// at Proxima Centauri), the planet its viewscreen shows. Anywhere else the bridge holds close by the star, nowhere near a
+// planet, and nothing is below her. `name` as the card says it; `planet` from the planet table; `filed`, the survey's file
+// on it ({ world, cls }), or null (Earth is on none); and how it is painted, as the viewscreen and the system view paint
+// it: `art` by artFor and `seed` by seedOf of its name.
 export function belowHer(name, star) {
-  const files = filesForStar(name), label = HELD[name] || files[0]?.world.name;
-  if (!label) return null;
-  const planet = planetByName(label)?.planet || null;
-  return { name: label, planet, filed: (planet && worldByName(planet.name)) || files[0] || null, art: planet ? artFor(planet, star) : files[0].cls.art, seed: seedOf(planet?.name || label) };
+  const planet = HELD[name] && planetByName(HELD[name])?.planet;
+  if (!planet) return null;
+  return { name: planet.name, planet, filed: worldByName(planet.name) || null, art: artFor(planet, star), seed: seedOf(planet.name) };
 }
+// What the survey has on file at a star for the consoles to open: its file on the planet below, or else the first world
+// it files at that star (Ægir at Epsilon Eridani, on the Class J file), or null.
+export const filedAt = (name, below) => below?.filed || filesForStar(name)[0] || null;
 
-// The link a console opens its room by, at where she is: `href` is the room's own link, and `here` { star, home, below }
-// the catalogue's name for the star she holds at, whether that is Sol, and belowHer's planet below (or null). The
-// transporter beams down to the planet below where it has ground; the lab grows a creature for it where it can; the
-// survey lab opens its file; the system view opens at her star, flown in to the planet; and away from home,
-// astrometrics, Earth's sky tonight and the radio room turn to her star. Every other room, and each of these with
-// nothing to point at, opens as ever. These are the links the rooms already take from one another.
-export function roomLink(id, href, { star, home, below }) {
-  const enc = encodeURIComponent, planet = below?.planet, filed = below?.filed;
+// The planet below as the viewscreen draws it, 18 degrees across (PLANET_SIZE in js/app.js), so near is she to it on its
+// orbit. Its middle is 6 degrees below her horizon: below her, and still high enough to show over the bridge's window
+// sills from the middle of the bridge, which stand a metre under her eye (about 8 degrees down from 7 m off). On a first
+// visit it is forward of her starboard beam, 41 degrees off the bow, where the bow and starboard windows meet.
+export const PLANET_ACROSS = 18 * Math.PI / 180, PLANET_DROP = 6 * Math.PI / 180;
+export const FIRST_SPOT = (() => { const a = Math.atan2(0.62, 0.72), c = Math.cos(PLANET_DROP); return [c * Math.cos(a), -Math.sin(PLANET_DROP), c * Math.sin(a)]; })();
+
+// The link a console opens its room by, at where she is: `href` is the room's own link, and `here` { star, home, below,
+// filed } the catalogue's name for the star she holds at, whether that is Sol, belowHer's planet below (or null) and
+// what the survey has on file there (filedAt, or null). The transporter beams down to the planet below where it has
+// ground; the survey lab opens its file on the world filed there, and the lab grows a creature for that world where it
+// can; the system view opens at her star, flown in to the planet below; and away from home, astrometrics, Earth's sky
+// tonight and the radio room turn to her star. Every other room, and each of these with nothing to point at, opens as
+// ever. These are the links the rooms already take from one another.
+export function roomLink(id, href, { star, home, below, filed = below?.filed }) {
+  const enc = encodeURIComponent, planet = below?.planet;
   if (id === 'away') return planet && standable(planet) ? `${href}#world=${enc(planet.name)}` : href;
   if (id === 'xeno') return filed && grows(filed.world) ? `${href}#world=${enc(filed.world.name)}` : href;
   if (id === 'survey') return filed ? `${href}#${enc(filed.cls.id)}` : href;

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -383,7 +383,9 @@ test('a sun’s disc is drawn as wide as it really looks', () => {
 
 // The planet below is painted as the viewscreen paints it in orbit (heldPlanet and drawPlanet in js/app.js) and the system
 // view does: its art by artFor, from its star's light, and its seed from its name. The decks once had their own seed,
-// and Earth and Proxima b out the windows had other continents than on the viewscreen.
+// and Earth and Proxima b out the windows had other continents than on the viewscreen. It is below her only at the five
+// stars where the bridge holds in a planet's orbit: at nine more the decks put the survey's first world there, and said
+// she was above Ægir at Epsilon Eridani, 0.16 AU off the star with Ægir 3.5 AU out, and above HR 8799's four giants as one.
 test('the planet below is the bridge’s own, painted the same', () => {
   const cat = buildCatalog(readFileSync(new URL('../data/stars.bin', import.meta.url)).buffer, JSON.parse(readFileSync(new URL('../data/stars.json', import.meta.url), 'utf8')));
   const starOf = name => { const i = cat.byName.get(name); return { lum: cat.lum[i], temp: cat.temp[i] }; };
@@ -395,17 +397,22 @@ test('the planet below is the bridge’s own, painted the same', () => {
   // Proxima b is on the survey's Class M file; Earth on none.
   assert.equal(belowHer('Proxima Centauri', starOf('Proxima Centauri')).filed.cls.id, 'M');
   assert.equal(belowHer('Sol', starOf('Sol')).filed, null);
-  // A world the planet table hasn't got is painted in its survey class's colours, from its own name; a star with no
-  // world has nothing below.
-  const hr = belowHer('HIP 114189', starOf('HIP 114189'));
-  assert.deepEqual([hr.name, hr.planet, hr.art, hr.seed, hr.filed.cls.id], ['HR 8799 b, c, d and e', null, hr.filed.cls.art, seedOf('HR 8799 b, c, d and e'), 'T']);
-  assert.equal(belowHer('Vega', starOf('Vega')), null);
+  // The five are the bridge's own (HELD), each its planet below; anywhere else nothing is, surveyed worlds or not.
+  for (const name of Object.keys(HELD)) assert.equal(belowHer(name, starOf(name))?.name, planetByName(HELD[name]).planet.name, `${name} has no planet below`);
+  for (const name of ['Ran', 'HIP 114189', 'Pollux', 'Copernicus', 'Helvetios', 'τ Boötis', 'ε Indi', 'β Pictoris', 'Gliese 667C', 'Vega']) assert.equal(belowHer(name, starOf(name)), null, `${name} has a planet below`);
+  // What the survey files there is still what the survey lab's console opens: Ægir's file at Epsilon Eridani.
+  assert.deepEqual(filedAt('Ran', null).cls.id, 'J');
+  assert.equal(filedAt('Vega', null), null);
+  // As wide as on the viewscreen (PLANET_SIZE in js/app.js), and below her: on a first visit forward of her starboard beam.
+  assert.equal(PLANET_ACROSS, 18 * Math.PI / 180);
+  assert.ok(FIRST_SPOT[1] < 0 && FIRST_SPOT[0] > 0 && FIRST_SPOT[2] > 0 && Math.abs(Math.hypot(...FIRST_SPOT) - 1) < 1e-12);
+  assert.ok(Math.abs(Math.asin(-FIRST_SPOT[1]) - PLANET_DROP) < 1e-12);
 });
 
 // The consoles open their rooms at where she is, by the links the rooms already take from one another.
 test('a console opens its room at where she is', () => {
   const cat = buildCatalog(readFileSync(new URL('../data/stars.bin', import.meta.url)).buffer, JSON.parse(readFileSync(new URL('../data/stars.json', import.meta.url), 'utf8')));
-  const at = name => { const i = cat.byName.get(name); return { star: name, home: i === 0, below: belowHer(name, { lum: cat.lum[i], temp: cat.temp[i] }) }; };
+  const at = name => { const i = cat.byName.get(name), below = belowHer(name, { lum: cat.lum[i], temp: cat.temp[i] }); return { star: name, home: i === 0, below, filed: filedAt(name, below) }; };
   const links = here => Object.fromEntries(ROOMS.filter(r => r.id !== 'decks').map(r => [r.id, roomLink(r.id, r.href, here)]));
   const plain = Object.fromEntries(ROOMS.filter(r => r.id !== 'decks').map(r => [r.id, r.href]));
   // Proxima Centauri: Proxima b below, with ground, on the survey's Class M file, a world the lab grows for.
@@ -416,9 +423,10 @@ test('a console opens its room at where she is', () => {
   });
   // In Earth orbit: Earth below, on no survey file; Earth's sky, astrometrics and the radio room are at home already.
   assert.deepEqual(links(at('Sol')), { ...plain, away: 'away.html#world=Earth', system: 'system.html#star=Sol&planet=Earth' });
-  // Epsilon Eridani (Ran): Ægir below is a giant, no ground and nothing the lab grows for, but on the Class J file.
+  // Epsilon Eridani (Ran): nothing below her, the bridge holding nowhere near Ægir; the survey still opens Ægir's Class J
+  // file, a giant the lab grows nothing for, and the system view opens at the star, its worlds round it.
   const ran = links(at('Ran'));
-  assert.deepEqual([ran.away, ran.xeno, ran.survey, ran.system], ['away.html', 'xeno.html', 'survey.html#J', 'system.html#star=Ran&planet=%C3%86gir']);
+  assert.deepEqual([ran.away, ran.xeno, ran.survey, ran.system], ['away.html', 'xeno.html', 'survey.html#J', 'system.html#star=Ran']);
   // HR 8799's four giants, under one survey label the planet table hasn't got: their file, and her star, but no planet.
   const hr = links(at('HIP 114189'));
   assert.deepEqual([hr.away, hr.survey, hr.system], ['away.html', 'survey.html#T', 'system.html#star=HIP%20114189']);
