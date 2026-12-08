@@ -1075,8 +1075,40 @@ addEventListener('pagehide', () => {
   if (padId !== null) padEl.dispatchEvent(new PointerEvent('pointercancel', { pointerId: padId }));
   if (drag) cv.dispatchEvent(new PointerEvent('pointercancel', { pointerId: drag.id }));
 });
-// On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC.
-$('plans-chip').addEventListener('click', () => $('plans-head').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }));
+// The view full screen: the round button at its top right puts the whole page full screen, as the bridge does for its
+// autopilot, and the view fills it edge to edge (css/ship.css), the pad, a console's prompt and the lift's decks where
+// they were on it; the button, Esc or Back puts the page back as it was. (With the mouse locked, the browser's first
+// Esc frees it.) The button isn't there where the browser can't go full screen (an iPhone), nor without the view.
+const fullBtn = $('full'), fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+fullBtn.hidden = !ren || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+function full(on) {
+  if (on === fullNow()) return;
+  const el = document.documentElement;
+  try {
+    const p = on ? (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen())
+      : (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen());
+    p?.catch?.(() => {});
+  } catch { /* not allowed just now */ }
+}
+// `then`, once the page is back from full screen (at once if it isn't full screen).
+function outOfFull(then) {
+  if (!fullNow()) { then(); return; }
+  const done = () => { if (fullNow()) return; document.removeEventListener('fullscreenchange', done); document.removeEventListener('webkitfullscreenchange', done); then(); };
+  document.addEventListener('fullscreenchange', done); document.addEventListener('webkitfullscreenchange', done);
+  full(false);
+}
+const fullChanged = () => {
+  const on = fullNow();
+  document.documentElement.classList.toggle('view-full', on);
+  fullBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  fullBtn.title = on ? 'Exit full screen' : 'Full screen';
+};
+document.addEventListener('fullscreenchange', fullChanged);
+document.addEventListener('webkitfullscreenchange', fullChanged);
+fullBtn.addEventListener('click', e => { full(!fullNow()); toView(e); });
+// On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC (from full
+// screen, once the page is back).
+$('plans-chip').addEventListener('click', () => outOfFull(() => $('plans-head').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' })));
 // What sits under the row along the top of the view sits under it however tall it is (a long name at a large text size
 // takes two lines beside the button).
 new ResizeObserver(() => view.style.setProperty('--row-h', `${$('view-top').offsetHeight}px`)).observe($('view-top'));
@@ -1161,11 +1193,14 @@ $('plan').addEventListener('keydown', e => {
   sound.start();
   if (g.classList.contains('cn')) toConsole(+g.dataset.deck, +g.dataset.console); else jump(+g.dataset.deck, +g.dataset.room);
 });
-// P: the mouse freed, the plans scrolled to, and the keyboard on the room you're in on the sheet shown (or its first).
+// P: the mouse freed, the page out of full screen, the plans scrolled to, and the keyboard on the room you're in on the
+// sheet shown (or its first).
 function toPlans() {
   if (locked()) document.exitPointerLock();
-  $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
-  ($('plan').querySelector('.rm.here') || $('plan').querySelector('.rm'))?.focus({ preventScroll: true });
+  outOfFull(() => {
+    $('plan').scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+    ($('plan').querySelector('.rm.here') || $('plan').querySelector('.rm'))?.focus({ preventScroll: true });
+  });
 }
 $('deck-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { drawPlan(+b.dataset.deck); toView(e); } });
 $('lift-pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ride(+b.dataset.deck); toView(e); } });

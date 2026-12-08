@@ -525,7 +525,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // them, and a room tapped there brings the view back up with the fade, so you see where you arrive.
   const chip = await q.locator('#plans-chip').boundingBox(), vbox = await q.locator('#view').boundingBox();
   assert.ok(chip && chip.width >= 44 && chip.height >= 44, `the deck plans' button is ${chip?.width} x ${chip?.height} px`);
-  assert.ok(chip.x >= vbox.x && chip.y >= vbox.y && chip.x + chip.width <= vbox.x + vbox.width && chip.y + chip.height <= vbox.y + vbox.height && chip.x > vbox.x + vbox.width / 2, 'the deck plans’ button isn’t at the view’s top right');
+  assert.ok(chip.x >= vbox.x && chip.y >= vbox.y && chip.x + chip.width <= vbox.x + vbox.width && chip.y + chip.height <= vbox.y + vbox.height && chip.x + chip.width > vbox.x + vbox.width * 0.75, 'the deck plans’ button isn’t at the view’s top right');
   assert.equal(await q.locator('#plans-chip').innerText(), 'DECK PLANS');
   await q.locator('#plans-chip').tap();
   await q.waitForFunction(() => { const t = document.querySelector('.plans').getBoundingClientRect().top; return t >= 0 && t < innerHeight / 2; }, null, { timeout: 3000 })
@@ -1132,6 +1132,74 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 3000 })
     .catch(async () => assert.fail(`a console tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
   await ph.close();
+}
+
+// A Full screen button on the view: a small round button at its top right (beside Deck plans on a phone), 44 px each
+// way to tap, fills the whole screen with the view, edge to edge, and turns into Exit full screen; pressed again it puts
+// the page back as it was. The pad and the lift's decks stay on the view, and the Keys card comes up over it; on a
+// phone, Deck plans first puts the page back, then goes to the plans. Where the browser can't go full screen (an
+// iPhone) there's no button.
+{
+  for (const phone of [false, true]) {
+    const c = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }), serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    const p = watch(await c.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    const press = sel => (phone ? p.locator(sel).tap() : p.locator(sel).click());
+    const at = phone ? 'on a phone' : 'on a PC', viewBox = () => p.evaluate(() => { const r = document.getElementById('view').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+    const [b, v] = await Promise.all(['#full', '#view'].map(sel => p.locator(sel).boundingBox()));
+    assert.ok(b.width >= 44 && b.height >= 44 && b.x + b.width <= v.x + v.width && b.x > v.x + v.width * 0.75 && b.y >= v.y && b.y < v.y + 40, `${at} the Full screen button is at ${JSON.stringify(b)} on a view at ${JSON.stringify(v)}`);
+    if (phone) {
+      const chip = await p.locator('#plans-chip').boundingBox();
+      assert.ok(chip.x + chip.width <= b.x + 1 && Math.abs(chip.y - b.y) < 1, 'the Full screen button isn’t beside Deck plans');
+    }
+    assert.equal(await p.locator('#full').getAttribute('aria-label'), 'Full screen');
+    const before = await viewBox();
+    await press('#full');
+    await p.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).catch(() => assert.fail(`${at} the Full screen button didn’t go full screen`));
+    await p.waitForFunction(() => { const r = document.getElementById('view').getBoundingClientRect(), c = document.getElementById('ship-view'); return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight && c.clientWidth === innerWidth && c.clientHeight === innerHeight; }, null, { timeout: 5000 })
+      .catch(async () => assert.fail(`${at}, full screen, the view is ${JSON.stringify(await viewBox())}`));
+    assert.equal(await p.locator('#full').getAttribute('aria-label'), 'Exit full screen');
+    assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('view')).borderRadius), '0px', 'full screen, the view keeps its rounded corners');
+    if (phone) {
+      const pad = await p.locator('#pad').boundingBox();
+      assert.ok(pad.x >= 24 && pad.y + pad.height <= 844, `full screen, the pad is at ${JSON.stringify(pad)}`);
+      await p.evaluate(() => shipDecks.place(0, 16, 9.2, 0)); // in deck 1's lift
+      await p.waitForFunction(() => !document.getElementById('lift-pick').hidden, null, { timeout: 5000 });
+      const lift = await p.locator('#lift-pick').boundingBox(), top = await p.locator('#view-top').boundingBox();
+      assert.ok(lift.y >= top.y + top.height && lift.x >= 0 && lift.x + lift.width <= 390, `full screen, the lift's decks are at ${JSON.stringify(lift)}`);
+      await press('#lift-pick button[data-deck="2"]');
+      await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail('full screen, the lift’s 3 didn’t ride'));
+      assert.equal(await p.evaluate(() => !!document.fullscreenElement), true, 'a ride left full screen');
+      await press('#plans-chip');
+      await p.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => assert.fail('Deck plans didn’t put the page back from full screen'));
+      await p.waitForFunction(() => { const t = document.querySelector('.plans').getBoundingClientRect().top; return t >= 0 && t < innerHeight / 2; }, null, { timeout: 3000 })
+        .catch(async () => assert.fail(`from full screen, Deck plans left the plans' top at ${await p.evaluate(() => document.querySelector('.plans').getBoundingClientRect().top)} px`));
+    } else {
+      await p.keyboard.press('?');
+      const card = await p.locator('.keys-box').boundingBox();
+      assert.equal(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#keys-card'), [card.x + card.width / 2, card.y + card.height / 2]), true, 'full screen, the Keys card is under the view');
+      await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate(() => !!document.fullscreenElement), true, 'Escape on the Keys card left full screen');
+      await press('#full');
+      await p.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => assert.fail('Exit full screen didn’t'));
+      await p.waitForFunction(b => { const r = document.getElementById('view').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join() === b.join(); }, before, { timeout: 5000 })
+        .catch(async () => assert.fail(`back from full screen the view is ${JSON.stringify(await viewBox())}, not ${JSON.stringify(before)}`));
+      assert.equal(await p.locator('#full').getAttribute('aria-label'), 'Full screen');
+      assert.equal(await p.evaluate(() => document.activeElement?.id), 'view', 'the Full screen button kept the keyboard from the view');
+    }
+    await c.close();
+  }
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(() => { for (const k of ['fullscreenEnabled', 'webkitFullscreenEnabled']) Object.defineProperty(Document.prototype, k, { configurable: true, get: () => false }); });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.equal(await p.locator('#full').isVisible(), false, 'a browser that can’t go full screen has the button');
+  assert.equal(await p.locator('#plans-chip').isVisible(), true);
+  await c.close();
 }
 
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck

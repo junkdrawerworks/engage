@@ -48,6 +48,23 @@
   padding: 0 11px; border: 0; background: none; color: var(--text); pointer-events: auto; font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
 .coarse .plans-chip::before { content: ''; position: absolute; z-index: -1; inset: calc(22px - var(--bh) / 2) 0; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line-strong); }
 .plans-chip svg { flex: none; width: calc(16 * var(--px)); height: calc(16 * var(--px)); fill: none; stroke: var(--amber); stroke-width: 1.8; stroke-linejoin: round; }
+/* Full screen: a small round button at the top right (beside Deck plans on a touch screen), drawn the badge's height
+   and 44 px each way to tap; Exit full screen once it is. */
+.full-chip { position: relative; isolation: isolate; display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; margin: calc(var(--bh) / 2 - 22px) -9px calc(var(--bh) / 2 - 22px) auto;
+  padding: 0; border: 0; background: none; color: var(--text); pointer-events: auto; }
+.full-chip[hidden] { display: none; }
+.full-chip::before { content: ''; position: absolute; z-index: -1; inset: calc(22px - var(--bh) / 2); border-radius: 50%; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line-strong); }
+.full-chip:hover::before { border-color: var(--cyan); }
+.full-chip svg { width: calc(15 * var(--px)); height: calc(15 * var(--px)); fill: none; stroke: var(--amber); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.full-chip .out, .view-full .full-chip .go { display: none; }
+.view-full .full-chip .out { display: inline; }
+.coarse .plans-chip + .full-chip { margin-left: -3px; }
+/* Full screen, the view fills it edge to edge, over the page (the Keys card still comes up over it), clear of a notch
+   on a phone on its side, its pad clear of the edges where a swipe is Back. */
+.view-full body { overflow: hidden; }
+.view-full .ship-page .view, .view-full .view { position: fixed; inset: 0; z-index: 50; width: auto; height: auto; min-height: 0; margin: 0; border: 0; border-radius: 0; }
+.view-full .view-top { left: max(12px, var(--safe-l)); right: max(12px, var(--safe-r)); top: max(10px, var(--safe-t)); }
+.view-full .pad { left: max(24px, var(--safe-l)); bottom: max(14px, var(--safe-b)); }
 /* While the stars outside are charted, and if they can't be: a line under the room's badge, since the ship is there to
    walk already. On a touch screen it gives way to a console's prompt and the lift's decks, which go in that place. */
 .loading { position: absolute; left: 12px; right: auto; top: var(--under); max-width: calc(100% - 24px); text-align: left; margin: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line);

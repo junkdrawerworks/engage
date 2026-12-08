@@ -705,8 +705,8 @@ if (!only || only === 'courses') {
 // The decks. The README's phone picture is a first visit: on the bridge in Earth orbit behind the captain's chair (the
 // bridge's arrival from the plans, js/ship-plan.js), the helm and ops before the windows and Earth below, beside the
 // plans. The link preview steps back from there for the whole bridge: the chair small in the middle, the helm, ops and
-// Position consoles at the windows and Earth's edge to starboard, without the phone's pad and Deck plans button (the
-// pictures are taken on a touch screen, and the decks are played on a PC first).
+// Position consoles at the windows and Earth's edge to starboard, without the phone's pad, Deck plans button and Full
+// screen button (the pictures are taken on a touch screen, and the decks are played on a PC first).
 if (!only || only === 'decks') {
   const { PLAN, ABOARD } = await import('../js/ship-plan.js');
   const { deck, room } = ABOARD.get('bridge'), first = PLAN[deck].spawn[room];
@@ -725,7 +725,7 @@ if (!only || only === 'decks') {
   await page.context().close();
   const wide = await open({ width: 1100, height: 760 }, 1);
   await aboard(wide, [deck, 37.0, 13.0, Math.atan2(-1, -0.15), -0.05]);
-  await wide.evaluate(() => { for (const id of ['pad', 'plans-chip']) document.getElementById(id).style.display = 'none'; });
+  await wide.evaluate(() => { for (const id of ['pad', 'plans-chip', 'full']) document.getElementById(id).style.display = 'none'; });
   const box = await wide.locator('#view').boundingBox();
   const shot = await wide.screenshot({ clip: box });
   await wide.context().close();
