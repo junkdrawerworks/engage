@@ -485,6 +485,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.setViewportSize({ width: 1920, height: 1080 });
   const wide = await p.evaluate(() => { const v = document.getElementById('view').getBoundingClientRect(), s = document.querySelector('.side').getBoundingClientRect(); return { w: v.width, h: v.height, side: s.width, left: v.left, right: innerWidth - s.right }; });
   assert.ok(wide.w / wide.h > 1.5 && Math.abs(wide.side - 380) < 0.5 && Math.abs(wide.left - wide.right) < 1, `at 1920 x 1080 the view is ${Math.round(wide.w)} x ${Math.round(wide.h)} beside a column ${wide.side} px wide, ${Math.round(wide.left)} px in from the left and ${Math.round(wide.right)} px from the right`);
+  // With a mouse the sheet's rooms are enough: no list of them under it (a phone has one, below).
+  assert.equal(await p.locator('#room-list').isVisible(), false, 'a PC has the list of rooms under the sheet');
   // On a phone: no sideways scroll, a pad to walk with, and Open to tap at a console.
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the decks are wider than the phone');
@@ -532,6 +534,38 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 2000 })
     .catch(async () => assert.fail(`a room tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
   await q.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
+  // Under the sheet a phone has the shown deck's rooms as buttons too (the sheet's rooms are 15 to 70 px a side there):
+  // by number, two to a row, each 44 px tall at least, the room you're in marked. One tapped takes you there as the
+  // sheet does, the view brought back up; another deck's tab shows its rooms.
+  const list = () => q.locator('#room-list button').evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent, x: Math.round(r.left), h: r.height, w: r.width, cut: b.scrollWidth > b.clientWidth, cur: b.getAttribute('aria-current') }; }));
+  let rooms = await list();
+  assert.deepEqual(rooms.map(r => r.t), ['1-01 Command spine', '1-02 Bridge', '1-03 Ready room', '1-04 Briefing room', '1-05 Lift', '1-06 Communications', '1-07 Astrometrics', '1-08 Observation lounge', '1-09 Captain’s quarters']);
+  assert.ok(rooms.every(r => r.h >= 44 && r.w >= 120 && !r.cut), `the rooms under the sheet are ${JSON.stringify(rooms.map(r => [r.t, Math.round(r.w), r.h, r.cut]))}`);
+  assert.equal(new Set(rooms.map(r => r.x)).size, 2, 'the rooms under the sheet aren’t two to a row');
+  assert.deepEqual(rooms.filter(r => r.cur).map(r => [r.t, r.cur]), [['1-08 Observation lounge', 'location']], 'the room you’re in isn’t marked in the list');
+  assert.equal(await q.locator('#room-list').getAttribute('aria-label'), 'Rooms on deck 1, Command');
+  await q.locator('#room-list button[data-room="2"]').tap();
+  await q.waitForFunction(() => shipDecks.room?.name === 'Ready room', null, { timeout: 5000 }).catch(() => assert.fail('the ready room tapped in the list didn’t take you there'));
+  await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 3000 })
+    .catch(async () => assert.fail(`a room tapped in the list left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
+  assert.deepEqual((await list()).filter(r => r.cur).map(r => r.t), ['1-03 Ready room']);
+  await q.locator('#deck-tabs button[data-deck="2"]').tap();
+  rooms = await list();
+  assert.deepEqual(rooms.map(r => r.t.slice(0, 4)), ['3-01', '3-02', '3-03', '3-04', '3-05', '3-06', '3-07'], 'deck 3’s tab didn’t list its rooms');
+  assert.deepEqual(rooms.filter(r => r.cur), [], 'a room is marked on another deck’s list');
+  await q.locator('#deck-tabs button[data-deck="0"]').tap();
+  // At Bridge settings' largest text no name breaks inside a word ("Communica-tions" did): each word on one line.
+  const brokenWords = () => q.locator('#room-list span').evaluateAll(ss => ss.flatMap(s => {
+    const t = s.firstChild, out = [];
+    for (const m of t.textContent.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) out.push(m[0]); }
+    return out;
+  }));
+  for (const text of ['largest', null]) {
+    await q.evaluate(t => { localStorage.setItem('engage.prefs', JSON.stringify(t ? { text: t } : {})); dispatchEvent(new StorageEvent('storage', { key: 'engage.prefs' })); }, text);
+    await q.waitForFunction(t => (document.documentElement.dataset.text || null) === t, text);
+    assert.deepEqual(await brokenWords(), [], `a room's name breaks inside a word in the list at ${text || 'the usual'} text size`);
+    assert.ok((await list()).every(r => r.h >= 44 && !r.cut), `a room in the list is cut off or too small at ${text || 'the usual'} text size`);
+  }
   // A thumb resting on the pad near its middle doesn't walk her (6 px off it, held a second); pushed to the rim, it does.
   const thumb = async (off, ms) => {
     await q.locator('#pad').scrollIntoViewIfNeeded();

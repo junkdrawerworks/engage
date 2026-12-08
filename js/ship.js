@@ -603,14 +603,19 @@ const furOf = d => ship.decks[d].cols;
 // The rooms' names are written for the sheet's size on screen and the reader's text size (Bridge settings): 11 CSS
 // pixels at least at the usual size, 12.5 at Large and 14 at Largest. The sheet is drawn again when either changes.
 const MIN_PX = { large: 12.5, largest: 14 };
-// A room that has the keyboard keeps it when its sheet is drawn again.
+// A room that has the keyboard keeps it when its sheet is drawn again. On a touch screen, under the sheet, the shown
+// deck's rooms are buttons too, by number, two to a row and big enough to tap (css/ship.css shows them there only).
 function drawPlan(d) {
-  const had = sheet === d ? document.activeElement?.closest?.('#plan .rm')?.dataset.room : null;
+  const a = sheet === d ? document.activeElement : null, had = a?.closest?.('#plan .rm');
+  const hadL = a?.closest?.('#room-list button')?.dataset.room;
   sheet = d;
   drawnW = $('plan').clientWidth;
   const px = drawnW ? drawnW / VIEW.w : 7.8, minPx = MIN_PX[document.documentElement.dataset.text] || 11;
   $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}`, px, minPx, named: id => roomById(id).name });
-  if (had != null) $('plan').querySelector(`.rm[data-room="${had}"]`)?.focus({ preventScroll: true });
+  if (had) $('plan').querySelector(`.rm[data-room="${had.dataset.room}"]`)?.focus({ preventScroll: true });
+  $('room-list').setAttribute('aria-label', `Rooms on deck ${d + 1}, ${PLAN[d].name}`);
+  $('room-list').innerHTML = PLAN[d].rooms.map(r => `<button type="button" data-deck="${d}" data-room="${r.i}"><b>${r.no}</b> <span>${esc(r.name)}</span></button>`).join('');
+  if (hadL != null) $('room-list').querySelector(`[data-room="${hadL}"]`)?.focus({ preventScroll: true });
   for (const b of $('deck-tabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.deck === d));
   block();
   markHere();
@@ -645,6 +650,9 @@ function markHere() {
     const on = +g.dataset.deck === P.d && +g.dataset.room === curRoom;
     g.classList.toggle('here', on);
     if (on) g.setAttribute('aria-current', 'location'); else g.removeAttribute('aria-current');
+  }
+  for (const b of $('room-list').children) {
+    if (+b.dataset.deck === P.d && +b.dataset.room === curRoom) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
   }
   // Another deck's sheet shown: where you are, so a tab isn't taken for a ride there.
   const off = sheet !== P.d && curRoom >= 0;
@@ -1126,6 +1134,7 @@ function bringView() {
   view.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
 }
 $('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); toView(e); bringView(); } });
+$('room-list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sound.start(); jump(+b.dataset.deck, +b.dataset.room); toView(e); bringView(); } });
 // A room on the plans from the keyboard: Enter or Space takes you there, and the room keeps the keyboard (as the deck
 // tabs and the lift's buttons keep it), so the view isn't scrolled to and you can go on along the plans.
 $('plan').addEventListener('keydown', e => {

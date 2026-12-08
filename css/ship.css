@@ -155,8 +155,20 @@
 .deck-tabs button:hover { color: var(--cyan); }
 .sheet-off { margin: -2px 0 10px; color: var(--muted); font-size: calc(12 * var(--px)); }
 .plan-box { border-radius: 12px; overflow: hidden; border: var(--bw) solid var(--line-strong); background: #050a16; }
+/* On a touch screen, under the sheet: the shown deck's rooms as buttons big enough to tap, by number, two to a row, the
+   room you're in marked as on the sheet. With a mouse the sheet is enough. */
+.room-list { display: none; }
+.coarse .room-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.room-list button { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 10px; border-radius: 10px; border: var(--bw) solid var(--line); background: rgba(134, 216, 255, 0.04);
+  color: var(--text); text-align: left; font: 600 calc(12.5 * var(--px))/1.2 var(--display); letter-spacing: 0.02em; }
+.room-list b { flex: none; color: var(--amber); font-weight: 500; }
+.room-list span { min-width: 0; overflow-wrap: break-word; }
+/* At a larger text size the number sits over the name, so a long one ("Communications") keeps whole on its line. */
+:root[data-text] .room-list button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.room-list button[aria-current="location"] { border-color: rgba(255, 181, 74, 0.6); background: rgba(255, 181, 74, 0.14); }
+.room-list button:hover { border-color: var(--cyan); }
 /* Until the decks' script draws the sheet and fills in the title block, no empty frames. */
-.plan-box:empty, .block:empty { display: none; }
+.plan-box:empty, .block:empty, .coarse .room-list:empty { display: none; }
 
 /* A plan, drawn like the ship's own displays */
 .plan { display: block; width: 100%; height: auto; stroke: none; }
