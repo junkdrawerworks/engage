@@ -1250,6 +1250,9 @@ assert.equal(await page.locator('#console').evaluate(el => el.inert), false, 'th
   assert.ok(await p.locator('#arrival').evaluate(el => el.hidden), 'the arrival’s log came up under autopilot');
   // On by itself, after the hold: Alpha Centauri, next door.
   await stop(2);
+  // The third leg at a tenth of the speed: at thirty times its cruise lasts about a fifth of a second, less than a
+  // busy machine takes to see it and tap, and the tap then landed after the flight had ended.
+  await p.evaluate(() => engage.speed(3));
   assert.equal(await p.evaluate(() => captions.map(c => c[0]).find(t => t !== 'Proxima Centauri')), 'Alpha Centauri');
   assert.deepEqual(await p.evaluate(() => engage.state.log.map(e => e.title)), ['Alpha Centauri', 'Proxima Centauri']);
   // A touch on the viewscreen takes the helm back, and picks no star.
@@ -1261,6 +1264,7 @@ assert.equal(await page.locator('#console').evaluate(el => el.inert), false, 'th
   assert.ok(await p.locator('#caption').evaluate(el => el.hidden));
   assert.equal(await p.evaluate(() => engage.state.target), null, 'the touch that stopped it picked a star');
   assert.ok(await p.locator('#arrival').evaluate(el => !el.hidden), 'the flight under way did not end in its log entry');
+  await p.evaluate(() => engage.speed(30));
   const n = await p.evaluate(() => engage.state.log.length);
   await p.waitForTimeout(1500);
   assert.equal(await p.evaluate(() => engage.state.log.length), n, 'it went on flying after the helm was taken back');
