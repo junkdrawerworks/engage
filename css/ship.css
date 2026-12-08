@@ -26,6 +26,12 @@
 }
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .view.locked canvas { cursor: none; }
+/* With the mouse locked, a small dot marks the middle of the view: amber while a console is in front of you (its
+   prompt up, and E opens it). */
+.aim { display: none; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(232, 237, 246, 0.8);
+  box-shadow: 0 0 0 1.5px rgba(5, 7, 13, 0.65); pointer-events: none; }
+.view.locked .aim { display: block; }
+.view.aimed .aim { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--amber); }
 .view.drag canvas { cursor: grab; }
 /* Along the top of the view, the room's badge, and on a touch screen the deck plans' button at the right, the plans
    being below the view there. What goes under them (the stars' line, and on a touch screen a console's prompt and the

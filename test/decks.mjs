@@ -1236,6 +1236,47 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// A console that notices you: the one within reach, whose prompt is up, is drawn lit (its screen brighter, its frame
+// full amber, its PRESS E on an amber bar) until you turn or step away, and only that one (the only sign was the prompt).
+// With the mouse locked a small dot marks the middle of the view, amber while a console is in front of you; with the
+// mouse free there's no dot.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(LOCK);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const lit = () => p.evaluate(() => shipDecks.screens().filter(s => s.lit).map(s => s.shows));
+  const dot = () => p.locator('#aim').evaluate(el => (getComputedStyle(el).display === 'none' ? null : getComputedStyle(el).backgroundColor));
+  const warp = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'warp'));
+  const front = (turn, near) => p.evaluate(([s, turn]) => { const [fx, fz] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[s.dir]; shipDecks.place(0, s.x + fx * 1.6, s.z + fz * 1.6, Math.atan2(fx, fz) + turn, -0.25); }, [warp, turn])
+    .then(() => p.waitForFunction(id => shipDecks.near === id, near, { timeout: 5000 }));
+  await front(Math.PI, null);
+  assert.deepEqual(await lit(), [], 'a console is lit with none in reach');
+  const dull = await p.evaluate(() => shipDecks.stationLight('warp'));
+  await front(0, 'warp');
+  assert.deepEqual(await lit(), ['warp'], 'the console in reach isn’t lit, or another is');
+  const bright = await p.evaluate(() => shipDecks.stationLight('warp'));
+  assert.ok(bright > dull * 1.3, `the console in reach is drawn ${bright.toFixed(1)} bright against ${dull.toFixed(1)} out of reach`);
+  assert.equal(await dot(), null, 'the dot shows with the mouse free');
+  await p.mouse.click(640, 300);
+  await p.waitForFunction(() => document.getElementById('view').classList.contains('locked'), null, { timeout: 5000 });
+  assert.equal(await dot(), 'rgb(255, 181, 74)', 'the dot isn’t amber with a console in front of you');
+  const [d, v] = await Promise.all(['#aim', '#view'].map(sel => p.locator(sel).boundingBox()));
+  assert.ok(Math.abs(d.x + d.width / 2 - (v.x + v.width / 2)) < 1.5 && Math.abs(d.y + d.height / 2 - (v.y + v.height / 2)) < 1.5, 'the dot isn’t in the middle of the view');
+  await front(Math.PI, null);
+  assert.deepEqual(await lit(), [], 'the console stayed lit once turned away from');
+  assert.equal(await p.evaluate(() => shipDecks.stationLight('warp')), dull, 'the console turned away from isn’t drawn as it was');
+  assert.equal(await dot(), 'rgba(232, 237, 246, 0.8)', 'the dot stayed amber with no console in front of you');
+  await front(0, 'warp');
+  await p.evaluate(() => document.exitPointerLock());
+  await p.waitForFunction(() => !document.getElementById('view').classList.contains('locked'), null, { timeout: 5000 });
+  assert.equal(await dot(), null, 'the dot stayed with the mouse freed');
+  assert.deepEqual(await lit(), ['warp']);
+  await c.close();
+}
+
 // The screens suit their rooms. Communications' 6.2 m wall listens on subspace, a channel for each of the last stars in
 // the log with how far it is (it showed a spectral scan); each cabin's desk, the captain's too, shows her name, off duty
 // and the log's last stardate (each showed the ship's systems); the medbay's three empty biobeds each show their number,

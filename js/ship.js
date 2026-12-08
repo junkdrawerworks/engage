@@ -304,23 +304,31 @@ function wrap(g, text, maxW) {
   return lines;
 }
 // The consoles that open rooms, each drawn at its own shape as the screens are: the room's picture, then its name and
-// line in a column from 162 to 22 short of the right edge.
+// line in a column from 162 to 22 short of the right edge. The one within reach, whose prompt is up, notices you
+// (`lit`): its screen a shade brighter, its frame full amber, and its call to tap or press E on an amber bar.
 const stationTex = new Map(); // `${id} ${shape} ${scale}` -> its canvas and material
 function drawStation(s) {
-  const r = roomById(s.id), g = s.g, w = s.w, h = 256, col = w - 184;
+  const r = roomById(s.id), g = s.g, w = s.w, h = 256, col = w - 184, lit = !!s.lit;
   g.setTransform(s.c.width / w, 0, 0, s.c.height / h, 0, 0);
-  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(255, 181, 74, 0.6)'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
-  g.fillStyle = 'rgba(255, 181, 74, 0.1)'; g.fillRect(22, 40, 120, 120);
+  g.fillStyle = lit ? '#172a4d' : C.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = lit ? C.amber : 'rgba(255, 181, 74, 0.6)'; g.lineWidth = lit ? 6 : 3; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = lit ? 'rgba(255, 181, 74, 0.22)' : 'rgba(255, 181, 74, 0.1)'; g.fillRect(22, 40, 120, 120);
   drawIcon(g, r.icon, 34, 52, 96, C.amber);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.fillStyle = C.text; g.font = `600 32px ${DISPLAY}`;
   const nameLines = wrap(g, r.name, col);
   nameLines.slice(0, 2).forEach((l, i) => g.fillText(l, 162, 72 + i * 34, col));
-  g.fillStyle = C.muted; g.font = `17px ${BODY}`;
+  g.fillStyle = lit ? '#b9c4d8' : C.muted; g.font = `17px ${BODY}`;
   wrap(g, r.line, col).slice(0, 3).forEach((l, i) => g.fillText(l, 162, 72 + Math.min(2, nameLines.length) * 34 + 6 + i * 22, col));
-  g.fillStyle = C.amber; g.font = `600 18px ${DISPLAY}`; g.fillText(coarse ? (s.id === 'bridge' ? 'TAP TO TAKE THE HELM' : 'TAP TO OPEN') : 'PRESS E', 22, h - 30);
+  const call = coarse ? (s.id === 'bridge' ? 'TAP TO TAKE THE HELM' : 'TAP TO OPEN') : 'PRESS E';
+  g.font = `600 18px ${DISPLAY}`;
+  if (lit) { g.fillStyle = C.amber; g.fillRect(14, h - 54, g.measureText(call).width + 16, 34); }
+  g.fillStyle = lit ? '#1d1204' : C.amber; g.fillText(call, 22, h - 30);
   s.tex.needsUpdate = true;
+}
+// The console `st` drawn lit or not (it has one screen, under its own room's id).
+function lightStation(st, on) {
+  if (st) for (const s of stationTex.values()) if (s.id === st.id && !!s.lit !== on) { s.lit = on; drawStation(s); }
 }
 function stationMat(id, aspect = 2, tall = 0.43) {
   const fine = tall >= 0.8, key = `${id} ${shapeOf(aspect)} ${fine ? 2 : 1}`;
@@ -858,7 +866,9 @@ function unsay() {
 }
 function showPrompt(st) {
   if (st === near) return;
+  lightStation(near, false); lightStation(st, true);
   near = st;
+  view.classList.toggle('aimed', !!st); // the dot in the middle of the view, with the mouse locked, goes amber
   consoleChanged(st);
   markConsole();
   if (st) unsay();
@@ -1315,8 +1325,15 @@ window.shipDecks = {
   // (256 tall), its canvas's size, the moment of its own a moving one is drawn at (s ahead), and where it is.
   screens() {
     const all = new Map([...SCR.values(), ...stationTex.values()].map(s => [s.mat, s])), out = [];
-    ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height], phase: s.phase || 0, x: o.position.x, z: o.position.z }); }));
+    ship.decks.forEach((dk, d) => dk.grp.traverse(o => { const s = all.get(o.material); if (s) out.push({ deck: d, shows: s.id || s.kind, w: o.geometry.parameters.width, h: o.geometry.parameters.height, picture: [s.w, 256], canvas: [s.c.width, s.c.height], phase: s.phase || 0, x: o.position.x, z: o.position.z, lit: !!s.lit }); }));
     return out;
+  },
+  // How bright a console's screen is drawn (the mean of its picture's red, green and blue, 0 to 255).
+  stationLight(id) {
+    const s = [...stationTex.values()].find(x => x.id === id), d = s.g.getImageData(0, 0, s.c.width, s.c.height).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+    return sum / (d.length / 4) / 3;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
   // What three.js holds on the graphics card: geometries, textures and shader programs.
