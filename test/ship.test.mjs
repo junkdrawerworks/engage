@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -292,6 +292,51 @@ test('a saved spot is settled where she fits', async () => {
   for (const s of [{ d: 0, x: 99, z: 9 }, { d: 0, x: 2, z: 2 }, { d: 0, x: NaN, z: 9 }, { d: 0, x: 10, z: Infinity }, { d: 7, x: 10, z: 13 }, { d: 0.5, x: 10, z: 13 }, { x: 10, z: 13 }, null, 'x', [], 42]) assert.equal(settle(s, cols), null, JSON.stringify(s));
   // Every room's arrival spot fits, and is kept as it is.
   for (const dk of PLAN) dk.spawn.forEach((a, i) => assert.deepEqual(settle({ d: dk.di, ...a, pitch: 0 }, cols), { d: dk.di, ...a, pitch: 0 }, `${dk.rooms[i].name}'s arrival spot moved`));
+});
+
+// The deck plans show where each console is (they were drawn as plain furniture, and most stand in rooms named for
+// something else): each a short amber bar on its front edge, inside its room, and a button after all the rooms, named
+// for its room ("Warp scale console"), in the rooms' reading order. Picked, you stand in front of it, facing its
+// middle: in its room, clear of the walls and the furniture (its chair among it), in its reach, and it the console
+// offered there, on a phone held upright as on a PC; square to it where nothing stands in the way.
+test('every console is on the plans, with a place to stand in front of it', async () => {
+  const ship = await built(), segs = PLAN.map(wallSegments), name = id => (id === 'bridge' ? 'Helm' : ROOMS.find(r => r.id === id).name);
+  const same = (a, b) => Math.abs(Math.sin(a - b)) < 1e-9 && Math.cos(a - b) > 0; // two yaws the same way
+  for (const dk of PLAN) {
+    const { stations, cols } = ship.decks[dk.di], consoles = stations.map(({ mesh, ...st }, k) => ({ ...st, k, name: name(st.id) }));
+    const svg = planSVG(dk, { consoles });
+    const cs = [...svg.matchAll(/<g class="cn" data-deck="(\d)" data-console="(\d+)" tabindex="0" role="button"><title>([^<]+)<\/title><rect class="hit" ([^/]+)\/><rect class="bar" ([^/]+)\/><\/g>/g)];
+    assert.equal(cs.length, stations.length, `deck ${dk.di + 1}'s consoles aren't all buttons with a bar`);
+    if (stations.length) assert.ok(svg.indexOf('<g class="cn"') > svg.lastIndexOf('<g class="rm'), 'a console comes before a room');
+    const order = readingOrder(dk).map(r => r.i);
+    assert.deepEqual(cs.map(m => stations[+m[2]].room), [...cs.map(m => stations[+m[2]].room)].sort((a, b) => order.indexOf(a) - order.indexOf(b)), 'the consoles are out of the rooms’ reading order');
+    for (const [, d, k, title, , bar] of cs) {
+      const st = stations[+k], r = dk.rooms[st.room], at = `${title} on deck ${dk.di + 1}`;
+      assert.equal(+d, dk.di);
+      assert.equal(title, `${name(st.id)} console`);
+      const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(a => +bar.match(new RegExp(`${a}="([\\d.]+)"`))[1]);
+      assert.ok(x >= r.x && y >= r.z && x + w <= r.x + r.w && y + h <= r.z + r.d, `${at}'s bar runs out of ${r.name}`);
+      assert.ok(Math.abs(Math.max(w, h) - st.len) < 0.02 && Math.min(w, h) <= 0.3 + 1e-9, `${at}'s bar is ${w} x ${h} m for a screen ${st.len} m wide`);
+      const spot = standAt(st, stations, dk, segs[dk.di], cols);
+      assert.ok(spot, `nowhere to stand at ${at}`);
+      assert.equal(dk.cell(Math.floor(spot.x), Math.floor(spot.z)), st.room, `${at}'s spot is outside ${r.name}`);
+      assert.ok(clearance(spot.x, spot.z, segs[dk.di], cols) >= 0.3, `${at}'s spot is in the furniture or a wall`);
+      assert.ok(same(spot.yaw, yawToward(st.x - spot.x, st.z - spot.z)), `${at}'s spot doesn't face its middle`);
+      assert.ok(spot.out >= 0.9 - 1e-9 && spot.out <= (st.wall ? 2.8 : 1.6), `${at}'s spot is ${spot.out.toFixed(2)} m out`);
+      for (const half of [Math.PI / 6, Math.atan(Math.tan(42 * Math.PI / 180))]) assert.equal(consoleAt(stations, st.room, spot.x, spot.z, spot.yaw, { half }), st, `${at} isn't offered from its spot`);
+      assert.ok(atConsole(st, spot.x, spot.z, spot.yaw).cross, `the middle of the view doesn't cross ${at}'s screen from its spot`);
+    }
+  }
+  // Square to every desk but the Kobayashi Maru's wall, whose long table and its chairs stand before it.
+  for (const dk of PLAN) for (const st of ship.decks[dk.di].stations) {
+    const spot = standAt(st, ship.decks[dk.di].stations, dk, segs[dk.di], ship.decks[dk.di].cols);
+    if (!st.wall) assert.ok(same(spot.yaw, yawToward(-FACES[st.dir][0], -FACES[st.dir][1])), `${st.id}'s spot isn't square to it`);
+  }
+  // Behind a chair: subspace radio's chair stands 0.85 m in front of its desk, so she stands beyond it.
+  const comms = ship.decks[0].stations.find(s => s.id === 'radio'), at = standAt(comms, ship.decks[0].stations, PLAN[0], segs[0], ship.decks[0].cols);
+  assert.ok(at.out > 1.35, `subspace radio's spot is ${at.out.toFixed(2)} m out, in its chair`);
+  // Nowhere fits: null.
+  assert.equal(standAt(comms, ship.decks[0].stations, PLAN[0], segs[0], [[0, 0, 48, 27]]), null);
 });
 
 test('her bow points where the viewscreen looks, and her axes are square', () => {

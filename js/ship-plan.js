@@ -173,6 +173,33 @@ export function consoleAt(stations, room, x, z, yaw, { half = Infinity, keep = n
   return best;
 }
 
+// Where to stand at a console `st` of a deck `dk` (all of its consoles in `stations`): in front of it, facing the
+// middle of its screen, where a body of radius `rad` fits clear of the walls (`segs`, as wallSegments gives them) and
+// the furniture (`cols`), its chair among it, in the console's own room, and where the console is the one offered
+// (consoleAt), on a phone held upright too (`half`, half the view's width: 30 degrees there). As near as fits to 1.2 m
+// out from a desk's middle (0.9 m from its front edge), or 2.2 m from a screen on a wall (where the Kobayashi Maru's,
+// 3.6 m wide, fits a PC's view), tried 5 cm at a time between 0.9 m (1.1 m from a wall) and 0.2 m short of its reach:
+// square to its middle first (behind its chair, if it has one), then within 0.3 m of it, and only then off to one side
+// along its screen. { x, z, yaw, out }, `out` how far in front of the console's middle; or null where nowhere fits.
+export function standAt(st, stations, dk, segs, cols, rad = 0.3, half = Math.PI / 6) {
+  const [sx, sz] = FACES[st.dir], ax = -sz, az = sx, far = (st.wall ? 3 : 2.3) - 0.2, best = st.wall ? 2.2 : 1.2;
+  const outs = [];
+  for (let i = 0, out = st.wall ? 1.1 : 0.9; out <= far + 1e-9; out = (st.wall ? 1.1 : 0.9) + ++i * 0.05) outs.push(out);
+  outs.sort((a, b) => Math.abs(a - best) - Math.abs(b - best) || a - b);
+  for (const most of [0, 0.3, st.len / 2]) {
+    for (const out of outs) {
+      for (let k = 0; k * 0.15 <= most + 1e-9; k++) {
+        for (const u of k ? [k * 0.15, -k * 0.15] : [0]) {
+          const x = st.x + sx * out + ax * u, z = st.z + sz * out + az * u, yaw = yawToward(st.x - x, st.z - z);
+          if (dk.cell(Math.floor(x), Math.floor(z)) !== st.room || clearance(x, z, segs, cols) < rad) continue;
+          if (consoleAt(stations, st.room, x, z, yaw, { half }) === st) return { x, z, yaw, out };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 // ---------- The deck plans ----------
 
 // The sheet's window on the grid: every deck fits it.
@@ -228,13 +255,17 @@ export function readingOrder(dk) {
 // A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid in its title, which is its
 // name for a screen reader too, and an inset ring that shows when it has the keyboard), in reading order; the walls
 // drawn from the same edges the 3D walls are built from (the hull heavier, windows as a double line), the doors' jambs,
-// the furniture's footprints (`fur`, [x0, z0, x1, z1] each) and a marker for where you are (class "me"), hidden until
-// it's placed. With `names`, each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names
-// `minPx` pixels at least) on a dark plate, so the grid doesn't run through it. The names and numbers are drawn last, in
-// one group a screen reader skips (each room's title names it), so they lie on top of the furniture and of the marker
+// the furniture's footprints (`fur`, [x0, z0, x1, z1] each), the consoles that open rooms (`consoles`: as consoleAt
+// takes them, each with `k`, its place in its deck's list, and `name`, its room's) and a marker for where you are
+// (class "me"), hidden until it's placed. Each console is a short amber bar on its front edge (a desk's operator side,
+// a wall screen's face) and a button after all the rooms, in the rooms' reading order (data-console, its `k`; named
+// "Warp scale console"), whose target runs from the console's middle to 1.3 m in front of it and 0.2 m past each end.
+// With `names`, each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at
+// least) on a dark plate, so the grid doesn't run through it. The names and numbers are drawn last, in one group a
+// screen reader skips (each room's title names it), so they lie on top of the furniture, the consoles and the marker
 // for where you stand, which once covered a room's name; a thin dark outline (css/ship.css) keeps them readable there.
-export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px = 7.8, minPx = 11, named = id => id } = {}) {
-  let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '', labels = '';
+export function planSVG(dk, { names = true, fur = [], consoles = [], uid = 'p', label = '', px = 7.8, minPx = 11, named = id => id } = {}) {
+  let wall = '', hull = '', win = '', tick = '', furn = '', rooms = '', labels = '', cons = '';
   for (const e of dk.edges) {
     if (e.dr) continue;
     const s = e.o === 'v' ? `M${e.x} ${e.z}v1` : `M${e.x} ${e.z}h1`;
@@ -259,6 +290,17 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
     const said = esc(roomSaid(r, named));
     rooms += `<g class="rm${r.aboard.length ? ' has-aboard' : ''}" data-deck="${dk.di}" data-room="${r.i}" tabindex="0" role="button"><title>${said}</title>`
       + `<rect class="fl" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/><rect class="ring" x="${r.x + 0.3}" y="${r.z + 0.3}" width="${r.w - 0.6}" height="${r.d - 0.6}" rx=".3"/>${plate}</g>`;
+    for (const c of consoles.filter(c => c.room === r.i)) {
+      // A box `a` to `b` out from the console's middle and `along` wide, centred along it.
+      const [sx, sz] = FACES[c.dir], box = (a, b, along) => {
+        const lo = [c.x + sx * a, c.z + sz * a], hi = [c.x + sx * b, c.z + sz * b], half = along / 2;
+        const x0 = sx ? Math.min(lo[0], hi[0]) : c.x - half, x1 = sx ? Math.max(lo[0], hi[0]) : c.x + half;
+        const z0 = sz ? Math.min(lo[1], hi[1]) : c.z - half, z1 = sz ? Math.max(lo[1], hi[1]) : c.z + half;
+        return `x="${n(x0)}" y="${n(z0)}" width="${n(x1 - x0)}" height="${n(z1 - z0)}"`;
+      };
+      cons += `<g class="cn" data-deck="${dk.di}" data-console="${c.k}" tabindex="0" role="button"><title>${esc(c.name)} console</title>`
+        + `<rect class="hit" ${box(0, 1.3, c.len + 0.4)} rx=".25"/><rect class="bar" ${box(c.wall ? 0.02 : 0.06, c.wall ? 0.3 : 0.36, c.len)} rx=".08"/></g>`;
+    }
   }
   const { x, z, w, d } = VIEW;
   return `<svg class="plan" viewBox="${x} ${z} ${w} ${d}" role="group" aria-label="${esc(label || `Deck ${dk.di + 1}, ${dk.name}`)}">`
@@ -267,6 +309,7 @@ export function planSVG(dk, { names = true, fur = [], uid = 'p', label = '', px 
     + `<rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}a)"/><rect x="${x}" y="${z}" width="${w}" height="${d}" fill="url(#${uid}b)"/>`
     + `${rooms}<path class="fur" d="${furn}"/><path class="wall" d="${wall}"/><path class="hull" d="${hull}"/>`
     + `<path class="win" d="${win}"/><path class="win2" d="${win}"/><path class="tick" d="${tick}"/>`
+    + (cons ? `<g class="consoles">${cons}</g>` : '')
     + `<g class="me" style="display:none"><circle r="1.5"/><path d="M1 0L-.7 .66L-.32 0L-.7 -.66Z"/></g>`
     + (labels ? `<g class="names" aria-hidden="true">${labels}</g>` : '') + '</svg>';
 }

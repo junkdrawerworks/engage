@@ -952,7 +952,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const lines = () => p.evaluate(() => said.splice(0));
   assert.equal(await p.locator('#plan svg').getAttribute('role'), 'group');
   assert.deepEqual(await p.locator('#plan .rm').evaluateAll(gs => gs.map(g => g.querySelector('title').textContent.slice(0, 4))), ['1-06', '1-05', '1-04', '1-03', '1-01', '1-02', '1-07', '1-08', '1-09']);
-  assert.equal(await p.locator('.plans-head p').innerText(), 'Choose a room to go there.');
+  assert.equal(await p.locator('.plans-head p').innerText(), 'Choose a room, or a console in amber, to go there.');
   await p.locator('#deck-tabs button[data-deck="2"]').focus();
   await p.keyboard.press('Tab');
   assert.equal(await focused(), '1-06 Communications, 3 consoles: Subspace radio, First contact and Distress call', 'Tab from the last deck tab didn’t reach the plans’ first room');
@@ -1086,6 +1086,52 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual((await ax('#prompt-go')).slice(0, 2), ['link', 'Take the helm']);
   assert.deepEqual(await current(), [['bridge', 'true'], ['warp', null], ['system', null]]);
   await ac.close();
+}
+
+// The deck plans show where each console is (most stand in rooms named for something else): each an amber bar on its
+// room, and a click on it, or Enter on it from the keyboard (after all the rooms), takes you to stand in front of it,
+// facing it, with its prompt up as the fade clears; the console keeps the keyboard. On a phone, a tap on one does the
+// same and brings the view back up.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const stations = await p.evaluate(() => shipDecks.stations(0));
+  const k = id => stations.findIndex(s => s.id === id);
+  const bars = await p.locator('#plan .cn').evaluateAll(gs => gs.map(g => [g.dataset.console, g.querySelector('title').textContent, getComputedStyle(g.querySelector('.bar')).fill]));
+  assert.equal(bars.length, stations.length, 'a console on deck 1 has no bar on its plan');
+  assert.ok(bars.every(([, , fill]) => fill === 'rgb(255, 181, 74)'), 'a console’s bar isn’t amber');
+  assert.deepEqual(bars.find(([i]) => +i === k('warp')).slice(1, 2), ['Warp scale console']);
+  const landed = id => p.waitForFunction(id => shipDecks.near === id && !document.getElementById('prompt').hidden, id, { timeout: 5000 }).catch(async () => assert.fail(`picking ${id} on the plans left her at ${JSON.stringify(await p.evaluate(() => [shipDecks.state, shipDecks.near]))}`));
+  await p.locator(`#plan .cn[data-console="${k('warp')}"] .bar`).click({ force: true });
+  await landed('warp');
+  assert.equal(await p.locator('#prompt-name').innerText(), 'Warp scale');
+  assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
+  const at = await p.evaluate(() => shipDecks.state), warp = stations[k('warp')];
+  assert.ok(Math.abs(Math.cos(at.yaw) + 1) < 1e-6 && at.z < warp.z && Math.abs(at.x - warp.x) < 1e-6 && at.pitch < 0, `at the warp scale's console she faces ${at.yaw.toFixed(2)}, pitch ${at.pitch.toFixed(2)}, from ${at.x}, ${at.z}`);
+  // From the keyboard: the consoles come after the rooms, and Enter on one takes you there, the console keeping the keyboard.
+  await p.locator('#plan .rm').last().focus();
+  await p.keyboard.press('Tab');
+  assert.equal(await p.evaluate(() => document.activeElement.closest('.cn')?.querySelector('title').textContent), 'Subspace radio console', 'Tab from the last room didn’t reach the first console');
+  await p.locator(`#plan .cn[data-console="${k('maru')}"]`).focus();
+  await p.keyboard.press('Enter');
+  await landed('maru');
+  assert.equal(await p.evaluate(() => document.activeElement.closest('.cn')?.dataset.console), String(k('maru')), 'the console lost the keyboard');
+  await c.close();
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await ph.addInitScript(SEED);
+  const q = watch(await ph.newPage());
+  await q.goto(base + 'ship.html');
+  await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await q.locator('#deck-tabs button[data-deck="2"]').tap();
+  const survey = (await q.evaluate(() => shipDecks.stations(2))).findIndex(s => s.id === 'survey');
+  await q.locator(`#plan .cn[data-console="${survey}"] .hit`).tap({ force: true });
+  await q.waitForFunction(() => shipDecks.near === 'survey' && !document.getElementById('prompt').hidden, null, { timeout: 5000 }).catch(() => assert.fail('the survey’s console tapped on the plans didn’t take you there'));
+  await q.waitForFunction(() => { const t = document.getElementById('view').getBoundingClientRect().top; return t >= -1 && t <= 80; }, null, { timeout: 3000 })
+    .catch(async () => assert.fail(`a console tapped on the plans left the view's top at ${await q.evaluate(() => document.getElementById('view').getBoundingClientRect().top)} px`));
+  await ph.close();
 }
 
 // On a PC the keys walk her from the start, with nothing clicked, and still do after a room picked on the plans, a deck
@@ -1601,7 +1647,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     await p.waitForFunction(() => document.readyState === 'interactive'); // parsed, the module still to come
     await p.evaluate(() => document.fonts.ready);
     assert.match(await p.locator('#walk-note').innerText(), phone ? /^Walk with the pad, pushed to its rim to run, and drag anywhere else to look\./ : /^W A S D walk, Shift runs/, `before the script, the ${phone ? 'phone' : 'PC'} is told how to walk with the other's controls`);
-    assert.equal(await p.locator('#plans-how').innerText(), phone ? 'Tap a room to go there.' : 'Choose a room to go there.');
+    assert.equal(await p.locator('#plans-how').innerText(), phone ? 'Tap a room, or a console in amber, to go there.' : 'Choose a room, or a console in amber, to go there.');
     for (const sel of ['#here', '#plan', '#block']) assert.equal(await p.locator(sel).isVisible(), false, `before the script, ${sel} shows empty`);
     assert.equal(await p.evaluate(() => window.shipDecks), undefined);
     await fc.close();

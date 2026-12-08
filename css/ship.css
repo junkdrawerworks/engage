@@ -202,6 +202,14 @@
 .plan text { fill: var(--text); font-family: var(--display); font-weight: 600; pointer-events: none;
   paint-order: stroke; stroke: #050a16; stroke-width: 2.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .plan text.no { fill: var(--amber); font-weight: 500; }
+/* The consoles that open rooms: a short amber bar each, on its front edge. A click or a tap on it, or just in front of
+   it, takes you to stand at it: the target lights on hover, and rings when it has the keyboard. */
+.plan .cn { cursor: pointer; }
+.plan .cn:focus { outline: none; }
+.plan .cn .hit { fill: transparent; transition: fill .15s; }
+.plan .cn:hover .hit, .plan .cn:focus-visible .hit { fill: rgba(134, 216, 255, 0.3); stroke: rgba(134, 216, 255, 0.75); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.plan .cn:focus-visible .hit { stroke: var(--cyan); stroke-width: 2.5px; }
+.plan .cn .bar { fill: var(--amber); stroke: #2a1b05; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .plan .me { pointer-events: none; }
 .plan .me path { fill: var(--amber); stroke: #2a1b05; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .plan .me circle { fill: rgba(255, 181, 74, 0.22); }

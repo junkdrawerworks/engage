@@ -160,11 +160,11 @@ export function buildShip(THREE, scene, kit) {
     };
     // A console that opens one of the rooms off the bridge (its id in js/rooms.js; 'bridge' for the helm). Its
     // screen shows the room's picture and name. With `wall`, it is a screen on the wall at (cx, cz) and no desk.
-    // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, the room it stands
-    // in, and its screen, which a tap on a phone opens.
+    // Each is kept with its screen's width along the wall or desk (`len`), whether it's on a wall, how high its screen's
+    // middle is (`y`, m above the deck), the room it stands in, and its screen, which a tap on a phone opens.
     const station = (cx, cz, len, dir, id, { wall = false, h = 0.9, y = 1.6 } = {}) => {
       const mesh = wall ? plane(cx, y, cz, len, h, dir, kit.station(id, len / h, h)) : con(cx, cz, len, dir, null, kit.station(id, 2 * len, 0.43));
-      stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh });
+      stations.push({ id, x: cx, z: cz, dir, len: wall ? len : len * 0.86, wall, y: wall ? y : 1.16, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh });
     };
     // A chair facing `dir`: a seat on a post (solid) and a back behind it. The captain's (`big`) is wider, with arms; its
     // back is a dark shell with the chair's colour as a cushion on the seat side and a headrest above it in a dark rim,

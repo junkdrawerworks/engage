@@ -13,7 +13,7 @@ import { DESTINATIONS } from './destinations.js';
 import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -603,16 +603,18 @@ const furOf = d => ship.decks[d].cols;
 // The rooms' names are written for the sheet's size on screen and the reader's text size (Bridge settings): 11 CSS
 // pixels at least at the usual size, 12.5 at Large and 14 at Largest. The sheet is drawn again when either changes.
 const MIN_PX = { large: 12.5, largest: 14 };
-// A room that has the keyboard keeps it when its sheet is drawn again. On a touch screen, under the sheet, the shown
-// deck's rooms are buttons too, by number, two to a row and big enough to tap (css/ship.css shows them there only).
+// A room or a console that has the keyboard keeps it when its sheet is drawn again. On a touch screen, under the sheet,
+// the shown deck's rooms are buttons too, by number, two to a row and big enough to tap (css/ship.css shows them there
+// only).
 function drawPlan(d) {
-  const a = sheet === d ? document.activeElement : null, had = a?.closest?.('#plan .rm');
+  const a = sheet === d ? document.activeElement : null, had = a?.closest?.('#plan .rm, #plan .cn');
   const hadL = a?.closest?.('#room-list button')?.dataset.room;
   sheet = d;
   drawnW = $('plan').clientWidth;
   const px = drawnW ? drawnW / VIEW.w : 7.8, minPx = MIN_PX[document.documentElement.dataset.text] || 11;
-  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}`, px, minPx, named: id => roomById(id).name });
-  if (had) $('plan').querySelector(`.rm[data-room="${had.dataset.room}"]`)?.focus({ preventScroll: true });
+  const consoles = ship.decks[d].stations.map(({ mesh, ...s }, k) => ({ ...s, k, name: roomById(s.id).name }));
+  $('plan').innerHTML = planSVG(PLAN[d], { fur: furOf(d), consoles, uid: `p${d}`, label: `Deck ${d + 1}, ${PLAN[d].name}`, px, minPx, named: id => roomById(id).name });
+  if (had) $('plan').querySelector(had.classList.contains('cn') ? `.cn[data-console="${had.dataset.console}"]` : `.rm[data-room="${had.dataset.room}"]`)?.focus({ preventScroll: true });
   $('room-list').setAttribute('aria-label', `Rooms on deck ${d + 1}, ${PLAN[d].name}`);
   $('room-list').innerHTML = PLAN[d].rooms.map(r => `<button type="button" data-deck="${d}" data-room="${r.i}"><b>${r.no}</b> <span>${esc(r.name)}</span></button>`).join('');
   if (hadL != null) $('room-list').querySelector(`[data-room="${hadL}"]`)?.focus({ preventScroll: true });
@@ -803,6 +805,14 @@ function moveDoors(dt, dx, dz) {
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
   transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); updateHere(false, true); save(); });
+}
+// A console picked on the plans (the `k`th of deck d's): you stand in front of it, facing it, its prompt up as the fade
+// clears (standAt in js/ship-plan.js), looking down at its screen as far as a PC's view shows a desk's whole.
+function toConsole(d, k) {
+  const { stations, segs, cols } = ship.decks[d], st = stations[k], at = st && standAt(st, stations, PLAN[d], segs, cols, RAD);
+  if (!at) { if (st) jump(d, st.room); return; }
+  const pitch = Math.max(-0.3, Math.atan2(st.y - EYE, at.out));
+  transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); updateHere(false, true); save(); });
 }
 // A ride's doors open on the deck it comes to, with their whoosh (the lift's own: they are held open a moment).
 function ride(d) {
@@ -1088,7 +1098,7 @@ const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // levels the view, and Space and End do nothing. Scrolled away from it (to the plans below it, in one column), they
 // scroll the page as ever, back to it among other places.
 const PAGE = new Set(['Space', 'PageUp', 'PageDown', 'Home', 'End']);
-const inPlans = a => !!a?.closest?.('#plan .rm');
+const inPlans = a => !!a?.closest?.('#plan .rm, #plan .cn');
 const free = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || a === view || inPlans(a); };
 // Most of the view on screen (in one column, on a phone or in a narrow window, the page scrolls and the plans are below it).
 const onScreen = () => { const r = view.getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 0.8 * Math.min(r.height, innerHeight); };
@@ -1133,17 +1143,23 @@ function bringView() {
   if (!ren || onScreen()) return; // nothing to see there, or it's there already
   view.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
 }
-$('plan').addEventListener('click', e => { const g = e.target.closest('.rm'); if (g) { sound.start(); jump(+g.dataset.deck, +g.dataset.room); toView(e); bringView(); } });
+$('plan').addEventListener('click', e => {
+  const c = e.target.closest('.cn'), g = !c && e.target.closest('.rm');
+  if (!c && !g) return;
+  sound.start();
+  if (c) toConsole(+c.dataset.deck, +c.dataset.console); else jump(+g.dataset.deck, +g.dataset.room);
+  toView(e); bringView();
+});
 $('room-list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sound.start(); jump(+b.dataset.deck, +b.dataset.room); toView(e); bringView(); } });
-// A room on the plans from the keyboard: Enter or Space takes you there, and the room keeps the keyboard (as the deck
-// tabs and the lift's buttons keep it), so the view isn't scrolled to and you can go on along the plans.
+// A room or a console on the plans from the keyboard: Enter or Space takes you there, and it keeps the keyboard (as the
+// deck tabs and the lift's buttons keep it), so the view isn't scrolled to and you can go on along the plans.
 $('plan').addEventListener('keydown', e => {
-  const g = e.target.closest('.rm');
+  const g = e.target.closest('.rm, .cn');
   if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
   e.preventDefault(); // Space held doesn't scroll the page either
   if (e.repeat) return;
   sound.start();
-  jump(+g.dataset.deck, +g.dataset.room);
+  if (g.classList.contains('cn')) toConsole(+g.dataset.deck, +g.dataset.console); else jump(+g.dataset.deck, +g.dataset.room);
 });
 // P: the mouse freed, the plans scrolled to, and the keyboard on the room you're in on the sheet shown (or its first).
 function toPlans() {
