@@ -10,6 +10,7 @@ import { readShip, withRegistry, fullName } from './myship.js';
 import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
+import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { PLAN, ABOARD, VIEW, planSVG, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
@@ -90,8 +91,9 @@ setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D'
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
-// By the bridge's rules (js/ship-plan.js), and asked again once the catalogue is in, to drop a star it hasn't got.
-const bridgeState = () => ({ ...outsideFrom(read(BRIDGE), cat?.count), ship: readShip() });
+// By the bridge's rules (js/ship-plan.js), and asked again once the catalogue is in, to drop a star it hasn't got; with
+// the voyage under way, if one is, as the bridge keeps it (js/voyages.js).
+const bridgeState = () => { const s = read(BRIDGE); return { ...outsideFrom(s, cat?.count), voyage: tidyVoyage(s?.voyage), ship: readShip() }; };
 let cat = null;
 let outside = bridgeState();
 
@@ -132,7 +134,7 @@ const DRAW = {
       const px = cx + R * Math.cos(a) * Math.cos(-0.15) - r * Math.sin(a) * Math.sin(-0.15), py = cy + R * Math.cos(a) * Math.sin(-0.15) + r * Math.sin(a) * Math.cos(-0.15);
       g.fillStyle = C.cyan; g.beginPath(); g.arc(px, py, 6, 0, 6.3); g.fill();
     }
-    const rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starTitle(outside.at)], ['Bow toward', bowSaid()], ['Log entries', String(outside.log.length)]];
+    const v = voyageSaid(), rows = [['Holding', outside.at === 0 ? 'Earth orbit' : starTitle(outside.at)], ['Bow toward', bowSaid()], v ? ['Bound for', v.bound] : ['Log entries', String(outside.log.length)]];
     rows.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, rx, 100 + i * 46); g.fillStyle = C.text; g.font = `600 19px ${DISPLAY}`; g.fillText(v, rx, 122 + i * 46, w - 22 - rx); });
   },
   sys(g, w, h, t) {
@@ -400,6 +402,14 @@ function bowSaid() {
   return cat.constellationToward(f) || '…';
 }
 function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
+// The voyage under way, as the bridge's destination card says it: its name, the leg she is on (counted from 1), how
+// many it has, and the stop it is bound for by the bridge's name for it; or null between voyages.
+function voyageSaid() {
+  const v = outside.voyage && voyageById(outside.voyage.id);
+  if (!v) return null;
+  const next = v.stops[outside.voyage.leg];
+  return { name: v.name, leg: outside.voyage.leg + 1, of: v.stops.length, bound: DESTINATIONS.find(d => d.star === next)?.title || next }; // drawn on the screens before NOTES is made
+}
 
 // Everything the last sky made goes, its planet's texture with it (that sits in the shader's uniforms, not in the
 // material's map); the suns' disc picture stays, being shared from one sky to the next, and so does the planet while it
@@ -607,10 +617,12 @@ new MutationObserver(ms => { if (ms.some(m => m.oldValue !== document.documentEl
 function block() {
   const ship = outside.ship;
   $('ship-eyebrow').textContent = `Engage · ${ship ? fullName(ship) : 'Your ship'}`;
-  const rows = [
+  const v = voyageSaid(), rows = [
     ['Class', 'Lodestar'],
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
     ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
+    // Between the legs of a voyage, which, and where she is bound ("The neighbours, leg 3 of 7: bound for Barnard's Star").
+    ...(v ? [['Voyage', `${v.name}, leg ${v.leg} of ${v.of}: bound for ${v.bound}`]] : []),
   ];
   // Her registry is kept whole on one line: at the largest text on a phone it broke at its hyphen.
   const named = ship && withRegistry(ship), cut = ship?.registry ? named.lastIndexOf(', ') + 2 : -1;

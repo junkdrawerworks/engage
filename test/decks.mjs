@@ -1257,6 +1257,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.ok(sign.max === null && px < 46 && sign.width <= 350.5, `Observation lounge’s sign is ${sign.width.toFixed(0)} px wide at ${px} px${sign.max ? `, squeezed into ${sign.max}` : ''}`);
   const short = drawn.filter(d => d.text === 'Gym').pop();
   assert.ok(short.max === null && /^600 46(\.0)?px/.test(short.font), `a short name’s sign is drawn at ${short.font}`);
+  // Between the legs of a voyage the plans' title block says which, and where she is bound, and the bridge's Position
+  // screen says Bound for in place of the log's count: the decks read only her star, her bow and the log, so a voyage
+  // half flown looked like any stop. With none under way, there is no Voyage row.
+  assert.ok(texts.has('Log entries') && !texts.has('Bound for'));
+  assert.doesNotMatch(await p.locator('#block').innerText(), /VOYAGE/);
+  await p.evaluate(proxima => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, at: proxima, voyage: { id: 'neighbours', leg: 2 } })), proxima);
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(300);
+  assert.match(await p.locator('#block').innerText(), /OUTSIDE\s+Holding at Proxima Centauri, above Proxima b\s+VOYAGE\s+The neighbours, leg 3 of 7: bound for Barnard’s Star$/);
+  const bound = new Set((await p.evaluate(() => window.drawn)).map(d => d.text));
+  assert.ok(bound.has('Bound for') && bound.has('Barnard’s Star') && !bound.has('Log entries'), 'the Position screen doesn’t say where the voyage is bound');
   await c.close();
 }
 
