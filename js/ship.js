@@ -748,7 +748,7 @@ function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${s
 function warpSaid() {
   const f = outside.flight;
   if (!f) return null;
-  const left = leftSaid(landsAt(f) - Date.now());
+  const left = leftSaid(landsAt(f) - Date.now()).replace(' ', ' '); // "3 min" kept on one line on a phone
   return { line: `At warp, bound for ${starInText(f.to)}, arriving in ${left}`, short: `At warp · ${starTitle(f.to)} in ${left}`, to: starTitle(f.to), left };
 }
 // Dropped out of warp, the moment she arrives with the decks open: the badge says so for a few seconds.

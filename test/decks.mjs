@@ -2663,15 +2663,16 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await decks();
   await wait(p, () => shipDecks.flight?.amount > 0.9, 'the streaks never came up');
   const f = await p.evaluate(() => shipDecks.flight);
-  assert.deepEqual([f.to, f.line, f.badge, f.streaks], ['Vega', 'At warp, bound for Vega, arriving in 3 min', 'At warp · Vega in 3 min', true]);
-  assert.deepEqual(f.nav, [['At warp, bound for', 'Vega'], ['Arriving in', '3 min'], ['Bow toward', 'Lyra']], 'the Position screen at warp');
-  assert.match(await p.locator('#block').innerText(), /Outside\s+At warp, bound for Vega, arriving in 3 min/i);
-  assert.match(await p.locator('#here-desc').innerText(), /Out there now: at warp, bound for Vega, arriving in 3 min\.$/);
+  assert.deepEqual([f.to, f.line, f.badge, f.streaks], ['Vega', 'At warp, bound for Vega, arriving in 3\u00a0min', 'At warp · Vega in 3\u00a0min', true]);
+  assert.deepEqual(f.nav, [['At warp, bound for', 'Vega'], ['Arriving in', '3\u00a0min'], ['Bow toward', 'Lyra']], 'the Position screen at warp');
+  // "3 min" with a space that doesn't break, so a phone doesn't put the 3 at a line's end and "min" on the next.
+  assert.match(await p.locator('#block').innerText(), /Outside\s+At warp, bound for Vega, arriving in 3\u00a0min/i);
+  assert.match(await p.locator('#here-desc').innerText(), /Out there now: at warp, bound for Vega, arriving in 3\u00a0min\.$/);
   assert.deepEqual(await p.evaluate(() => [shipDecks.planetShown, shipDecks.suns, shipDecks.outside.at]), [false, [], 0]);
   // With Reduce motion, the words and no streaks.
   await p.emulateMedia({ reducedMotion: 'reduce' });
   await wait(p, () => shipDecks.flight && !shipDecks.flight.streaks, 'with Reduce motion the streaks stayed');
-  assert.equal(await p.evaluate(() => shipDecks.flight.badge), 'At warp · Vega in 3 min');
+  assert.equal(await p.evaluate(() => shipDecks.flight.badge), 'At warp · Vega in 3\u00a0min');
   await p.emulateMedia({ reducedMotion: 'no-preference' });
   await wait(p, () => shipDecks.flight?.streaks, 'the streaks didn’t come back with Reduce motion off');
   // The helm from the captain's chair, mid-flight: the bridge flies on, and back on the decks she is still at warp.
@@ -2707,7 +2708,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // the flight at Earth, the decks having her there without dropping out of warp anywhere.
   await p.evaluate(() => { engage.closeSheets(); engage.target('Sirius'); document.getElementById('engage').click(); });
   await wait(d2, () => shipDecks.flight?.to === 'Sirius', 'the decks in another tab didn’t see her go to warp');
-  assert.match(await d2.evaluate(() => document.getElementById('say').textContent), /^At warp, bound for Sirius, arriving in [34] min\.$/);
+  assert.match(await d2.evaluate(() => document.getElementById('say').textContent), /^At warp, bound for Sirius, arriving in [34]\u00a0min\.$/);
   await p.click('#open-settings');
   await p.click('#clear-log');
   await p.click('#clear-log');
