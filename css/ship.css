@@ -86,6 +86,20 @@
   font: calc(15 * var(--px))/1.5 var(--body); letter-spacing: 0; text-transform: none; color: #cdd5e3; text-align: center; text-wrap: balance; }
 .fade { position: absolute; inset: 0; background: #02040a; opacity: 0; pointer-events: none; transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) { .fade { transition: none; } }
+/* Beaming down from the transporter's pads: the view sparkles and washes out in the transporter's blue over 1.2 s, over
+   everything on it (js/ship.js; with Reduce motion the plain fade above instead). */
+.view.beaming::after { content: ''; position: absolute; inset: 0; z-index: 60; pointer-events: none;
+  background: radial-gradient(circle, #fff 0 1.2px, transparent 2.2px) 0 0 / 37px 53px,
+    radial-gradient(circle, rgba(200, 240, 255, 0.9) 0 1px, transparent 2px) 11px 7px / 29px 41px,
+    radial-gradient(circle, rgba(134, 216, 255, 0.95) 0 1.6px, transparent 2.8px) 23px 31px / 61px 47px,
+    radial-gradient(circle, #fff 0 0.8px, transparent 1.8px) 5px 19px / 19px 67px,
+    radial-gradient(circle, rgba(225, 246, 255, 0.85) 0 1.3px, transparent 2.4px) 41px 13px / 71px 59px,
+    linear-gradient(to top, rgba(134, 216, 255, 0.45), rgba(225, 246, 255, 0.85));
+  animation: beam-in 1.2s ease-in forwards, beam-sparkle 0.3s steps(3) infinite; }
+@keyframes beam-in { from { opacity: 0; } 70% { opacity: 0.75; } to { opacity: 1; } }
+/* Each layer of sparks jumps its own way, three times a pass, so they twinkle rather than march. */
+@keyframes beam-sparkle { to { background-position: 30px 40px, -20px 25px, 50px -30px, 12px 60px, -60px 45px, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .view.beaming::after { animation: none; opacity: 1; } }
 /* The graphics lost: the bridge's card (css/app.css), in the middle of the view rather than the page. */
 .view .lost { position: absolute; top: 50%; }
 

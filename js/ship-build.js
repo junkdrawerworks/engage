@@ -491,9 +491,10 @@ export function buildShip(THREE, scene, kit) {
       },
       transporter(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, pz = z0 + 2.2;
-        // The platform is a raised floor she steps up onto, to stand on a pad (it was a solid square she stopped short of).
+        // The platform is a raised floor she steps up onto, to stand on a pad (it was a solid square she stopped short of),
+        // and beam down from (`kind: 'pad'`).
         cyl(cx, pz, 2, 0, 0.22, '#3a4250', 0);
-        steps.push({ x: cx, z: pz, r: 2, h: 0.22 });
+        steps.push({ kind: 'pad', id: 'pad', x: cx, z: pz, r: 2, h: 0.22, room: r.i });
         const edge = add(new THREE.Mesh(new THREE.TorusGeometry(2, 0.04, 8, 64), BM('#86d8ff')), cx, 0.23, pz);
         edge.rotation.x = Math.PI / 2;
         const padMat = new THREE.MeshBasicMaterial({ color: '#9fe4ff' });

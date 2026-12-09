@@ -1757,6 +1757,81 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Standing on the transporter's pads, E or Energise beams her down with the away team: a rising shimmer (only with the
+// sound on), the view sparkling and washing out, then the away team on the planet below where it has ground. Back finds
+// her on the pad, the view clear, walking again. With Reduce motion the view fades plainly; a phone taps Energise.
+{
+  const bc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await bc.addInitScript(() => {
+    if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: true } }));
+    window.engageHeard = [];
+  });
+  await bc.addInitScript(LOCK);
+  const p = watch(await bc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.locator('#ship-view').click(); // a click on the view starts the sound
+  await p.evaluate(() => shipDecks.place(2, 9.4, 6.6, Math.PI)); // on the pads, facing the room's back wall
+  await p.waitForFunction(() => shipDecks.near === 'pad', null, { timeout: 5000 }).catch(() => assert.fail('standing on the transporter’s pads, they aren’t offered'));
+  const said = () => p.evaluate(() => ['prompt-name', 'prompt-line', 'prompt-act'].map(id => document.getElementById(id).textContent).concat(document.getElementById('prompt-go').hidden));
+  assert.deepEqual(await said(), ['Transporter pad', 'Beam down to Earth.', 'Energise', true]);
+  await p.evaluate(() => { engageHeard.length = 0; });
+  await Promise.all([
+    p.waitForURL(/away\.html#world=Earth$/, { timeout: 10000 }),
+    (async () => {
+      await p.keyboard.press('e');
+      assert.ok(await p.evaluate(() => shipDecks.beaming && document.getElementById('view').classList.contains('beaming')), 'E on the pads didn’t start the beam’s sparkle');
+      assert.ok(await p.evaluate(() => engageHeard.includes('beam')), 'the beam made no sound with the sound on');
+      // Beaming, she stands still: the prompt is down and W doesn't walk her off the pad.
+      await p.keyboard.down('w'); await p.waitForTimeout(250); await p.keyboard.up('w');
+      assert.ok(await p.evaluate(() => document.getElementById('prompt').hidden && Math.hypot(shipDecks.state.x - 9.4, shipDecks.state.z - 6.6) < 1e-9), 'beaming, she walked, or the prompt stayed up');
+    })(),
+  ]).catch(e => assert.fail(`E on the transporter’s pads didn’t beam her down to Earth: ${e.message}`));
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.waitForTimeout(300);
+  const back = await p.evaluate(() => ({ x: +shipDecks.state.x.toFixed(2), z: +shipDecks.state.z.toFixed(2), room: shipDecks.room.name, beaming: shipDecks.beaming, lit: document.getElementById('view').classList.contains('beaming'), fade: document.getElementById('fade').style.opacity || '0', eye: +shipDecks.eye.toFixed(2) }));
+  assert.deepEqual(back, { x: 9.4, z: 6.6, room: 'Transporter room', beaming: false, lit: false, fade: '0', eye: 1.84 }, 'Back from the away team didn’t find her on the pad, the view clear');
+  await p.evaluate(() => shipDecks.walk(0.5, 'KeyW'));
+  assert.ok(await p.evaluate(() => Math.hypot(shipDecks.state.x - 9.4, shipDecks.state.z - 6.6) > 0.5), 'back from the away team, she can’t walk');
+  // Brought back whole by Back (a browser that keeps the page), the beam is over; and a browser that doesn't leave (the
+  // away team's page not coming) clears the view a few seconds on, so she isn't left in its glare.
+  await p.evaluate(() => shipDecks.place(2, 9.4, 6.6, Math.PI));
+  await p.waitForFunction(() => shipDecks.near === 'pad', null, { timeout: 5000 });
+  await p.route(/away\.html/, r => r.abort('aborted'));
+  await p.keyboard.press('e');
+  await p.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  assert.deepEqual(await p.evaluate(() => [shipDecks.beaming, document.getElementById('view').classList.contains('beaming')]), [false, false], 'brought back whole, the beam went on');
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => !shipDecks.beaming && !document.getElementById('view').classList.contains('beaming'), null, { timeout: 9000 }).catch(() => assert.fail('the beam went on with the browser still on the decks'));
+  await p.unroute(/away\.html/);
+  // With the sound off, nothing plays; with Reduce motion the view fades plainly, and she still beams down.
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('engage.v1')); v.opts.sound = false; localStorage.setItem('engage.v1', JSON.stringify(v)); });
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.locator('#ship-view').click();
+  await p.evaluate(() => { engageHeard.length = 0; shipDecks.place(2, 9.4, 6.6, Math.PI); });
+  await p.waitForFunction(() => shipDecks.near === 'pad', null, { timeout: 5000 });
+  await Promise.all([p.waitForURL(/away\.html#world=Earth$/, { timeout: 10000 }), (async () => {
+    await p.keyboard.press('e');
+    assert.deepEqual(await p.evaluate(() => [document.getElementById('view').classList.contains('beaming'), document.getElementById('fade').style.opacity, engageHeard.slice()]), [false, '1', []], 'with Reduce motion and the sound off, the beam sparkled or made a sound');
+  })()]);
+  await bc.close();
+  // A phone taps Energise.
+  const q = watch(await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' })).newPage());
+  await q.context().addInitScript(SEED);
+  await q.goto(base + 'ship.html');
+  await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await q.locator('#view').scrollIntoViewIfNeeded();
+  await q.evaluate(() => shipDecks.place(2, 9, 6.2, 0));
+  await q.waitForFunction(() => shipDecks.near === 'pad', null, { timeout: 5000 });
+  const en = await q.locator('#prompt-act').boundingBox();
+  assert.ok(en && en.height >= 44 && en.x + en.width <= 390, 'Energise is too small to tap, or off the screen');
+  await Promise.all([q.waitForURL(/away\.html#world=Earth$/, { timeout: 10000 }), q.locator('#prompt-act').tap()]).catch(() => assert.fail('a tap on Energise didn’t beam her down'));
+  await q.context().close();
+}
+
 // Sit in the captain's chair (every seat aboard was a solid box she stopped short of). Walked up to from behind it, it
 // is offered (Sit), and E sits her in it: she moves into it, her eye easing down to 1.2 m (with Reduce motion, at once),
 // facing the bow over the helm and ops. Seated she still looks with the mouse and turns with the arrows; a step or E
@@ -1777,9 +1852,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.near === 'captain', null, { timeout: 5000 }).catch(() => assert.fail('behind the captain’s chair, it isn’t offered'));
   assert.deepEqual(await prompt(), { up: true, name: 'Captain’s chair', act: 'Sit', go: null });
   await p.locator('#ship-view').click();
-  await p.keyboard.press('e');
+  // Sit (as E, below): her eye a frame on is still on its way down.
+  const sinking = await p.evaluate(() => { document.getElementById('prompt-act').click(); return new Promise(r => requestAnimationFrame(() => r(+shipDecks.eye.toFixed(3)))); });
   await p.waitForFunction(() => shipDecks.seated === 'captain', null, { timeout: 5000 });
-  const sinking = await eye();
   await p.waitForTimeout(700);
   assert.deepEqual(await at(), { x: 39.5, z: 13, yaw: +(-Math.PI / 2).toFixed(3), seat: 'captain', room: 'Bridge' }, 'E didn’t sit her in the captain’s chair, facing the bow');
   assert.equal(await eye(), 1.2, 'seated, her eye isn’t at a seated height');

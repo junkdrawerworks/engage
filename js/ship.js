@@ -170,6 +170,20 @@ const sound = {
     } catch { /* not now */ }
   },
   door() { this.rush(900, 320, 0.38, 0.2, 'door'); },
+  // The transporter: a shimmer rising over 1.3 s (noise in a narrow band climbing from 400 to 2,400 Hz as it swells),
+  // with three soft notes rising through it.
+  beam() {
+    if (!this.on || !this.ctx) return;
+    heard('beam');
+    try {
+      const n = this.ctx.currentTime, s = this.ctx.createBufferSource(), bp = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      s.buffer = this.noise; s.loop = true;
+      bp.type = 'bandpass'; bp.Q.value = 4; bp.frequency.setValueAtTime(400, n); bp.frequency.exponentialRampToValueAtTime(2400, n + 1.3);
+      g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(0.06, n + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, n + 1.35);
+      s.connect(bp).connect(g).connect(this.master); s.start(n); s.stop(n + 1.4);
+      [1318.5, 1760, 2349].forEach((f, i) => this.ping(f, 0.5, 0.012, 0.3 + i * 0.25, f * 1.5));
+    } catch { /* not now */ }
+  },
   lift(down) { this.rush(down ? 900 : 220, down ? 220 : 900, 0.9, 0.16, 'lift'); }, // falling as she goes down a deck
   blip(freq = 880) {
     if (!this.on) return;
@@ -183,7 +197,7 @@ const sound = {
   },
 };
 
-setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Page\u00a0Up Page\u00a0Down', 'Look up and down (Home levels)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you, or sit, or stand up'], ['H', 'Take the helm, from the captain’s chair'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
+setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Page\u00a0Up Page\u00a0Down', 'Look up and down (Home levels)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you; sit, or stand up; energise, on the transporter’s pads'], ['H', 'Take the helm, from the captain’s chair'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -833,7 +847,8 @@ function roomLine() {
   if (r.type === 'lift' && ren) return `${r.name}, deck ${P.d + 1}. ${coarse ? 'Tap a deck.' : 'Press 1, 2 or 3 for a deck.'}`;
   return `${r.name}, deck ${P.d + 1}.${n ? ` ${WORDS[n] || n} ${n === 1 ? 'console' : 'consoles'}: ${listed(r.aboard.map(id => roomById(id).name))}.` : ''}`;
 }
-const consoleLine = st => (st.kind === 'seat' ? (st === seated ? sittingLine(st) : `${seatWords(st).said} is in front of you: ${coarse ? 'tap Sit' : 'E sits in it'}.`)
+const consoleLine = st => (st.kind === 'pad' ? `You’re on the transporter’s pads: ${coarse ? 'tap Energise' : 'E energises'}, to beam down ${beamTo() ? `to ${beamTo()}` : 'with the away team'}.`
+  : st.kind === 'seat' ? (st === seated ? sittingLine(st) : `${seatWords(st).said} is in front of you: ${coarse ? 'tap Sit' : 'E sits in it'}.`)
   : st.id === 'bridge' ? `The helm is in front of you: ${coarse ? 'tap Take the helm' : 'E takes it'}.`
     : `A console showing ${roomById(st.id).name} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`);
 function roomChanged(was, landed) {
@@ -1027,6 +1042,26 @@ function stand() {
   moveTo({ x: at.x, z: at.z, yaw: P.yaw, pitch: P.pitch });
   showPrompt(null);
 }
+// ---------- The transporter ----------
+// Standing on its platform, E or Energise beams her down with the away team: a rising shimmer, the view sparkling and
+// washing out over BEAM s (with Reduce motion, a plain fade), then the away team opens on the planet below where it has
+// ground (its console's link). Where she stands is kept first, so Back finds her on the pad, the view clear.
+const BEAM = 1.2;
+const beamTo = () => (hrefFor('away').includes('#world=') ? below?.name : null); // the planet below, where it has ground
+function beam() {
+  const href = hrefFor('away'), flat = still.matches || !ren, m = begin({ beam: true });
+  save();
+  sound.beam();
+  if (flat) fadeEl.style.opacity = '1'; else view.classList.add('beaming');
+  m.t = setTimeout(() => {
+    leaving(href); go(href);
+    // Still here a while on (the browser didn't leave): the view clears and she can walk on.
+    m.t = setTimeout(() => unbeam(m), 4000);
+  }, (flat ? 0.3 : BEAM) * 1000);
+}
+function unbeam(m) { if (moving !== m) return; clearTimeout(m.t); view.classList.remove('beaming'); fadeEl.style.opacity = '0'; end(m); }
+// Back from the away team, the page as it was left: the beam over.
+addEventListener('pageshow', () => { if (moving?.beam) unbeam(moving); });
 // A jump, a ride or a test placing her takes her out of any seat at once.
 function unseat() { seated = null; glide = null; }
 function takeHelm() { save(); sound.blip(660); go('./'); }
@@ -1067,11 +1102,14 @@ function step(dt) {
 // stays offered to the view's very edge.
 let near = null;
 const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
-// Seated, it is her seat (to stand up from); else a console, or a seat she can sit in (seatAt in js/ship-plan.js).
+// Seated, it is her seat (to stand up from); on the transporter's platform, its pads, whichever way she faces; else a
+// console, or a seat she can sit in (seatAt in js/ship-plan.js).
+const PAD_R = 1.85; // on the platform (2 m across its middle): her body wholly on it
 const nearStation = () => {
   if (seated) return seated;
   const dk = ship.decks[P.d], room = roomHere();
-  return consoleAt(dk.stations, room, P.x, P.z, P.yaw, { half: halfWide(), keep: near }) || seatAt(dk.seats, room, P.x, P.z, P.yaw);
+  return dk.steps.find(s => s.kind === 'pad' && Math.hypot(P.x - s.x, P.z - s.z) <= PAD_R)
+    || consoleAt(dk.stations, room, P.x, P.z, P.yaw, { half: halfWide(), keep: near }) || seatAt(dk.seats, room, P.x, P.z, P.yaw);
 };
 // E with no console in front says why, for a moment, in the prompt's place (and to a screen reader by the status line):
 // to walk up to one, or, in a room with none, that the plans take you to one that does. In a lift its decks are there
@@ -1095,6 +1133,7 @@ function unsay() {
 // What the prompt shows for the thing `st` in front of her: its name and line, the button that acts on it here (`act`:
 // Sit or Stand) and the link it opens (`href`, its words `link` and its name for a screen reader `label`), either or both.
 function useOf(st) {
+  if (st.kind === 'pad') { const to = beamTo(); return { name: 'Transporter pad', line: to ? `Beam down to ${to}.` : 'Beam down with the away team.', act: 'Energise', href: null }; }
   if (st.kind === 'seat') {
     const w = seatWords(st), on = st === seated;
     const line = !on ? w.line : coarse ? 'The pad stands you up too.' : st.helm ? 'E or a step stands you up; H takes the helm.' : 'E or a step stands you up.';
@@ -1142,6 +1181,7 @@ function openStation(st) {
 // E, or the prompt's button: a console opens its room, and a seat is sat in or stood up from.
 function use(st) {
   if (st?.kind === 'seat') { if (st === seated) stand(); else sit(st); return; }
+  if (st?.kind === 'pad') { beam(); return; }
   openStation(st);
 }
 // A room opened from a console here says Decks in its back link, and leads back here (wayBack in js/room.js): the decks
@@ -1629,6 +1669,7 @@ window.shipDecks = {
   project(x, y, z) { placeCam(); cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
   place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; unseat(); setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); settleEye(); updateHere(true); },
   get seated() { return seated?.id || null; }, // the seat she sits in
+  get beaming() { return !!moving?.beam; }, // beaming down from the transporter's pads
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
