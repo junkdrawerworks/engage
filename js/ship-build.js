@@ -45,8 +45,11 @@ export function buildShip(THREE, scene, kit) {
   const lm = {}, bm = {};
   const LM = k => lm[k] || (lm[k] = new THREE.MeshLambertMaterial({ color: k }));
   const BM = k => bm[k] || (bm[k] = new THREE.MeshBasicMaterial({ color: k }));
-  let seed = 20261205;
+  let seed = 20261205, seed2 = 20261208;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // The cabins' things of their own draw from a generator of their own, so the ship's older random touches (the books
+  // on the shelves, the crates in the cargo bay) stay where they were.
+  const own = () => (seed2 = seed2 * 16807 % 2147483647) / 2147483647;
 
   // Quads and boxes gathered into one mesh per deck and material.
   class Acc {
@@ -65,6 +68,20 @@ export function buildShip(THREE, scene, kit) {
       this.q([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1], s);
       this.q([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], s);
       this.q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], s);
+    }
+    // A round rod from p0 to p1 ([x, y, z] each), `r` across its middle, as `n` flat sides, its ends capped: a mug, a
+    // telescope's tube and its legs.
+    tube(p0, p1, r, n, k) {
+      const ax = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], L = Math.hypot(...ax), u = ax.map(v => v / L);
+      const t = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], c1 = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]], l1 = Math.hypot(...c1);
+      const v1 = c1.map(v => v / l1), v2 = [u[1] * v1[2] - u[2] * v1[1], u[2] * v1[0] - u[0] * v1[2], u[0] * v1[1] - u[1] * v1[0]];
+      const d = a => [0, 1, 2].map(i => v1[i] * Math.cos(a) + v2[i] * Math.sin(a)), at = (p, a) => [0, 1, 2].map(i => p[i] + d(a)[i] * r);
+      for (let i = 0; i < n; i++) {
+        const a0 = i * 2 * Math.PI / n, a1 = (i + 1) * 2 * Math.PI / n;
+        this.q(at(p0, a0), at(p0, a1), at(p1, a1), at(p1, a0), d((a0 + a1) / 2), k);
+        this.q(p1, at(p1, a0), at(p1, a1), p1, u, k);
+        this.q(p0, at(p0, a1), at(p0, a0), p0, u.map(v => -v), k);
+      }
     }
     mesh(m) {
       const g = new THREE.BufferGeometry();
@@ -109,6 +126,9 @@ export function buildShip(THREE, scene, kit) {
     // captain's log), kept as the consoles are, with `screen`, what they show.
     const links = [];
     let holo = null; // astrometrics' star chart, a group the room's script fills
+    // The small things on the tables and each cabin's thing of its own, for a test: { room, kind }.
+    const props = [];
+    let here = -1; // the room being furnished
     const link = (mesh, cx, cz, len, dir, id, y, screen) => links.push({ kind: 'link', id, x: cx, z: cz, dir, len, wall: true, y, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh, screen });
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
@@ -231,13 +251,13 @@ export function buildShip(THREE, scene, kit) {
       const m = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 * s, 0), LM('#4f8a3c')), cx, 0.86 * s, cz);
       m.rotation.set(rnd() * 3, rnd() * 3, 0);
     };
-    const shelf = (x0, z0, x1, z1, h) => {
+    const shelf = (x0, z0, x1, z1, h, gen = rnd) => {
       box(x0, z0, x1, z1, 0, h, '#4a3f36');
       const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), a0 = along ? Math.min(x0, x1) : Math.min(z0, z1);
       const n = Math.floor((along ? Math.abs(x1 - x0) : Math.abs(z1 - z0)) / 0.22);
       for (let lv = 0.35; lv < h - 0.25; lv += 0.45) for (let i = 0; i < n; i++) {
-        if (rnd() < 0.25) continue;
-        const hh = 0.2 + rnd() * 0.14, k = ['#8a3b2e', '#2e5a7a', '#c9a24a', '#3f6b4a', '#d8d2c8'][Math.floor(rnd() * 5)], a = a0 + 0.05 + i * 0.22;
+        if (gen() < 0.25) continue;
+        const hh = 0.2 + gen() * 0.14, k = ['#8a3b2e', '#2e5a7a', '#c9a24a', '#3f6b4a', '#d8d2c8'][Math.floor(gen() * 5)], a = a0 + 0.05 + i * 0.22;
         if (along) box(a, Math.min(z0, z1) - 0.02, a + 0.18, Math.max(z0, z1) + 0.02, lv, lv + hh, k, 0);
         else box(Math.min(x0, x1) - 0.02, a, Math.max(x0, x1) + 0.02, a + 0.18, lv, lv + hh, k, 0);
       }
@@ -258,6 +278,68 @@ export function buildShip(THREE, scene, kit) {
       const uv = { a: [0, 0], b: [1, 0], c: [1, 1], d: [0, 1] }, sd = (dk.di * 5 + status.length) * 0.37 + 0.1;
       for (const [k, q] of [['a', a], ['b', b], ['c', c], ['a', a], ['c', c], ['d', d]]) { SP.p.push(...q); SP.uv.push(...uv[k]); SP.s.push(sd); }
       status.push({ x: cx, z, faces: nz > 0 ? 'S' : 'N' });
+    };
+    // Small things on the tables: a PADD (Starfleet's hand-held tablet), a dark slab with its screen lit, lying `along`
+    // x or z; a mug, with its handle to the east; on top of a surface `y` high.
+    const padd = (cx, cz, y, along = 'z') => {
+      const w = along === 'z' ? 0.13 : 0.19, d = along === 'z' ? 0.19 : 0.13;
+      props.push({ room: here, kind: 'PADD' });
+      cb(cx, cz, w, d, y, y + 0.012, '#1f252d', 0);
+      glow(cx, cz, w - 0.024, d - 0.024, y + 0.0125, y + 0.0145, '#3d86b8');
+    };
+    const mug = (cx, cz, y, k) => {
+      props.push({ room: here, kind: 'mug' });
+      A.tube([cx, Y + y, cz], [cx, Y + y + 0.095, cz], 0.04, 10, k);
+      A.box(cx + 0.038, Y + y + 0.025, cz - 0.008, cx + 0.066, Y + y + 0.075, cz + 0.008, k);
+    };
+    // Each cabin's one thing of its own, by whose it is (`who` in js/ship-plan.js); `zf` is the line of the cabin's
+    // window wall and `s` the way into the room from it (+1 or -1 along z).
+    const MINE = {
+      // A three-level chess set on a stand, on a small table beside the bed.
+      captain(r) {
+        const cx = r.x + 0.9, cz = r.z + 2.3;
+        table(cx, cz, 0.55, 0.55, '#5a4636', 0.62);
+        cb(cx, cz, 0.03, 0.03, 0.62, 0.99, '#8a94a2', 0);
+        [[0.7, -0.09], [0.82, 0], [0.94, 0.09]].forEach(([h, off], b) => {
+          if (off) cb(cx, cz + off / 2, 0.012, Math.abs(off), h - 0.012, h, '#8a94a2', 0);
+          for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) box(cx - 0.1 + i * 0.05, cz + off - 0.1 + j * 0.05, cx - 0.05 + i * 0.05, cz + off - 0.05 + j * 0.05, h, h + 0.008, (i + j) % 2 ? '#d8d2c8' : '#2f3846', 0);
+          for (const [i, j, k] of [[0, b, '#f2efe8'], [3, 3 - b, '#1c2027'], [b + 1, 1, b % 2 ? '#1c2027' : '#f2efe8']]) cb(cx - 0.075 + i * 0.05, cz + off - 0.075 + j * 0.05, 0.016, 0.016, h + 0.008, h + 0.038, k, 0);
+        });
+      },
+      // A model ship on a shelf on the wall by the desk: a long hull, a round fore section, and two nacelles on pylons.
+      engineer(r) {
+        const x = r.x + r.w - 0.15, z = r.z + 3.3, y = 1.45;
+        box(r.x + r.w - 0.3, z - 0.6, r.x + r.w - 0.005, z + 0.6, y - 0.03, y, '#6b4f3a', 0);
+        for (const dz of [-0.45, 0.45]) box(r.x + r.w - 0.06, z + dz - 0.02, r.x + r.w - 0.005, z + dz + 0.02, y - 0.16, y - 0.03, '#4a3f36', 0);
+        cb(x, z, 0.06, 0.06, y, y + 0.012, '#2b3139', 0); cb(x, z, 0.01, 0.01, y + 0.012, y + 0.07, '#2b3139', 0);
+        cb(x, z + 0.02, 0.05, 0.3, y + 0.07, y + 0.11, '#c8ced6', 0);
+        A.tube([x, Y + y + 0.105, z - 0.21], [x, Y + y + 0.125, z - 0.21], 0.09, 14, '#d4d9df');
+        for (const side of [-1, 1]) { cb(x + side * 0.06, z + 0.1, 0.06, 0.012, y + 0.1, y + 0.112, '#9aa3ae', 0); cb(x + side * 0.09, z + 0.1, 0.03, 0.22, y + 0.1, y + 0.13, '#b9c0c8', 0); }
+      },
+      // A case of books on the wall by the desk.
+      doctor(r) { shelf(r.x + r.w - 0.4, r.z + 2.6, r.x + r.w - 0.05, r.z + 4, 1.8, own); },
+      // A chart of the star she holds at, framed on the wall at the foot of the bed (drawn by the room's script).
+      first(r) {
+        box(r.x, r.z + 2.85, r.x + 0.025, r.z + 3.65, 1.27, 1.83, '#6b4f3a', 0);
+        scr(r.x + 0.03, 1.55, r.z + 3.25, 0.7, 0.5, 'E', 'chart');
+      },
+      // A telescope on a tripod at the window, looking out.
+      science(r, zf, s) {
+        const x = r.x + 3.6, z = zf + s * 0.85, top = [x, Y + 1.05, z];
+        for (let k = 0; k < 3; k++) { const a = k * 2 * Math.PI / 3 + 0.4; A.tube([x + Math.cos(a) * 0.3, Y, z + Math.sin(a) * 0.3], top, 0.014, 6, '#2b3139'); }
+        cb(x, z, 0.08, 0.08, 1.02, 1.1, '#3b424b', 0);
+        A.tube([x, Y + 1.12, z + s * 0.32], [x, Y + 1.5, z - s * 0.42], 0.065, 14, '#e6e8ec');
+        A.tube([x, Y + 1.47, z - s * 0.38], [x, Y + 1.52, z - s * 0.47], 0.075, 14, '#2b3139');
+        A.tube([x, Y + 1.105, z + s * 0.33], [x, Y + 1.13, z + s * 0.4], 0.02, 8, '#1c2027');
+        cols.push([x - 0.32, z - 0.32, x + 0.32, z + 0.32, 0.32]);
+      },
+      // Made up for whoever comes aboard: towels folded at the foot of the bed, and a card.
+      guest(r, zf, s) {
+        const z = zf + s * 1.85;
+        box(r.x + 0.4, z - 0.15, r.x + 0.8, z + 0.15, 0.56, 0.62, '#f2efe8', 0);
+        box(r.x + 0.45, z - 0.12, r.x + 0.75, z + 0.12, 0.62, 0.67, '#9fc3d8', 0);
+        box(r.x + 0.95, z - 0.06, r.x + 1.07, z - 0.03, 0.56, 0.64, '#e8dcc0', 0);
+      },
     };
     const floorRing = (cx, cz, s, k) => { for (const [a, b, w, d] of [[cx, cz - s / 2, s + 0.04, 0.04], [cx, cz + s / 2, s + 0.04, 0.04], [cx - s / 2, cz, 0.04, s + 0.04], [cx + s / 2, cz, 0.04, s + 0.04]]) glow(a, b, w, d, 0, 0.008, k); };
 
@@ -320,6 +402,7 @@ export function buildShip(THREE, scene, kit) {
         cb(cx, z0 + 2, 2.1, 0.9, 0.7, 0.76, '#6b4f3a');
         cb(cx - 0.85, z0 + 2, 0.3, 0.8, 0, 0.7, '#4a382b', 0); cb(cx + 0.85, z0 + 2, 0.3, 0.8, 0, 0.7, '#4a382b', 0);
         scr(cx, 1.03, z0 + 2.3, 0.9, 0.5, 'N', 'sys', 0.2);
+        padd(cx - 0.65, z0 + 1.85, 0.76); padd(cx + 0.72, z0 + 1.8, 0.76, 'x');
         chair(cx, z0 + 1.15, 'S', '#5a3a2e'); chair(cx - 0.7, z0 + 3.15, 'N', '#6d6457'); chair(cx + 0.7, z0 + 3.15, 'N', '#6d6457');
         couch(x0 + r.w - 0.85, z0 + 1.2, x0 + r.w - 0.05, z0 + 4.3, 'W', '#5c6a7a');
         link(scr(x0 + r.w - 0.04, 1.8, z0 + 2.75, 2.4, 1.2, 'W', 'log'), x0 + r.w - 0.04, z0 + 2.75, 2.4, 'W', 'log', 1.8, 'log');
@@ -332,6 +415,7 @@ export function buildShip(THREE, scene, kit) {
         cb(cx, cz, 6.4, 1.6, 0.7, 0.76, '#3a4656');
         cb(cx - 2, cz, 0.4, 0.9, 0, 0.7, '#262d37', 0); cb(cx + 2, cz, 0.4, 0.9, 0, 0.7, '#262d37', 0);
         glow(cx, cz, 5.6, 0.06, 0.76, 0.765, RS);
+        padd(cx - 2.4, cz - 0.5, 0.76); padd(cx, cz + 0.5, 0.76); padd(cx + 1.2, cz - 0.5, 0.76); padd(cx + 2.4, cz + 0.5, 0.76);
         for (let i = 0; i < 5; i++) { const x = cx - 2.4 + i * 1.2; chair(x, cz - 1.2, 'S'); chair(x, cz + 1.2, 'N'); }
         chair(cx - 3.6, cz, 'E');
         cb(x0 + 0.04, cz, 0.06, 3.9, 0.62, 2.72, '#151b23', 0);
@@ -397,6 +481,7 @@ export function buildShip(THREE, scene, kit) {
         cb(r.x + r.w - 2.4, r.z + 0.4, 4.1, 0.8, 1.05, 1.1, '#d8c9b2', 0);
         glow(r.x + r.w - 2.4, r.z + 0.76, 3.9, 0.02, 0.2, 0.24, RS);
         for (let i = 0; i < 4; i++) stool(r.x + r.w - 3.9 + i, r.z + 1.25, '#3a2f28');
+        mug(r.x + r.w - 3.6, r.z + 0.55, 1.1, '#e8e4dc'); mug(r.x + r.w - 1.9, r.z + 0.6, 1.1, '#3f5f8f');
         station(r.x + 0.42, r.z + 4.4, 1.4, 'E', 'tonight');
         plant(r.x + r.w - 0.55, z1 - 0.55, 1.2);
       },
@@ -411,6 +496,7 @@ export function buildShip(THREE, scene, kit) {
         box(r.x + 0.05, zd - s * 0.05, r.x + 0.65, zd - s * 0.65, 0, 2, '#b9ad9c');
         cb(r.x + r.w / 2 + 0.3, r.z + r.d / 2, 1.8, 1.3, 0, 0.012, '#6a5a8a', 0);
         if (r.w >= 6) shelf(r.x + r.w - 0.45, zd - s * 0.9, r.x + r.w - 0.05, zd - s * 2.4, 1.6);
+        if (MINE[r.who]) { MINE[r.who](r, zf, s); props.push({ room: r.i, kind: { captain: 'chess set', engineer: 'model ship', doctor: 'books', first: 'chart', science: 'telescope', guest: 'towels' }[r.who] }); }
       },
       medbay(r) {
         const x0 = r.x, z0 = r.z;
@@ -434,6 +520,10 @@ export function buildShip(THREE, scene, kit) {
         cb(x0 + r.w - 0.35, z0 + 2.6, 0.5, 2.6, 0, 1.45, '#3c434b');
         for (let i = 0; i < 5; i++) cyl(x0 + r.w - 0.62, z0 + 1.6 + i * 0.5, 0.17, 0.9, 0.95, '#1d2125', 0);
         cb(x0 + 5.4, z0 + 3.9, 1.5, 0.42, 0, 0.46, '#4a5560'); cb(x0 + 2.3, z0 + 4.4, 3, 1.5, 0, 0.03, '#3f6b3a', 0);
+        // A towel over the bench's end.
+        props.push({ room: r.i, kind: 'towel' });
+        box(x0 + 5.75, z0 + 3.66, x0 + 6.1, z0 + 4.14, 0.46, 0.475, '#e3eeec', 0);
+        for (const z of [z0 + 3.66, z0 + 4.125]) box(x0 + 5.75, z, x0 + 6.1, z + 0.015, 0.22, 0.46, '#e3eeec', 0);
         cb(x0 + 0.03, z0 + 3.2, 0.04, 3.6, 0.3, 2.3, '#9fb7c9', 0);
       },
       arbor(r) {
@@ -457,6 +547,7 @@ export function buildShip(THREE, scene, kit) {
         // The tables stand a metre east of where they stood, so there is room to read the board on the west wall: Starfleet's
         // order of the day, which opens where to carry it out.
         for (const tx of [x0 + 3.2, x0 + 6.4, x0 + 9.6]) for (const tz of [z0 + 3.6, z0 + 6.2]) { table(tx, tz, 1.15, 1.15, '#7a5b44'); for (const [a, b] of [[-0.9, 0], [0.9, 0], [0, -0.9], [0, 0.9]]) stool(tx + a, tz + b); }
+        for (const [x, z, k] of [[3.0, 3.45, '#e8e4dc'], [6.6, 6.35, '#c9873a'], [9.4, 3.8, '#3f5f8f'], [6.2, 3.5, '#e8e4dc']]) mug(x0 + x, z0 + z, 0.74, k);
         cb(x0 + 0.03, z0 + 4.9, 0.06, 2.56, 0.97, 2.33, '#151b23', 0);
         link(scr(x0 + 0.07, 1.65, z0 + 4.9, 2.4, 1.2, 'E', 'orders'), x0 + 0.07, z0 + 4.9, 2.4, 'E', 'orders', 1.65, 'orders');
         cb(x0 + 0.3, z0 + 1.6, 0.45, 0.8, 0, 1.4, '#9aa3ad'); glow(x0 + 0.53, z0 + 1.6, 0.02, 0.5, 0.9, 1.2, RS);
@@ -572,7 +663,7 @@ export function buildShip(THREE, scene, kit) {
     for (const r of rooms) {
       const t = T[r.type], cc = col(t.c), dark = cc.r * 0.2126 + cc.g * 0.7152 + cc.b * 0.0722 < 0.35;
       const L = col(t.l).lerp(cc, dark ? 0.2 : 0), rimK = cc.clone().multiplyScalar(0.55), y = Y + H - 0.01, yb = Y + H - 0.045;
-      RS = t.s;
+      RS = t.s; here = r.i;
       const down = [0, -1, 0];
       // A panel from (x0, z0) to (x1, z1) in its rim (`rw` wide, 4 cm unless said).
       const pan = (x0, z0, x1, z1, k = L, kind = 'panel', rw = 0.04) => {
@@ -618,7 +709,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo, props };
   });
   return { decks, anims, motion };
 }

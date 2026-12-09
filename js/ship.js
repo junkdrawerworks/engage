@@ -384,6 +384,28 @@ const DRAW = {
     rule(y + 20); spaced('LODESTAR CLASS', `600 17px ${DISPLAY}`, C.muted, y + 50); spaced('STARFLEET', `600 15px ${DISPLAY}`, C.muted, y + 76);
     g.textAlign = 'left';
   },
+  // The first officer's framed chart of the star she holds at: its name, the star in its own colour with rings round it,
+  // and how far it is from Sol.
+  chart(g, w, h) {
+    g.fillStyle = '#0a1324'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(134, 216, 255, 0.1)'; g.lineWidth = 1; g.beginPath();
+    for (let x = 16; x < w; x += 32) { g.moveTo(x, 0); g.lineTo(x, h); }
+    for (let y = 16; y < h; y += 32) { g.moveTo(0, y); g.lineTo(w, y); }
+    g.stroke();
+    const cx = w * 0.3, cy = h * 0.58, at = outside.at, rgb = cat ? [0, 1, 2].map(k => Math.round(255 * Math.min(1, cat.color[at * 3 + k]))) : [255, 181, 74];
+    g.strokeStyle = 'rgba(134, 216, 255, 0.35)'; g.lineWidth = 1.5;
+    for (const r of [40, 64, 92]) { g.beginPath(); g.ellipse(cx, cy, r, r * 0.42, -0.2, 0, 6.3); g.stroke(); }
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 26);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, `rgb(${rgb})`); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 26, 0, 6.3); g.fill();
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = C.muted; g.font = `600 13px ${DISPLAY}`; g.fillText('WHERE SHE HOLDS', 22, 36);
+    const name = starTitle(at), x = w * 0.6, max = w - x - 18;
+    g.fillStyle = C.text; fitFont(g, name, max, 26, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(name, x, 112, max);
+    const ly = cat && at !== 0 ? Math.hypot(cat.pos[at * 3], cat.pos[at * 3 + 1], cat.pos[at * 3 + 2]) * LY_PER_PC : null;
+    g.fillStyle = C.muted; g.font = `15px ${BODY}`;
+    wrap(g, at === 0 ? 'Home' : ly ? `${ly < 10 ? ly.toFixed(1) : Math.round(ly).toLocaleString('en')} light years from Sol` : '', max).slice(0, 2).forEach((l, i) => g.fillText(l, x, 140 + i * 20, max));
+  },
   // A fabrication printer's little upright screen: the job, a bar and how far along.
   print(g, w, h) {
     frame(g, w, h, 'Printing', 'Hull bracket');
@@ -743,7 +765,7 @@ function buildSky() {
   fillHolo();
   updateHere(true);
   block();
-  redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('sci', screenT()); redrawKind('comms', screenT());
+  redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('chart'); redrawKind('sci', screenT()); redrawKind('comms', screenT());
   // The console in front of you shows its link afresh, for where she is now.
   if (near) { const st = near; near = null; showPrompt(st); }
 }
@@ -1853,6 +1875,8 @@ window.shipDecks = {
   links: d => ship.decks[d ?? P.d].links.map(({ mesh, ...l }) => l), // the screens that open something, as consoles are kept
   get day() { return day && { ...day, link: orderLink() }; }, // Engage's day: the order of the day, today's rooms, the record
   get plaque() { return plaqueSaid.slice(); }, // the dedication plaque's lines, as last drawn
+  // The small things on a deck's tables and its cabins' things of their own: [room, what].
+  props: d => ship.decks[d ?? P.d].props.map(x => [PLAN[d ?? P.d].rooms[x.room].name, x.kind]),
   // Astrometrics' star chart: how many of the log's stars and flights it shows, the stars nearest the Sun round them,
   // where she holds now on it (m from its middle; null at Sol) and how big that is drawn.
   get holo() { return holoSaid && { ...holoSaid, size: holoHere.material.size }; },

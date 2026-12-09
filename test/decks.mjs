@@ -1758,6 +1758,40 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Cabins of their own, and things on the tables (the five cabins were one recipe repeated, the captain's included, and
+// every table was bare). Each cabin is someone's, by role, in its line and its one thing of its own: the captain's
+// three-level chess set, the chief engineer's model ship, the doctor's books, the first officer's chart of the star she
+// holds at, the science officer's telescope at the window, and the guest cabin made up with towels. PADDs lie on the
+// briefing table and the ready room's desk, mugs in the mess hall and at the lounge's bar, a towel on the gym's bench.
+// The crew cabins' desk screens are left as they were. The telescope's tripod stops her round its feet.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(() => { window.drawn = new Set(); const fill = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.drawn.add(String(t)); return fill.call(this, t, ...r); }; });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const lines = await p.evaluate(async () => { const { PLAN } = await import('./js/ship-plan.js'); return PLAN.flatMap(dk => dk.rooms.filter(r => r.type === 'quarters').map(r => [r.name, r.desc])); });
+  assert.deepEqual(lines.map(([n, d]) => [n, d.split(',')[0].replace(/\.$/, '')]), [['Captain’s quarters', 'A private cabin behind the bridge'], ['Crew cabin A', 'The chief engineer’s cabin'], ['Crew cabin B', 'The doctor’s cabin'], ['Crew cabin C', 'The first officer’s cabin'], ['Crew cabin D', 'The science officer’s cabin'], ['Crew cabin E', 'A guest cabin']]);
+  const props = await p.evaluate(() => [0, 1].flatMap(d => shipDecks.props(d)));
+  const kinds = room => props.filter(([r]) => r === room).map(([, k]) => k).sort();
+  assert.deepEqual(['Captain’s quarters', 'Crew cabin A', 'Crew cabin B', 'Crew cabin C', 'Crew cabin D', 'Crew cabin E'].map(kinds), [['chess set'], ['model ship'], ['books'], ['chart'], ['telescope'], ['towels']]);
+  assert.ok(kinds('Briefing room').filter(k => k === 'PADD').length >= 3 && kinds('Ready room').includes('PADD'), 'no PADDs on the briefing table or the ready room’s desk');
+  assert.ok(kinds('Mess hall').filter(k => k === 'mug').length >= 3 && kinds('Observation lounge').includes('mug'), 'no mugs in the mess hall or at the lounge’s bar');
+  assert.deepEqual(kinds('Gym'), ['towel']);
+  // The first officer's chart is of the star she holds at.
+  await p.evaluate(() => document.fonts.ready);
+  await p.evaluate(() => shipDecks.place(1, 21, 9.3, Math.PI / 2)); // in crew cabin C, facing the chart
+  await p.waitForTimeout(300);
+  for (const t of ['WHERE SHE HOLDS', 'Sol', 'Home']) assert.ok(await p.evaluate(t => drawn.has(t), t), `the first officer’s chart doesn’t say ${t}`);
+  // The telescope's tripod stops her round its feet, not at a square.
+  await p.evaluate(() => shipDecks.place(1, 7.6 - 1.2, 20.15 - 1.2, Math.atan2(-1, -1)));
+  await p.evaluate(() => shipDecks.walk(1.5, 'KeyW'));
+  const d = await p.evaluate(() => Math.hypot(shipDecks.state.x - 7.6, shipDecks.state.z - 20.15));
+  assert.ok(d < 0.32 + 0.3 + 0.02, `walking at the telescope she stopped ${d.toFixed(2)} m from it`);
+  await c.close();
+}
+
 // Astrometrics' star chart shows where she has been (it was 1,100 random dots and twelve amber ones that meant nothing):
 // the stars in the captain's log at their places on the galaxy's plane, on the log chart's own scale, her route a line
 // through them from Sol, where she holds now pulsing slowly (held still with Reduce motion), and the thousand stars
