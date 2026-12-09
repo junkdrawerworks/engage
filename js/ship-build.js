@@ -2,7 +2,7 @@
 // sliding doors, the lights and every room's furniture, and the consoles that open the rooms off the bridge. Needs
 // three.js (the global THREE, from js/three.min.js). The screens, signs and the warp core's glow come from the room's
 // script through `kit`, so this file draws no text.
-import { DOOR, PLAN, wallSegments } from './ship-plan.js';
+import { DOOR, PLAN, wallSegments, plateAt } from './ship-plan.js';
 
 export const H = 3, DECK_STEP = 4; // ceiling height, and the distance from one deck's floor to the next
 
@@ -131,6 +131,7 @@ export function buildShip(THREE, scene, kit) {
     let here = -1; // the room being furnished
     const link = (mesh, cx, cz, len, dir, id, y, screen) => links.push({ kind: 'link', id, x: cx, z: cz, dir, len, wall: true, y, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh, screen });
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
+    let plateFace = null; // the deck plate's face, across the spine from the lift's doors
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
     const SP = { p: [], uv: [], s: [] };
     const P4 = (e, ya, yb) => (e.o === 'v'
@@ -357,24 +358,27 @@ export function buildShip(THREE, scene, kit) {
         glow(r.x + r.w / 2, r.z + 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
         glow(r.x + r.w / 2, r.z + r.d - 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
         // A status panel in every other bay between the posts, on whichever wall is clear of a door's pockets (the walls
-        // taken in turn where both are), and not in the bay across from the lift's doors, kept for a deck plate (the next
-        // bay toward the bow if a door takes that one).
+        // taken in turn where both are), and not in the bay across from the lift's doors, where the deck plate hangs.
         const bays = [], pockets = (z, a, b) => doors.some(d => d.o === 'h' && d.z === z && b > d.x - 1 && a < d.x + DOOR + 1);
         for (let c = r.x + 4; c + 0.6 < r.x + r.w - 0.3; c += 4) bays.push(c);
-        const lift = doors.find(d => d.o === 'h' && rooms[d.room].type === 'lift' && (d.z === r.z || d.z === r.z + r.d));
-        let plate = null;
-        if (lift) {
-          const z = lift.z === r.z ? r.z + r.d : r.z;
-          for (let c = r.x + 4 + 4 * Math.floor((lift.x + DOOR / 2 - r.x - 2) / 4); c < r.x + r.w; c += 4) if (!pockets(z, c - 2, c + 2)) { plate = [c, z]; break; }
-        }
+        const plate = plateAt(dk);
         let first = r.z, last = -2; // the wall tried first, and the last bay given a panel
         bays.forEach((c, k) => {
           if (k === last + 1) return;
-          const z = [first, 2 * r.z + r.d - first].find(z => !pockets(z, c - 0.65, c + 0.65) && !(plate && plate[0] === c && plate[1] === z));
+          const z = [first, 2 * r.z + r.d - first].find(z => !pockets(z, c - 0.65, c + 0.65) && !(plate && plate.x === c && plate.z === z));
           if (z === undefined) return;
           statusPanel(c, z, z === r.z ? 1 : -1);
           last = k; first = 2 * r.z + r.d - z;
         });
+        // The deck plate (plateAt in js/ship-plan.js): a dark housing 3.3 by 1.5 m and 3 cm proud of the wall, its middle
+        // 1.65 m up, between the bay's posts and clear of every door's pockets, and in it the plate's face, which the room's
+        // script draws from the plan (the deck, and which way each room lies). Not solid: she keeps 0.3 m off the wall.
+        // Its back stands 2 mm off the wall's line, behind the wall's face on the room's side, not in it.
+        if (plate) {
+          const { x, z, nz } = plate;
+          A.box(x - 1.65, Y + 0.9, Math.min(z + nz * 0.002, z + nz * 0.03), x + 1.65, Y + 2.4, Math.max(z + nz * 0.002, z + nz * 0.03), '#151b23');
+          plateFace = scr(x, 1.65, z + nz * 0.031, 3.15, 1.4, nz > 0 ? 'S' : 'N', `plate${dk.di + 1}`);
+        }
       },
       bridge(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, cz = z0 + r.d / 2;
@@ -717,7 +721,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, shell, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo, props };
+    return { Y, grp, shell, cols, segs: wallSegments(dk), doors, stations, liftPanel, plate: plateFace, lights, status, steps, seats, links, holo, props };
   });
   return { decks, anims, motion };
 }

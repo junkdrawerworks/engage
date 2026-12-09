@@ -1452,6 +1452,41 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Stepping out of the lift on deck 1 or 3 she faced a blank wall, and only the room's badge said which deck it was. A
+// plate across the spine from each lift's doors says, and lists the deck's rooms forward and aft of it, nearest first,
+// from the plan. From where she steps out (on deck 2, turned to it: a door is across from the lift there) it is on the
+// screen whole, facing her, its rooms' names at least 7 px tall on a phone 390 px wide and on a PC.
+{
+  for (const phone of [true, false]) {
+    const c = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }), serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    await c.addInitScript(() => { window.drawn = new Set(); const fill = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.drawn.add(String(t)); return fill.call(this, t, ...r); }; });
+    const p = watch(await c.newPage());
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready);
+    await p.locator('#view').scrollIntoViewIfNeeded();
+    for (const d of [0, 1, 2]) {
+      const plate = await p.evaluate(d => shipDecks.plate(d), d), at = `deck ${d + 1}'s plate${phone ? ' on a phone' : ''}`;
+      assert.deepEqual([plate.x, plate.z, plate.y, plate.w, plate.h], [[16, 20, 16][d], 14.969, 1.65, 3.15, 1.4], `${at} isn't across from the lift`);
+      // Stepped out of the lift's doors (x 16, z 11), facing across the spine, or on deck 2 turned to the plate.
+      const yaw = Math.atan2(-(plate.x - 16), -(plate.z - 11.7));
+      await p.evaluate(([d, yaw]) => shipDecks.place(d, 16, 11.7, yaw), [d, yaw]);
+      const box = await p.evaluate(pl => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) => shipDecks.project(pl.x + u * pl.w / 2, pl.dy + pl.y + v * pl.h / 2, pl.z)), { ...plate, dy: -d * 4 });
+      const view = await p.locator('#ship-view').boundingBox();
+      assert.ok(box.every(q => q.x >= view.x && q.x <= view.x + view.width && q.y >= view.y && q.y <= view.y + view.height), `${at} isn't wholly on screen from the lift's doors: ${JSON.stringify(box)}`);
+      // A name's capitals are about 0.7 of the size it is written at, in the plate's 256 tall: by the plate's height on
+      // screen at its middle (seen at a slant on deck 2, its far end smaller).
+      const tall = (box[3].y - box[0].y + box[2].y - box[1].y) / 2, caps = tall * 0.7 * plate.names / 256;
+      assert.ok(caps >= 7, `${at}'s room names are ${caps.toFixed(1)} px tall from the lift's doors`);
+      const words = [`DECK ${d + 1}`, ['COMMAND', 'HABITAT', 'ENGINEERING'][d], 'FORWARD', 'AFT', ...[...plate.lists.left, ...plate.lists.right].flatMap(r => [r.no, r.name])];
+      assert.deepEqual(await p.evaluate(ws => ws.filter(w => !drawn.has(w)), words), [], `${at} doesn't say all it should`);
+    }
+    assert.deepEqual((await p.evaluate(() => shipDecks.plate(1))).lists.left.map(r => r.name), ['Crew cabin C', 'Arboretum', 'Medbay', 'Mess hall', 'Gym']);
+    await c.close();
+  }
+}
+
 // With the sound on, a lift ride as the first thing pressed plays the lift and starts the hum (it played nothing: the
 // sound started only from a walk key, the pad, a touch on the view or a room on the plans), and the numpad's 1 to 3
 // choose a deck in a lift as the number row's do. (What plays is checked by what the page says it played.)

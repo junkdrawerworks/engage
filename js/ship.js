@@ -14,7 +14,7 @@ import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { chartOf, chartEdge, chartRadius, galactic } from './cartography.js';
-import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -222,6 +222,7 @@ const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', t
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 let deckNow = 0, plaqueSaid = []; // plaqueSaid: the lines the plaque was last drawn with, for a test
+const platePx = []; // the size each deck's plate last wrote its rooms' names at (px of its 256 tall), for a test
 // The lift's row for the deck she's on, answering as it is asked for: { d, t0, k, still }, k how pale it is (1 to 0).
 let rowLit = null;
 // Sets the font in steps from `from` px down to `to` px until `text` measures within `max`, and gives the size.
@@ -442,6 +443,42 @@ for (const n of [1, 2, 3]) {
     g.strokeStyle = 'rgba(79, 209, 165, 0.6)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(22, 160); g.lineTo(w - 22, 160); g.stroke();
   };
 }
+// The deck plates, across the spine from each lift's doors: the deck's number and name, and its rooms in two lists, those
+// forward of the plate (to its left, as you face it) and those aft, nearest first, each by its number and name, from the
+// plan (directory in js/ship-plan.js), so they stay true if the rooms change. In the signs' colours and letters.
+PLAN.forEach((dk, d) => {
+  DRAW[`plate${d + 1}`] = (g, w, h) => {
+    const plate = plateAt(dk), dir = plate && directory(dk, plate);
+    g.fillStyle = C.deep; g.fillRect(0, 0, w, h);
+    g.fillStyle = C.amber; g.fillRect(0, 0, 10, h);
+    g.strokeStyle = C.line; g.lineWidth = 2; g.strokeRect(5, 5, w - 10, h - 10);
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.fillStyle = C.amber; g.font = `600 44px ${DISPLAY}`; g.fillText(`DECK ${d + 1}`, 30, 48);
+    const after = 30 + g.measureText(`DECK ${d + 1}`).width + 22;
+    g.fillStyle = C.text; g.font = `600 34px ${DISPLAY}`; g.fillText(dk.name.toUpperCase(), after, 48, w - after - 24);
+    g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(30, 62); g.lineTo(w - 24, 62); g.stroke();
+    if (!dir) return;
+    // On the spine's starboard wall (every deck's is), you face it looking to starboard, and forward is to your left;
+    // on its port wall it would be to your right.
+    const fwdLeft = plate.nz < 0, mid = w / 2, cols = [[30, mid - 14, fwdLeft ? 'FORWARD' : 'AFT', dir.left, -1], [mid + 14, w - 24, fwdLeft ? 'AFT' : 'FORWARD', dir.right, 1]];
+    // The rooms' names as large as they all fit, up to 30 px: a deck of short names (the cabins') reads from further off,
+    // as deck 2's must, seen at a slant from its lift.
+    const px = platePx[d] = Math.min(...cols.flatMap(([x0, x1, , rooms]) => rooms.map(r => fitFont(g, r.name, x1 - x0 - 54, 30, 18, q => `${q}px ${BODY}`))));
+    for (const [x0, x1, label, rooms, way] of cols) {
+      // The column's heading: an arrow at its outer edge, the way its rooms lie, and the word for it.
+      g.fillStyle = C.cyan; g.beginPath();
+      const ax = way < 0 ? x0 : x1, ay = 82;
+      g.moveTo(ax, ay); g.lineTo(ax - way * 14, ay - 9); g.lineTo(ax - way * 14, ay + 9); g.closePath(); g.fill();
+      g.font = `600 15px ${DISPLAY}`; g.textAlign = way < 0 ? 'left' : 'right'; g.fillText(label, way < 0 ? x0 + 22 : x1 - 22, ay + 6);
+      g.textAlign = 'left';
+      rooms.slice(0, 5).forEach((r, i) => {
+        const y = 114 + i * 32;
+        g.fillStyle = C.amber; g.font = `600 20px ${DISPLAY}`; g.fillText(r.no, x0, y, 48);
+        g.fillStyle = C.text; g.font = `${px}px ${BODY}`; g.fillText(r.name, x0 + 54, y, x1 - x0 - 54);
+      });
+    }
+  };
+});
 // The channels on communications' wall: the last stars in the log other than hers, newest first, each with how far it
 // is from her in light years ('…' until the stars are charted).
 function channels() {
@@ -1997,6 +2034,9 @@ window.shipDecks = {
   // pond's shimmer and the corridors' status lights are at (s).
   get motion() { return { ...ship.motion }; },
   status: d => ship.decks[d ?? P.d].status.map(s => ({ ...s })), // each status panel on a deck's spine: x, z, the way it faces
+  // The plate across the spine from deck d's lift: its middle (x, z, and y above its deck), its width and height (m), what
+  // it lists (directory in js/ship-plan.js), and the size its rooms' names were last written at (px of its 256 tall).
+  plate(d = P.d) { const m = ship.decks[d].plate; return m && { x: m.position.x, y: +(m.position.y + d * DECK_STEP).toFixed(3), z: m.position.z, w: m.geometry.parameters.width, h: m.geometry.parameters.height, lists: directory(PLAN[d]), names: platePx[d] }; },
   // What three.js holds on the graphics card: geometries, textures and shader programs.
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
   get calls() { return ren ? ren.info.render.calls : 0; }, // draw calls in the last frame

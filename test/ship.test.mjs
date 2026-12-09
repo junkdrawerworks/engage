@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside, seatAt, sitAt, standFrom } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside, seatAt, sitAt, standFrom, plateAt, directory } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -319,6 +319,48 @@ async function built() {
 // A door opens for someone coming to it, and stays open while she stands in its doorway: every door opened for anyone
 // within 2.7 m of its middle, so standing in a spine opened the doors on both sides of it, and a door she never walked
 // through opened behind her on every arrival from the plans.
+// Stepping out of a lift you faced a blank wall, and only the room's badge said which deck it was. Across the spine from
+// each lift's doors a plate says, and lists the deck's rooms each way along the spine, from the plan.
+test('a deck plate hangs across from each lift, and lists the deck’s rooms each way', async () => {
+  const ship = await built();
+  assert.deepEqual(PLAN.map(plateAt), [{ x: 16, z: 15, nz: -1 }, { x: 20, z: 15, nz: -1 }, { x: 16, z: 15, nz: -1 }]);
+  for (const dk of PLAN) {
+    const p = plateAt(dk), spine = dk.rooms.findIndex(r => r.type === 'corr'), at = `deck ${dk.di + 1}'s plate`;
+    // Its housing, 3.3 m wide, is on the spine's own wall all the way across: no door, no window, clear of every door's
+    // pockets and of the spine's posts, and nothing that opens a room or a page is within it.
+    const [x0, x1] = [p.x - 1.65, p.x + 1.65];
+    for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
+      const e = dk.edges.find(e => e.o === 'h' && e.z === p.z && e.x === x);
+      assert.ok(e && !e.dr && !e.win && [e.a, e.b].includes(spine) && !e.ext, `${at} hangs over a door, a window or no wall at x ${x}`);
+    }
+    for (const d of dk.doors) assert.ok(!(d.o === 'h' && d.z === p.z && x1 > d.x - 1 && x0 < d.x + DOOR + 1), `${at} is over the pockets of ${dk.rooms[d.room].name}'s door`);
+    const posts = ship.decks[dk.di].cols.filter(c => Math.abs((c[1] + c[3]) / 2 - p.z) < 0.2 && c[2] > x0 && c[0] < x1);
+    assert.deepEqual(posts, [], `${at} runs into the spine's posts`);
+    for (const s of [...ship.decks[dk.di].stations, ...ship.decks[dk.di].links]) assert.ok(!(Math.abs(s.z - p.z) < 1 && s.x > x0 - 1 && s.x < x1 + 1), `${at} is by ${s.id}'s screen`);
+    // Its face is where the plan says, facing the lift's doors.
+    const face = ship.decks[dk.di].plate;
+    face.updateMatrixWorld(true);
+    const n = Array.from(face.getWorldDirection(face.position.clone()).toArray(), v => Math.round(v * 1000) / 1000 + 0); // three.js runs in a context of its own
+    assert.deepEqual([face.position.x, face.position.z, n], [p.x, p.z + p.nz * 0.031, [0, 0, p.nz]], `${at}'s face isn't at its spot, facing the lift`);
+    // Every room off the spine but the lift, once; those forward of the plate to its left as she faces it, nearest first.
+    const dir = directory(dk), listedHere = [...dir.left, ...dir.right].map(r => r.name).sort();
+    assert.deepEqual(listedHere, dk.rooms.filter(r => r.type !== 'corr' && r.type !== 'lift').map(r => r.name).sort(), `${at} doesn't list every room once`);
+    assert.deepEqual([dir.deck, dir.name], [dk.di + 1, dk.name]);
+  }
+  assert.deepEqual(directory(PLAN[0]), {
+    deck: 1, name: 'Command',
+    left: [['1-04', 'Briefing room'], ['1-08', 'Observation lounge'], ['1-03', 'Ready room'], ['1-09', 'Captain’s quarters'], ['1-02', 'Bridge']].map(([no, name]) => ({ no, name })),
+    right: [['1-07', 'Astrometrics'], ['1-06', 'Communications']].map(([no, name]) => ({ no, name })),
+  });
+  assert.deepEqual(directory(PLAN[1]).left.map(r => r.name), ['Crew cabin C', 'Arboretum', 'Medbay', 'Mess hall', 'Gym']);
+  assert.deepEqual(directory(PLAN[1]).right.map(r => r.name), ['Crew cabin E', 'Crew cabin B', 'Crew cabin D', 'Crew cabin A']);
+  assert.deepEqual(directory(PLAN[2]).left.map(r => r.name), ['Fabrication', 'Survey lab', 'Main engineering']);
+  assert.deepEqual(directory(PLAN[2]).right.map(r => r.name), ['Cargo bay', 'Transporter room']);
+  // A plate on the port wall, facing +z, would have the bow to its right.
+  const port = directory(PLAN[0], { x: 16, z: 11, nz: 1 });
+  assert.deepEqual([port.left.map(r => r.name), port.right.length], [['Astrometrics', 'Communications'], 5]);
+});
+
 // The arboretum's trees reached through its walls, one 5 cm into the spine (through the deck plate there), one 30 cm out
 // through the starboard windows. Every round thing aboard (a pot, a tree's crown, a pillar, a ring) stays in its room:
 // each corner of it, at its widest, in the room its middle is in. (Screens, signs and the doors' panels, flat or boxed,

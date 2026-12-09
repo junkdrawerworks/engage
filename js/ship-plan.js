@@ -114,6 +114,37 @@ export function yawToward(dx, dz) { return Math.atan2(-dx, -dz); }
 // The way a yaw looks, as [dx, dz].
 export function facing(yaw) { return [-Math.sin(yaw), -Math.cos(yaw)]; }
 
+// ---------- The deck plates ----------
+
+// Across the spine from each lift's doors, a plate on the wall says which deck this is and which way along the spine
+// each room lies, as Star Trek's deck directories do. It hangs in the bay of the spine's posts facing the lift's doors,
+// or the next bay toward the bow where a door's pockets take that one: x 16 on decks 1 and 3, x 20 on deck 2 (the corridor
+// in js/ship-build.js keeps that bay clear of status panels for it). Returns { x, z, nz }, the middle of its bay on the
+// wall's line and the way it faces along z (+1 or -1, toward the lift), or null on a deck whose spine has no lift.
+export function plateAt(dk) {
+  const spine = dk.rooms.find(r => r.type === 'corr');
+  const lift = spine && dk.doors.find(d => d.o === 'h' && dk.rooms[d.room].type === 'lift' && (d.z === spine.z || d.z === spine.z + spine.d));
+  if (!lift) return null;
+  const z = lift.z === spine.z ? spine.z + spine.d : spine.z;
+  const pockets = (a, b) => dk.doors.some(d => d.o === 'h' && d.z === z && b > d.x - 1 && a < d.x + DOOR + 1);
+  for (let c = spine.x + 4 + 4 * Math.floor((lift.x + DOOR / 2 - spine.x - 2) / 4); c < spine.x + spine.w; c += 4) {
+    if (!pockets(c - 2, c + 2)) return { x: c, z, nz: z === spine.z ? 1 : -1 };
+  }
+  return null;
+}
+// What a deck's plate lists, for someone facing it: the deck's number and name, and every room off its spine but the
+// lift, each where its door meets the spine (along it), in two lists, the rooms to the plate's left and to its right,
+// nearest first (two the same way, by number). Each room is { no, name }.
+export function directory(dk, plate = plateAt(dk)) {
+  const spine = dk.rooms.findIndex(r => r.type === 'corr'), left = [], right = [];
+  const rows = dk.doors.filter(d => d.corr === spine && dk.rooms[d.room].type !== 'lift')
+    .map(d => ({ r: dk.rooms[d.room], at: d.o === 'v' ? d.x : d.cx }))
+    .sort((a, b) => Math.abs(a.at - plate.x) - Math.abs(b.at - plate.x) || a.r.i - b.r.i);
+  // Facing a plate that faces -z, she faces +z, and the bow (+x) is on her left; facing one that faces +z, on her right.
+  for (const { r, at } of rows) ((at - plate.x) * -plate.nz > 0 ? left : right).push({ no: r.no, name: r.name });
+  return { deck: dk.di + 1, name: dk.name, left, right };
+}
+
 // ---------- Doors ----------
 
 // A door, for her at (x, z) having just stepped (dx, dz): whether it is `near` (within 1.3 m of its middle along its
