@@ -258,9 +258,9 @@ export function readingOrder(dk) {
 // A deck's plan as SVG: each room a button (data-room; tabindex 0, its name from roomSaid in its title, which is its
 // name for a screen reader too, and an inset ring that shows when it has the keyboard), in reading order; the walls
 // drawn from the same edges the 3D walls are built from (the hull heavier, windows as a double line), the doors' jambs,
-// the furniture's footprints (`fur`, [x0, z0, x1, z1] each), the consoles that open rooms (`consoles`: as consoleAt
-// takes them, each with `k`, its place in its deck's list, and `name`, its room's) and a marker for where you are
-// (class "me"), hidden until it's placed. Each console is a short amber bar on its front edge (a desk's operator side,
+// the furniture's footprints (`fur`, as pushOut takes them, a round thing drawn round), the consoles that open rooms
+// (`consoles`: as consoleAt takes them, each with `k`, its place in its deck's list, and `name`, its room's) and a
+// marker for where you are (class "me"), hidden until it's placed. Each console is a short amber bar on its front edge (a desk's operator side,
 // a wall screen's face) and a button after all the rooms, in the rooms' reading order (data-console, its `k`; named
 // "Warp scale console"), whose target runs from the console's middle to 1.3 m in front of it and 0.2 m past each end.
 // With `names`, each room is labelled (labelFor, for a sheet `px` CSS pixels to the metre and names `minPx` pixels at
@@ -276,7 +276,7 @@ export function planSVG(dk, { names = true, fur = [], consoles = [], uid = 'p', 
   }
   for (const d of dk.doors) tick += d.o === 'v' ? `M${d.x - 0.3} ${d.z}h.6M${d.x - 0.3} ${d.z + DOOR}h.6` : `M${d.x} ${d.z - 0.3}v.6M${d.x + DOOR} ${d.z - 0.3}v.6`;
   const n = v => +v.toFixed(2);
-  for (const [a, b, c, d] of fur) furn += `M${n(a)} ${n(b)}H${n(c)}V${n(d)}H${n(a)}Z`;
+  for (const [a, b, c, d, r] of fur) furn += r > 0 ? `M${n((a + c) / 2 - r)} ${n((b + d) / 2)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z` : `M${n(a)} ${n(b)}H${n(c)}V${n(d)}H${n(a)}Z`;
   for (const r of readingOrder(dk)) {
     let plate = '';
     if (names) {
@@ -326,7 +326,9 @@ export function markerAt(x, z, yaw) {
 // ---------- Walking ----------
 
 // Keeps a walker of radius `rad` at (p.x, p.z) out of the walls (`segs`, a Map from "x,z" to [x0, z0, x1, z1] lines
-// near that square) and the furniture (`cols`, boxes [x0, z0, x1, z1]). Changes p in place.
+// near that square) and the furniture (`cols`: boxes [x0, z0, x1, z1], and round things as the square round them with
+// their radius, [x0, z0, x1, z1, r], which push her out round their edge: the warp core's rail held her 1.2 m off it at
+// a corner of its square). Changes p in place.
 export function pushOut(p, segs, cols, rad = 0.3) {
   const out = (x0, z0, x1, z1) => {
     const cx = Math.max(x0, Math.min(x1, p.x)), cz = Math.max(z0, Math.min(z1, p.z)), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
@@ -338,12 +340,20 @@ export function pushOut(p, segs, cols, rad = 0.3) {
     }
     p.x = cx + dx / d * rad; p.z = cz + dz / d * rad;
   };
+  const round = ([x0, z0, x1, z1, r]) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d >= r + rad) return;
+    if (d < 1e-5) { p.x = cx - r - rad; return; }
+    p.x = cx + dx / d * (r + rad); p.z = cz + dz / d * (r + rad);
+  };
   for (let it = 0; it < 2; it++) {
     const ix = Math.floor(p.x), iz = Math.floor(p.z);
     for (let a = ix - 1; a <= ix + 1; a++) for (let b = iz - 1; b <= iz + 1; b++) for (const s of segs.get(`${a},${b}`) || []) out(...s);
-    for (const c of cols) if (p.x > c[0] - 0.6 && p.x < c[2] + 0.6 && p.z > c[1] - 0.6 && p.z < c[3] + 0.6) out(...c);
+    for (const c of cols) if (p.x > c[0] - 0.6 && p.x < c[2] + 0.6 && p.z > c[1] - 0.6 && p.z < c[3] + 0.6) { if (c.length > 4) round(c); else out(...c); }
   }
 }
+// Whether (x, z) is inside a piece of furniture (as pushOut takes them): in a box, or within a round thing's radius.
+export const inside = (x, z, c) => (c.length > 4 ? Math.hypot(x - (c[0] + c[2]) / 2, z - (c[1] + c[3]) / 2) < c[4] : x > c[0] && x < c[2] && z > c[1] && z < c[3]);
 
 // The wall lines of a deck by square, for pushOut: every edge that isn't a doorway.
 export function wallSegments(dk) {
@@ -357,10 +367,11 @@ export function wallSegments(dk) {
   return segs;
 }
 
-// How far (x, z) is from the nearest wall line near it (`segs`, as wallSegments gives them) and the nearest box of
-// `cols`, in metres (a wall more than a square off counts as a square off).
+// How far (x, z) is from the nearest wall line near it (`segs`, as wallSegments gives them) and the nearest piece of
+// furniture in `cols` (a round thing's edge, not its square), in metres (a wall more than a square off counts as a
+// square off).
 export function clearance(x, z, segs, cols) {
-  const gap = ([x0, z0, x1, z1]) => Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z)));
+  const gap = ([x0, z0, x1, z1, r]) => (r > 0 ? Math.max(0, Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2) - r) : Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z))));
   let least = 1;
   const ix = Math.floor(x), iz = Math.floor(z);
   for (let a = ix - 1; a <= ix + 1; a++) for (let b = iz - 1; b <= iz + 1; b++) for (const s of segs.get(`${a},${b}`) || []) least = Math.min(least, gap(s));

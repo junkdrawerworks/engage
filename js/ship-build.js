@@ -164,9 +164,10 @@ export function buildShip(THREE, scene, kit) {
     // A screen `w` by `h` (m), drawn by the room's script at that shape (`kit.screen` and `kit.station` are given each
     // screen's width over its height, and its height).
     const scr = (cx, cy, cz, w, h, dir, kind, tilt = 0) => plane(cx, cy, cz, w, h, dir, kit.screen(kind, w / h, h), tilt);
+    // A cylinder; solid, it stops her round its edge, not at the square round it.
     const cyl = (cx, cz, r, ya, yb, k, solid = 1, mat) => {
       const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, yb - ya, 24), mat || LM(k)), cx, (ya + yb) / 2, cz);
-      if (solid) cols.push([cx - r, cz - r, cx + r, cz + r]);
+      if (solid) cols.push([cx - r, cz - r, cx + r, cz + r, r]);
       return m;
     };
     // A console: a desk with a strip on the operator's side and a screen tilted back. `dir` is the way the screen
@@ -456,8 +457,8 @@ export function buildShip(THREE, scene, kit) {
         const rail = add(new THREE.Mesh(new THREE.TorusGeometry(2, 0.04, 8, 64), LM('#c9a35a')), cx, 1, cz);
         rail.rotation.x = Math.PI / 2;
         for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; cyl(cx + Math.cos(a) * 2, cz + Math.sin(a) * 2, 0.035, 0, 1, '#8a7a5a', 0); }
-        cols.push([cx - 2.05, cz - 2.05, cx + 2.05, cz + 2.05]);
-        // A round line on the floor round the round core and its rail (a square one, the shape it collides as, read wrong).
+        cols.push([cx - 2.05, cz - 2.05, cx + 2.05, cz + 2.05, 2.05]); // the rail, round
+        // A round line on the floor round the round core and its rail (a square one read wrong).
         const line = add(new THREE.Mesh(new THREE.RingGeometry(2.3, 2.36, 96), BM(RS)), cx, 0.008, cz);
         line.rotation.x = -Math.PI / 2;
         cb(x0 + 3.4, z0 + 3.6, 2.6, 1.4, 0, 0.9, '#2b323c'); scr(x0 + 3.4, 0.91, z0 + 3.6, 2.3, 1.15, 'S', 'map', Math.PI / 2);

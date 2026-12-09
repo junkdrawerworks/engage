@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -225,6 +225,33 @@ test('a walker is held out of the walls and the furniture', () => {
   const r = { x: 36, z: 13 };
   pushOut(r, segs, []);
   assert.deepEqual([r.x, r.z], [36, 13]);
+});
+
+// Round things stop her round their edge: the warp core's rail, astrometrics' table, main engineering's pillars, the
+// plants' pots and the arboretum's trees collided as the squares round them, so walking at the core from a corner of its
+// square held her 3.2 m from its middle (1.2 m short of its rail) where head on she came to 2.35 m.
+test('round things stop you as round', async () => {
+  const ship = await built(), RAD = 0.3;
+  const round = d => ship.decks[d].cols.filter(c => c.length > 4);
+  const core = round(2).find(c => c[4] === 2.05), table = round(0).find(c => c[4] === 1.3), pillars = round(2).filter(c => c[4] === 0.55);
+  assert.ok(core && table && pillars.length === 4, 'the warp core’s rail, astrometrics’ table or engineering’s pillars aren’t round');
+  const segs = wallSegments(PLAN[2]);
+  for (const c of [core, ...pillars, table]) {
+    const cx = (c[0] + c[2]) / 2, cz = (c[1] + c[3]) / 2, at = a => ({ x: cx + Math.cos(a) * (c[4] + 0.1), z: cz + Math.sin(a) * (c[4] + 0.1) });
+    for (const a of [Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 4, 0]) {
+      const p = at(a);
+      pushOut(p, new Map(), [c], RAD);
+      const d = Math.hypot(p.x - cx, p.z - cz);
+      assert.ok(Math.abs(d - (c[4] + RAD)) < 0.01, `pushed out of a round thing ${c[4]} m across its middle at ${(a * 180 / Math.PI).toFixed(0)} degrees, she stood ${d.toFixed(2)} m from it`);
+      assert.ok(Math.abs(clearance(p.x, p.z, new Map(), [c]) - RAD) < 0.01 && !inside(p.x, p.z, c));
+    }
+  }
+  // Walking at the core from a corner of its square, on the deck itself: she comes to its rail.
+  const p = { x: 35 - 2.2, z: 13 - 2.2 }, dk = PLAN[2], { cols } = ship.decks[2];
+  for (let i = 0; i < 200; i++) { p.x += 0.02; p.z += 0.02; pushOut(p, segs, cols, RAD); }
+  assert.ok(Math.hypot(p.x - 35, p.z - 13) < 2.05 + RAD + 0.02, `walking at the warp core from a corner held her ${Math.hypot(p.x - 35, p.z - 13).toFixed(2)} m from its middle`);
+  // The plans draw them round.
+  assert.match(planSVG(dk, { fur: cols }), /a2\.05 2\.05 0 1 0 4\.1 0/);
 });
 
 // The ship built for real from js/ship-build.js with three.js, no page, once, for the tests that need its furniture.
@@ -620,7 +647,7 @@ test('a sub-step can never carry her through a wall or into the furniture', asyn
         pushOut(p, segs, cols, RAD);
         const from = dk.cell(Math.floor(x), Math.floor(z)), to = dk.cell(Math.floor(p.x), Math.floor(p.z)), where = `deck ${dk.di + 1} from ${x.toFixed(2)}, ${z.toFixed(2)}`;
         assert.ok(to >= 0, `${where}: a sub-step left the hull`);
-        assert.ok(!cols.some(c => p.x > c[0] && p.x < c[2] && p.z > c[1] && p.z < c[3]), `${where}: a sub-step ended inside the furniture`);
+        assert.ok(!cols.some(c => inside(p.x, p.z, c)), `${where}: a sub-step ended inside the furniture`);
         if (to !== from) {
           // Into another room only across a doorway's line.
           const v = Math.floor(x) !== Math.floor(p.x), line = v ? `v${Math.max(Math.floor(x), Math.floor(p.x))},${Math.floor(z)}` : `h${Math.floor(x)},${Math.max(Math.floor(z), Math.floor(p.z))}`;

@@ -1531,7 +1531,8 @@ window.shipDecks = {
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
   // The lamp that rides with her: where it is from her eye (m: x and z along the deck, y up) and how strong it is.
   get lamp() { return { x: +(lamp.position.x - cam.position.x).toFixed(3), y: +(lamp.position.y - (-P.d * DECK_STEP + EYE)).toFixed(3), z: +(lamp.position.z - cam.position.z).toFixed(3), intensity: lamp.intensity }; },
-  furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]), // what she can't walk through: boxes [x0, z0, x1, z1]
+  // What she can't walk through: boxes [x0, z0, x1, z1], and round things [x0, z0, x1, z1, r] (the square round one).
+  furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]),
   // Each ceiling light on a deck: its room, what kind (panel, strip, ring or skylight), its rim's width (m), its colour,
   // and where it is ([x0, z0, x1, z1], or a ring's [x, z, r0, r1]).
   lights: d => ship.decks[d ?? P.d].lights.map(l => ({ ...l, room: PLAN[d ?? P.d].rooms[l.room].name })),
