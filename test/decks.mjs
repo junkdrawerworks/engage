@@ -1811,6 +1811,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 {
   const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   await c.addInitScript(SEED);
+  await c.addInitScript(() => {
+    window.drawnOn = new Map(); // what each screen's canvas has had written on it
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { if (!drawnOn.has(this.canvas)) drawnOn.set(this.canvas, new Set()); drawnOn.get(this.canvas).add(String(text)); return fill.call(this, text, ...rest); };
+  });
   const p = watch(await c.newPage());
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
@@ -1825,6 +1830,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await setLog([entry(0, '2026.6'), entry(vega, '2026.5'), entry(proxima, '2026.4')], 0);
   await p.waitForFunction(() => shipDecks.holo.stars === 2, null, { timeout: 5000 });
   assert.deepEqual(await holo(), { stars: 2, legs: 3, nearby: 1000, here: null });
+  assert.equal(await p.evaluate(() => shipDecks.holo.marked), true, 'home, where she holds isn’t marked at Sol');
   assert.match(await p.locator('#here-desc').innerText(), /The chart over the table marks the stars in her log, and her route from Sol\.$/);
   // On to Sirius: three stars, four flights, and Sirius, where she holds, marked out from the middle.
   await setLog([entry(sirius, '2026.7'), entry(0, '2026.6'), entry(vega, '2026.5'), entry(proxima, '2026.4')], sirius);
@@ -1842,6 +1848,20 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   for (let k = 0; k < 4; k++) { await setLog([entry(k % 2 ? vega : sirius, `2026.8${k}`), entry(0, '2026.6')], k % 2 ? vega : sirius); await p.waitForTimeout(150); }
   const gl1 = await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(shipDecks.gl)))));
   assert.ok(gl1.geometries <= gl0.geometries + 1, `filling the chart again left geometries behind: ${gl0.geometries} → ${gl1.geometries}`);
+  // At a star with no measured distance (filed 1,000 parsecs out) she isn't on the chart: where she holds isn't marked (it
+  // was marked at Sol, as if she were home), and the first officer's chart in cabin C says the distance isn't measured,
+  // as the bridge does (it said 3,262 light years from Sol).
+  const far = await p.evaluate(async () => { const c = await (await import('./js/catalog.js')).loadCatalog(); for (let i = 1; i < c.count; i++) if (c.unmeasured[i]) return i; });
+  await p.evaluate(() => drawnOn.clear());
+  await setLog([entry(far, '2026.9'), entry(0, '2026.6'), entry(vega, '2026.5')], far);
+  await p.waitForFunction(() => shipDecks.holo.stars === 1 && shipDecks.holo.here === null, null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => shipDecks.holo.marked), false, 'at a star with no measured distance, the chart marks where she holds');
+  // What the first officer's chart says now (its line wraps on its narrow right side: "Distance not / measured", or
+  // "3,262 light years / from Sol").
+  const chartSays = () => p.evaluate(() => [...[...drawnOn.values()].find(t => t.has('WHERE SHE HOLDS')) || []]);
+  await p.waitForFunction(() => [...drawnOn.values()].some(t => t.has('WHERE SHE HOLDS')), null, { timeout: 5000 });
+  const says = await chartSays();
+  assert.ok(says.some(t => /^Distance not/.test(t)) && !says.some(t => /light/.test(t)), `at a star with no measured distance, the first officer’s chart says ${JSON.stringify(says)}`);
   await c.close();
 }
 

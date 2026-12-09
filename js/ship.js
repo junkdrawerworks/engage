@@ -402,9 +402,10 @@ const DRAW = {
     g.fillStyle = C.muted; g.font = `600 13px ${DISPLAY}`; g.fillText('WHERE SHE HOLDS', 22, 36);
     const name = starTitle(at), x = w * 0.6, max = w - x - 18;
     g.fillStyle = C.text; fitFont(g, name, max, 26, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(name, x, 112, max);
-    const ly = cat && at !== 0 ? Math.hypot(cat.pos[at * 3], cat.pos[at * 3 + 1], cat.pos[at * 3 + 2]) * LY_PER_PC : null;
+    // A star with no measured distance is filed 1,000 parsecs out: the bridge's words for it, not 3,262 light years.
+    const ly = cat && at !== 0 && !cat.unmeasured[at] ? Math.hypot(cat.pos[at * 3], cat.pos[at * 3 + 1], cat.pos[at * 3 + 2]) * LY_PER_PC : null;
     g.fillStyle = C.muted; g.font = `15px ${BODY}`;
-    wrap(g, at === 0 ? 'Home' : ly ? `${ly < 10 ? ly.toFixed(1) : Math.round(ly).toLocaleString('en')} light years from Sol` : '', max).slice(0, 2).forEach((l, i) => g.fillText(l, x, 140 + i * 20, max));
+    wrap(g, at === 0 ? 'Home' : cat?.unmeasured[at] ? 'Distance not measured' : ly ? `${ly < 10 ? ly.toFixed(1) : Math.round(ly).toLocaleString('en')} light years from Sol` : '', max).slice(0, 2).forEach((l, i) => g.fillText(l, x, 140 + i * 20, max));
   },
   // A fabrication printer's little upright screen: the job, a bar and how far along.
   print(g, w, h) {
@@ -867,6 +868,7 @@ function fillHolo() {
   points([[0, 0, 0]], 0.08, '#ffe3a0'); // Sol
   const here = outside.at === 0 || cat.unmeasured[outside.at] ? null : at(outside.at);
   holoHere = points([here || [0, 0, 0]], HOLO_HERE, '#ffb54a');
+  holoHere.visible = !!here || outside.at === 0; // at a star with no measured distance she isn't on the chart (it marked Sol)
   holoSaid = { stars: chart.stars.length, legs: chart.legs.length, nearby: holoNear.length, here: here && here.map(v => +v.toFixed(3)) };
 }
 // Where she holds now on the chart, pulsing slowly: its size (m), at rest and as it pulses at time t.
@@ -1878,8 +1880,9 @@ window.shipDecks = {
   // The small things on a deck's tables and its cabins' things of their own: [room, what].
   props: d => ship.decks[d ?? P.d].props.map(x => [PLAN[d ?? P.d].rooms[x.room].name, x.kind]),
   // Astrometrics' star chart: how many of the log's stars and flights it shows, the stars nearest the Sun round them,
-  // where she holds now on it (m from its middle; null at Sol) and how big that is drawn.
-  get holo() { return holoSaid && { ...holoSaid, size: holoHere.material.size }; },
+  // where she holds now on it (m from its middle; null at Sol), how big that is drawn and whether it is (not at a star
+  // with no measured distance).
+  get holo() { return holoSaid && { ...holoSaid, size: holoHere.material.size, marked: holoHere.visible }; },
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
