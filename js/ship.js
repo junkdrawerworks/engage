@@ -31,11 +31,58 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 if (coarse) document.documentElement.classList.add('coarse');
 
-// ---------- Sound: a low hum aboard, the doors, the lift ----------
-// Each sound says its name to a test that listens, once it has played (nothing does with the sound off).
+// ---------- Sound: the hum aboard and each room's own, the doors, the lift ----------
+// Each sound says its name to a test that listens, once it has played (nothing does with the sound off). All of it is
+// quiet, and plays only with Engage's sound on (the speaker in the header, or M).
 const heard = name => { try { window.engageHeard?.push(name); } catch { /* no test listening */ } };
+// The hum is in two layers: a low rumble (brown noise under 170 Hz, and tones at 55 and 110.4 Hz), which a phone's or a
+// laptop's small speaker barely plays, and over it air moving through the ship (white noise in a band round 420 Hz, and
+// the 110.4 tone's octave), which they do. Each room's voice sets the two layers' levels and the air's pitch: the bridge
+// a little brighter, with its consoles chirping softly now and then; the cabins, the captain's quarters and the ready
+// room quieter; the medbay with a monitor's slow beep; main engineering deeper, with a throb (46 Hz and a band of noise
+// round 150 Hz) that swells and fades with the warp core's pulse. Going through a door, one room's voice crossfades into
+// the next's over about a second.
+const VOICES = {
+  ship: { low: 1, air: 1, pitch: 420, throb: 0 }, // the spines, the lifts, and the rooms with no voice of their own
+  bridge: { low: 0.85, air: 1.15, pitch: 520, throb: 0, chatter: true },
+  quiet: { low: 0.55, air: 0.5, pitch: 380, throb: 0 },
+  medbay: { low: 0.8, air: 0.75, pitch: 460, throb: 0, monitor: true },
+  engine: { low: 1.3, air: 0.85, pitch: 340, throb: 1 },
+};
+const voiceOf = type => ({ bridge: 'bridge', quarters: 'quiet', office: 'quiet', medbay: 'medbay', eng: 'engine' })[type] || 'ship';
+// The noises the sounds are made from, in the context `ctx`: a second of white noise (the doors and the lift), and four
+// seconds each of white noise (the air) and brown (the rumble), long enough not to be heard repeating.
+function noises(ctx) {
+  const rate = ctx.sampleRate, buf = (s, fill) => { const b = ctx.createBuffer(1, rate * s, rate); fill(b.getChannelData(0)); return b; };
+  const white = ch => { for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; };
+  let l = 0;
+  return { short: buf(1, white), white: buf(4, white), brown: buf(4, ch => { for (let i = 0; i < ch.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; ch[i] = l * 3.5; } }) };
+}
+// The hum built in `ctx`, played into `out`: its sources (not yet started), and what each room's voice sets (voiceTo).
+// The throb's swell is 0.5 plus `depth` times what is fed into it: the warp core's pulse (syncThrob), or nothing.
+function humGraph(ctx, out, n) {
+  const g = v => { const x = ctx.createGain(); x.gain.value = v; return x; };
+  const loop = (b, from = 0) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.from = from; return s; };
+  const filter = (type, f, q) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q) x.Q.value = q; return x; };
+  const tone = f => { const o = ctx.createOscillator(); o.frequency.value = f; return o; };
+  const low = g(1), air = g(1), throb = g(0), swell = g(0.5), depth = g(0.5), band = filter('bandpass', 420, 0.8);
+  for (const x of [low, air, throb]) x.connect(out);
+  swell.connect(throb); depth.connect(swell.gain);
+  const rumble = loop(n.brown), hiss = loop(n.white), thrum = loop(n.white, 1.7);
+  const t55 = tone(55), t110 = tone(110.4), t220 = tone(220.8), t46 = tone(46);
+  rumble.connect(filter('lowpass', 170)).connect(g(0.22)).connect(low);
+  t55.connect(g(0.04)).connect(low); t110.connect(g(0.013)).connect(low);
+  hiss.connect(band).connect(filter('lowpass', 1100)).connect(g(0.155)).connect(air); t220.connect(g(0.006)).connect(air);
+  t46.connect(g(0.05)).connect(swell); thrum.connect(filter('bandpass', 150, 1.5)).connect(g(0.1)).connect(swell);
+  return { parts: [rumble, hiss, thrum, t55, t110, t220, t46], low, air, band, throb, depth };
+}
+// A room's voice `v` on the hum `h` from the context's time `at`, reached in about 3 × `k` s.
+function voiceTo(h, v, at, k) {
+  h.low.gain.setTargetAtTime(v.low, at, k); h.air.gain.setTargetAtTime(v.air, at, k);
+  h.band.frequency.setTargetAtTime(v.pitch, at, k); h.throb.gain.setTargetAtTime(v.throb, at, k);
+}
 const sound = {
-  on: true, ctx: null, master: null, noise: null, hum: null,
+  on: true, ctx: null, master: null, noise: null, hum: null, lfo: null, room: 'corr', voice: null, timer: 0, throbAt: null,
   start() {
     if (!this.on || this.ctx) return;
     try {
@@ -43,29 +90,67 @@ const sound = {
       this.ctx = new AC();
       this.master = this.ctx.createGain(); this.master.gain.value = 0.5; this.master.connect(this.ctx.destination);
       // The hum comes up over a second and a half rather than snapping on; the doors and blips play at once.
-      const bus = this.ctx.createGain(), n = this.ctx.currentTime;
+      const bus = this.ctx.createGain(), n = this.ctx.currentTime, made = noises(this.ctx);
       bus.gain.setValueAtTime(0.0001, n); bus.gain.setTargetAtTime(1, n, 0.5); bus.connect(this.master);
-      const rate = this.ctx.sampleRate;
-      this.noise = this.ctx.createBuffer(1, rate, rate);
-      const w = this.noise.getChannelData(0);
-      for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
-      const bn = this.ctx.createBuffer(1, rate * 4, rate), ch = bn.getChannelData(0);
-      let l = 0;
-      for (let i = 0; i < ch.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; ch[i] = l * 3.5; }
-      const src = this.ctx.createBufferSource(); src.buffer = bn; src.loop = true;
-      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 170;
-      const g = this.ctx.createGain(); g.gain.value = 0.22;
-      src.connect(lp).connect(g).connect(bus); src.start();
-      const parts = [src];
-      for (const [f, v] of [[55, 0.04], [110.4, 0.013]]) { const o = this.ctx.createOscillator(); o.frequency.value = f; const og = this.ctx.createGain(); og.gain.value = v; o.connect(og).connect(bus); o.start(); parts.push(o); }
-      this.hum = parts;
+      this.noise = made.short;
+      this.hum = humGraph(this.ctx, bus, made);
+      for (const s of this.hum.parts) s.start(n, s.from);
+      this.syncThrob();
       heard('hum');
+      this.voice = null; this.set(this.room, true);
     } catch { this.ctx = null; }
   },
-  stop() { try { this.hum?.forEach(n => n.stop()); this.ctx?.close(); } catch { /* already stopped */ } this.ctx = null; this.hum = null; },
+  stop() {
+    clearTimeout(this.timer); this.timer = 0; this.voice = null;
+    try { this.hum?.parts.forEach(n => n.stop()); this.lfo?.stop(); this.ctx?.close(); } catch { /* already stopped */ }
+    this.ctx = null; this.hum = null; this.lfo = null; this.throbAt = null;
+  },
   // A tab out of sight is silent, and picks up where it was when it comes back.
   pause() { this.ctx?.suspend().catch(() => {}); },
-  resume() { if (this.on) this.ctx?.resume().catch(() => {}); },
+  resume() { if (this.on) this.ctx?.resume().then(() => this.syncThrob()).catch(() => {}); },
+  // The voice of a room of the kind `type` (js/ship-plan.js's room types): crossfaded to, or at once (`now`). Kept for
+  // the hum to start in, with the sound off.
+  set(type, now = false) {
+    this.room = type;
+    const name = voiceOf(type);
+    if (!this.ctx || name === this.voice) return;
+    this.voice = name;
+    voiceTo(this.hum, VOICES[name], this.ctx.currentTime, now ? 0.01 : 0.3);
+    heard(`hum ${name}`);
+    clearTimeout(this.timer); this.timer = 0;
+    this.tick(name);
+  },
+  // The room's own sounds while you're in it: the bridge's consoles chirping every 2.5 to 6 s, and the medbay's monitor
+  // beeping 1.1 times a second, the beat on the doctor's screen. Only while the sound runs and the tab is in sight.
+  tick(name) {
+    const v = VOICES[name];
+    if (!v.chatter && !v.monitor) return;
+    this.timer = setTimeout(() => {
+      if (this.voice !== name) return;
+      if (this.ctx?.state === 'running' && !document.hidden) { if (v.monitor) this.beep(); else this.chatter(); }
+      this.tick(name);
+    }, v.monitor ? 1000 / 1.1 : 2500 + Math.random() * 3500);
+  },
+  // The throb's swell, restarted in step with the warp core's pulse (corePulse): a sine started a quarter of a pulse after
+  // the core is dimmest rises as it brightens. The page's clock and the sound's own part while the sound is suspended (a
+  // tab out of sight), so it's set again as the sound starts and resumes. `throbAt` is when it starts, by the page's clock.
+  syncThrob() {
+    if (!this.ctx || !this.hum) return;
+    const now = this.ctx.currentTime, P = CORE_PERIOD, wait = (((P / 4 - performance.now() / 1000) % P) + P) % P;
+    try { this.lfo?.stop(); } catch { /* not started yet */ }
+    this.lfo = this.ctx.createOscillator(); this.lfo.frequency.value = 1 / P;
+    this.lfo.connect(this.hum.depth); this.lfo.start(now + wait);
+    this.throbAt = performance.now() + wait * 1000;
+  },
+  // A short soft tone: `f` Hz gliding to `f1`, `dur` s long, up to `vol`, `at` s from now.
+  ping(f, dur, vol, at = 0, f1 = f) {
+    const t0 = this.ctx.currentTime + at, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.frequency.setValueAtTime(f, t0); if (f1 !== f) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.012, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+  beep() { heard('monitor'); this.ping(960, 0.09, 0.03); },
+  chatter() { heard('chatter'); const N = [1318.5, 1568, 1760, 2093], a = N[Math.floor(Math.random() * 4)], b = N[Math.floor(Math.random() * 4)]; this.ping(a, 0.05, 0.018); this.ping(b, 0.05, 0.018, 0.07); },
   rush(f0, f1, dur, vol, name) {
     if (!this.on || !this.ctx) return;
     heard(name);
@@ -705,6 +790,7 @@ function updateHere(force = false, landed = false) {
     $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
     markConsole();
     $('lift-pick').hidden = !ren || r.type !== 'lift';
+    sound.set(r.type); // the hum crossfades to this room's voice
     roomChanged(was, landed);
   } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefFor(a.dataset.room);
   hint();
@@ -1457,6 +1543,19 @@ window.shipDecks = {
     return sum / (d.length / 4) / 3;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
+  // The sound: the room voice the hum has now (null with the sound off or not yet started), and when the engine room's
+  // throb began swelling, by the page's clock (ms).
+  get sound() { return { voice: sound.voice, throbAt: sound.throbAt }; },
+  // The hum as a room of the kind `type` sounds, rendered offline for `secs` s: its samples, from 1 s in.
+  async hum(type, secs = 2.5) {
+    const c = new OfflineAudioContext(1, Math.round(44100 * secs), 44100), out = c.createGain();
+    out.gain.value = 0.5; out.connect(c.destination); // as loud as the page's
+    const h = humGraph(c, out, noises(c)), osc = c.createOscillator();
+    voiceTo(h, VOICES[voiceOf(type)], 0, 0.001);
+    osc.frequency.value = 1 / CORE_PERIOD; osc.connect(h.depth); osc.start(0);
+    for (const s of h.parts) s.start(0, s.from);
+    return Array.from((await c.startRendering()).getChannelData(0).subarray(44100));
+  },
   // The things that move aboard as they are drawn now: the warp core's pulse (0 dimmest, 1 brightest), and the time the
   // pond's shimmer and the corridors' status lights are at (s).
   get motion() { return { ...ship.motion }; },

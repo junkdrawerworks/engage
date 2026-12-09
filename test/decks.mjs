@@ -1349,7 +1349,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(2); });
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 });
   await p.waitForTimeout(500);
+  // Nor the rooms' own sounds: the medbay a while.
+  await p.evaluate(() => shipDecks.place(1, 29, 7.5, 0));
+  await p.waitForTimeout(1200);
   assert.deepEqual(await p.evaluate(() => window.engageHeard), [], 'sounds played with the sound off');
+  assert.equal(await p.evaluate(() => shipDecks.sound.voice), null, 'a room’s hum is set with the sound off');
   // Leaving the tab lets go of the keys (no key comes up in a tab you can't see) and keeps where you stand.
   const hide = h => p.evaluate(h => {
     for (const [k, v] of [['visibilityState', h ? 'hidden' : 'visible'], ['hidden', h]]) Object.defineProperty(document, k, { configurable: true, get: () => v });
@@ -1453,7 +1457,63 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
   await p.waitForTimeout(600);
   assert.deepEqual(await p.evaluate(() => engageHeard.filter(n => n === 'door')), [], 'a jump from the plans landed to a door’s whoosh');
+  // Each room has a voice of its own (the same hum played everywhere), crossfaded to through its door: the spines' and
+  // the lifts' the ship's, the bridge brighter with its consoles chirping now and then, the cabins and the ready room
+  // quieter, the medbay with a monitor's beep, main engineering deeper with a throb that swells with the warp core's
+  // pulse.
+  const voiceIn = (d, x, z) => p.evaluate(([d, x, z]) => { engageHeard.length = 0; shipDecks.place(d, x, z, 0); return shipDecks.sound.voice; }, [d, x, z]);
+  assert.equal(await voiceIn(1, 29, 7.5), 'medbay');
+  assert.ok(await p.evaluate(() => engageHeard.includes('hum medbay')), 'the hum didn’t go to the medbay’s');
+  await p.waitForFunction(() => engageHeard.filter(n => n === 'monitor').length >= 2, null, { timeout: 4000 }).catch(() => assert.fail('the medbay’s monitor didn’t beep'));
+  assert.equal(await voiceIn(1, 20, 13), 'ship');
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await p.evaluate(() => engageHeard), ['hum ship'], 'out in the spine, the medbay’s monitor still beeped');
+  assert.equal(await voiceIn(0, 38, 13), 'bridge');
+  await p.waitForFunction(() => engageHeard.includes('chatter'), null, { timeout: 7000 }).catch(() => assert.fail('the bridge’s consoles didn’t chirp'));
+  assert.equal(await voiceIn(1, 6.5, 8.6), 'quiet', 'crew cabin A isn’t quiet');
+  assert.equal(await voiceIn(0, 32, 8.6), 'quiet', 'the ready room isn’t quiet');
+  assert.equal(await voiceIn(2, 31, 9), 'engine');
+  // The throb's swell started as the core brightens through the middle of its pulse (corePulse: a quarter of its 2.4 s
+  // from its dimmest), so the two keep time.
+  const throbAt = await p.evaluate(() => shipDecks.sound.throbAt), phase = ((throbAt / 1000) % 2.4 + 2.4) % 2.4;
+  assert.ok(Math.abs(phase - 0.6) < 0.02, `the throb starts ${phase.toFixed(3)} s into the core's pulse, not 0.6`);
   await uc.close();
+}
+
+// The hum rendered as each room's voice sounds (only what the page plays can be checked here, not how it sounds): the
+// ship's carries above 300 Hz, where a phone's or a laptop's speaker plays (99% of it was below), about as loud as it
+// was; the bridge's brighter, the cabins' quieter and main engineering's louder, with its throb.
+{
+  const c = await browser.newContext({ viewport: { width: 640, height: 480 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  // Of 65,536 samples at 44.1 kHz: the level (dB below full scale), and the share of the energy above 300 Hz (%).
+  const measure = x => {
+    const N = 65536, re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) re[i] = x[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+    for (let len = 2; len <= N; len <<= 1) {
+      const a = -2 * Math.PI / len;
+      for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) {
+        const co = Math.cos(a * k), si = Math.sin(a * k), h = i + k + len / 2, vr = re[h] * co - im[h] * si, vi = re[h] * si + im[h] * co;
+        re[h] = re[i + k] - vr; im[h] = im[i + k] - vi; re[i + k] += vr; im[i + k] += vi;
+      }
+    }
+    let all = 0, high = 0;
+    for (let k = 1; k < N / 2; k++) { const e = re[k] ** 2 + im[k] ** 2; all += e; if (k * 44100 / N >= 300) high += e; }
+    return { db: 20 * Math.log10(Math.sqrt(x.slice(0, N).reduce((s, v) => s + v * v, 0) / N)), high: 100 * high / all };
+  };
+  const v = {};
+  for (const type of ['corr', 'bridge', 'quarters', 'eng']) v[type] = measure(await p.evaluate(t => shipDecks.hum(t), type));
+  const said = JSON.stringify(Object.fromEntries(Object.entries(v).map(([k, m]) => [k, [+m.db.toFixed(1), +m.high.toFixed(1)]])));
+  assert.ok(v.corr.high > 6 && v.corr.high < 18, `the ship's hum has ${v.corr.high.toFixed(1)}% of its energy above 300 Hz: ${said}`);
+  assert.ok(v.corr.db > -34 && v.corr.db < -29, `the ship's hum is at ${v.corr.db.toFixed(1)} dB (it was about -31.7): ${said}`);
+  assert.ok(v.bridge.high > v.corr.high + 5, `the bridge's hum isn't brighter: ${said}`);
+  assert.ok(v.quarters.db < v.corr.db - 3, `a cabin's hum isn't quieter: ${said}`);
+  assert.ok(v.eng.db > v.corr.db + 0.8, `main engineering's hum isn't louder: ${said}`);
+  await c.close();
 }
 
 // The doors open for someone coming to them. Standing in the command spine between the ready room's door and the
