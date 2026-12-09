@@ -749,29 +749,38 @@ function consoleChanged(st) {
 const keys = new Set(), pad = { f: 0, s: 0, run: false };
 // Shift runs on a PC, and on a phone the pad pushed to its rim (see padMove).
 const running = () => keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.run;
-let fading = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
+let inMove = false, active = false; // active: the view has the keyboard (clicked, or the mouse is locked to it)
 const fadeEl = $('fade');
-// One move at a time: a move asked for while another is still fading takes its place, and the controls come back only
-// once the last one has landed. A lift ride never splits a jump: one asked for in the dark is refused, and one asked for
-// as the fade clears (the lift's decks show at its darkest) waits for it to clear (pendingRide). Any other move first
-// forgets it. No console is offered while it fades (E, Open and a tap on a screen would act on where she was), and the
-// new spot's comes up as it clears.
+// One move at a time (a jump from the plans, which fades, or a lift ride, which doesn't): while one is under way
+// (`inMove`) she doesn't walk, no console is offered (E, Open and a tap on a screen would act on where she was) and the
+// view takes no taps; the new spot's console comes up once it ends. A jump asked for during another move takes its
+// place. A lift ride never splits a move: one asked for before it lands is refused, and one asked for after (a jump's
+// fade clearing, the lift's decks showing at its darkest, or a ride's doors opening) waits for it to end (pendingRide).
+// Any other move first forgets it.
 let moving = null, pendingRide = null;
-function transit(fn, ms = 260) {
+// A move begun (`how` says what it is, kept with it): any other under way is called off, and the lift's doors it held
+// shut let go.
+function begin(how = {}) {
   pendingRide = null;
-  if (moving) { clearTimeout(moving.t); moving = null; }
-  if (still.matches || !ren) { fn(); fading = false; hint(); return; } // nothing to fade with no view
-  fading = true; fadeEl.style.opacity = '1'; showPrompt(null); hint(); // no console is offered in the dark of a move
-  const m = moving = { landed: false, t: setTimeout(() => {
-    fn(); m.landed = true; fadeEl.style.opacity = '0';
-    m.t = setTimeout(() => {
-      if (moving !== m) return;
-      moving = null; fading = false; hint();
-      const d = pendingRide;
-      pendingRide = null;
-      if (d !== null && !$('lift-pick').hidden) ride(d);
-    }, 220);
-  }, ms) };
+  if (moving) { clearTimeout(moving.t); if (moving.door) moving.door.shut = false; }
+  inMove = true; showPrompt(null); hint();
+  return (moving = { landed: false, t: 0, ...how });
+}
+// The move `m` over, if it is still the one under way: the controls back, and a lift ride asked for meanwhile ridden.
+function end(m) {
+  if (moving !== m) return;
+  moving = null; inMove = false; hint();
+  const d = pendingRide;
+  pendingRide = null;
+  if (d !== null && !$('lift-pick').hidden) ride(d);
+}
+// A jump: the view fades to dark, `fn` moves her there `ms` in, and it clears. With Reduce motion, or no view to fade,
+// it's instant.
+function transit(fn, ms = 260) {
+  const m = begin();
+  if (still.matches || !ren) { fadeEl.style.opacity = '0'; fn(); end(m); return; }
+  fadeEl.style.opacity = '1';
+  m.t = setTimeout(() => { fn(); m.landed = true; fadeEl.style.opacity = '0'; m.t = setTimeout(() => end(m), 220); }, ms);
 }
 function setDeck(d) {
   P.d = d; deckNow = d;
@@ -782,13 +791,14 @@ function setDeck(d) {
 }
 // The doors: each opens for her as she comes to it, and stays open while she stands in its doorway (doorFor in
 // js/ship-plan.js); with a whoosh only as it starts to open from shut. `came` is when she last came to it, so a step's
-// pause doesn't shut it in her face; `hold` keeps the lift's doors open a moment after a ride. A move settles the doors
-// of the deck she lands on at once and silently, so a jump arrives to a still room: none opens behind her.
+// pause doesn't shut it in her face; `hold` keeps the lift's doors open a moment after a ride, and `shut` keeps them
+// shut while it rides. A move settles the doors of the deck she lands on at once and silently, so a jump arrives to a
+// still room: none opens behind her.
 const panels = dr => dr.p.forEach((m, k) => { m.position[dr.ax] = dr.base[k] + (k ? 1 : -1) * dr.open * dr.travel; });
 function settleDoors(d) {
   for (const dr of ship.decks[d].doors) {
     dr.tgt = dr.open = doorFor(dr, P.x, P.z).doorway ? 1 : 0;
-    dr.came = -Infinity; dr.hold = -Infinity;
+    dr.came = -Infinity; dr.hold = -Infinity; dr.shut = false;
     panels(dr);
   }
 }
@@ -796,7 +806,7 @@ function moveDoors(dt, dx, dz) {
   for (const dr of ship.decks[P.d].doors) {
     const w = doorFor(dr, P.x, P.z, dx, dz);
     if (w.coming) dr.came = t;
-    const tg = (w.near && (w.doorway || t - dr.came < 0.3)) || t < dr.hold ? 1 : 0;
+    const tg = !dr.shut && ((w.near && (w.doorway || t - dr.came < 0.3)) || t < dr.hold) ? 1 : 0;
     if (tg && !dr.tgt && dr.open < 0.05 && ready) sound.door();
     dr.tgt = tg;
     // At its own pace, or faster as she comes, to be fully open by the time she is 0.8 m from it: at a run too.
@@ -818,18 +828,45 @@ function toConsole(d, k) {
   const pitch = Math.max(-0.3, Math.atan2(st.y - EYE, at.out));
   transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); updateHere(false, true); save(); });
 }
-// A ride's doors open on the deck it comes to, with their whoosh (the lift's own: they are held open a moment).
+// ---------- The lift ----------
+// A ride, with no fade: the lift's doors shut, the lift's sound plays as it goes, and behind the shut doors the decks
+// change (the lift is alike on every deck, but for the lit row on its panel); then its doors open on the deck it comes
+// to, with their whoosh, held open a moment. You see only the doors close and open. With Reduce motion it's instant.
+// RIDE: how long the doors may take to shut before they're closed outright (if no frames are drawn to slide them), how
+// long after they're shut the decks change, and how long after that the controls come back (s).
+const RIDE = { shut: 0.7, change: 0.55, back: 0.2 };
+const liftDoor = d => ship.decks[d].doors.find(dr => PLAN[d].rooms[dr.room].type === 'lift') || null;
 function ride(d) {
-  if (fading) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
-  if (d === P.d) return;
+  if (inMove) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
+  if (d === P.d) return; // the deck you're on: nowhere to go
   sound.start(); // a ride may be the first thing pressed: the hum comes up with the lift
-  sound.lift(d > P.d);
-  transit(() => {
-    setDeck(d); settleDoors(d);
-    const lift = ship.decks[d].doors.find(dr => PLAN[d].rooms[dr.room].type === 'lift');
-    if (lift) lift.hold = t + 1.5;
-    updateHere(false, true); save();
-  }, 650);
+  if (still.matches || !ren) { sound.lift(d > P.d); transit(() => rideTo(d)); return; }
+  const door = liftDoor(P.d), m = begin({ ride: d, door });
+  if (door) { door.shut = true; clearOfDoor(door); }
+  const t0 = performance.now(), go = () => {
+    if (moving !== m) return;
+    if (door && door.open > 0.01 && performance.now() - t0 < RIDE.shut * 1000) { m.t = setTimeout(go, 40); return; }
+    if (door) { door.open = door.tgt = 0; panels(door); }
+    sound.lift(d > P.d); // falling as she goes down a deck
+    m.t = setTimeout(() => { rideTo(d); m.landed = true; m.t = setTimeout(() => end(m), RIDE.back * 1000); }, RIDE.change * 1000);
+  };
+  go();
+}
+// She stands on deck d, in its lift where she stood in the last, its doors shut; they open with their whoosh, held open
+// a moment.
+function rideTo(d) {
+  const was = liftDoor(P.d);
+  if (was) was.shut = false;
+  setDeck(d); settleDoors(d);
+  const door = liftDoor(d);
+  if (door) { door.open = door.tgt = 0; panels(door); door.hold = t + 1.5; }
+  updateHere(false, true); save();
+}
+// Standing where the lift's doors close (in its doorway, within 20 cm of their line, the panels would pass through her
+// eye), she is stepped back into the lift clear of them.
+function clearOfDoor(dr) {
+  const ax = dr.o === 'v' ? 'x' : 'z', line = dr.o === 'v' ? dr.cx : dr.cz, into = -dr.side; // the lift's side of the line
+  if ((P[ax] - line) * into < 0.2) P[ax] = line + into * 0.2;
 }
 function step(dt) {
   const k = keys;
@@ -954,7 +991,7 @@ const ray = new THREE.Raycaster(), tapAt = new THREE.Vector2();
 // In a lift, a tap on its own panel within 2.5 m rides to the deck whose row it is on, as the buttons do (her own deck
 // and the LIFT title go nowhere).
 function tapped(x, y) {
-  if (fading || cardOpen()) return;
+  if (inMove || cardOpen()) return;
   const r = cv.getBoundingClientRect(), { stations: sts, liftPanel } = ship.decks[P.d];
   tapAt.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2);
   placeCam(); cam.updateMatrixWorld();
@@ -993,7 +1030,7 @@ function hint() {
   // from the start, the ship being built before anything here runs: the stars outside needn't be charted yet.
   const h = $('look-hint');
   const said = !!$('said').textContent;
-  h.hidden = !ren || lost || on || !!drag || fading || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden || said;
+  h.hidden = !ren || lost || on || !!drag || inMove || (coarse && looked) || !$('prompt').hidden || !$('lift-pick').hidden || said;
   h.textContent = coarse ? 'Drag to look, and walk with the pad' : lockOK ? 'Click to look around' : 'Drag to look around';
   // On a touch screen the console's prompt and the lift's decks go where the stars' line is: it gives way to them.
   $('loading').classList.toggle('aside', coarse && (!$('prompt').hidden || !$('lift-pick').hidden || said));
@@ -1166,7 +1203,7 @@ addEventListener('keydown', e => {
   }
   // E in the dark of a move does nothing: the console in front is the one she is leaving, and a line about walking up
   // to one would speak of that room too.
-  if (e.code === 'KeyE') { e.preventDefault(); if (fading) return; if (near) openStation(near); else sayWhy(); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); if (inMove) return; if (near) openStation(near); else sayWhy(); return; }
   if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
   if (/^(Digit|Numpad)[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code.slice(-1) - 1); }
 });
@@ -1295,7 +1332,7 @@ function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
   const x0 = P.x, z0 = P.z;
-  const walked = fading || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
+  const walked = inMove || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
   // Her eye bobs as she walks, easing in and out over about 0.15 s so a stop settles; with Reduce motion it doesn't.
   bobAmp = still.matches ? 0 : Math.max(0, Math.min(1, bobAmp + (walked ? dt : -dt) / 0.15));
@@ -1305,7 +1342,7 @@ function loop(now) {
   // and the moving screens (drawn once, at a moment's values).
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
-  showPrompt(fading ? null : nearStation()); // the new spot's console comes up as the fade clears
+  showPrompt(inMove ? null : nearStation()); // the new spot's console comes up as the move ends
   placeCam();
   if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);

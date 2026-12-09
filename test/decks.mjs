@@ -1369,6 +1369,42 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await kc.close();
 }
 
+// A lift ride has no fade (the view went dark and back for 650 ms): the lift's doors shut, the decks change behind
+// them, and they open on the deck it comes to. Pressed in the doorway with the doors open, they shut before the decks
+// change, and she is stepped back clear of them. With Reduce motion the ride is instant (below).
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  // Each frame of a ride from deck `from` to `to`: the deck she's on, how dark the fade is, and how far open that deck's
+  // lift doors are; until those on the deck it comes to are open.
+  const rideFrames = (from, to) => p.evaluate(([from, to]) => new Promise(done => {
+    const out = [], fade = document.getElementById('fade');
+    const f = () => {
+      const d = shipDecks.state.d, door = shipDecks.doors(d).find(x => x.room === 'Lift').open;
+      out.push({ d, fade: +getComputedStyle(fade).opacity, door });
+      if (out.length < 300 && !(d === to && door === 1)) requestAnimationFrame(f); else done(out);
+    };
+    shipDecks.ride(to); requestAnimationFrame(f);
+  }), [from, to]);
+  await p.evaluate(() => shipDecks.place(0, 16, 10.9, Math.PI)); // in deck 1's lift, 10 cm inside its doors' line
+  await p.waitForFunction(() => shipDecks.doors(0).find(x => x.room === 'Lift').open === 1, null, { timeout: 3000 });
+  const seen = await rideFrames(0, 1), on1 = seen.findIndex(s => s.d === 1);
+  assert.ok(on1 > 0 && seen.every(s => s.fade === 0), `a ride faded the view: ${JSON.stringify(seen.map(s => s.fade))}`);
+  assert.ok(seen[on1 - 1].door <= 0.01, `the decks changed with the lift’s doors ${seen[on1 - 1].door} open`);
+  assert.ok(seen.slice(0, on1).some(s => s.door > 0.2 && s.door < 0.99), 'the lift’s doors didn’t slide shut before the ride');
+  assert.ok(seen[on1].door < 0.5 && seen.at(-1).door === 1, `the doors didn’t slide open on deck 2: ${JSON.stringify(seen.slice(on1).map(s => s.door))}`);
+  assert.deepEqual(await p.evaluate(() => [shipDecks.room?.name, +shipDecks.state.x.toFixed(2), +shipDecks.state.z.toFixed(2)]), ['Lift', 16, 10.8], 'she didn’t ride in the lift, clear of its doors');
+  // From inside it, its doors already shut, the same: shut throughout until they open on deck 3.
+  await p.waitForTimeout(400);
+  await p.evaluate(() => shipDecks.place(1, 16, 9.2, Math.PI));
+  const again = await rideFrames(1, 2), on2 = again.findIndex(s => s.d === 2);
+  assert.ok(on2 > 0 && again.every(s => s.fade === 0) && again.slice(0, on2).every(s => s.door === 0), `a ride from inside the lift: ${JSON.stringify(again)}`);
+  await c.close();
+}
+
 // With the sound on, a lift ride as the first thing pressed plays the lift and starts the hum (it played nothing: the
 // sound started only from a walk key, the pad, a touch on the view or a room on the plans), and the numpad's 1 to 3
 // choose a deck in a lift as the number row's do. (What plays is checked by what the page says it played.)
@@ -1691,6 +1727,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const runs = await p.evaluate(() => shipDecks.animRuns);
   await p.waitForTimeout(1000);
   assert.equal(await p.evaluate(() => shipDecks.animRuns), runs, 'things aboard moved with Reduce motion on');
+  // A lift ride is instant: on the deck it comes to as it's pressed, with no fade, and its doors open there.
+  assert.equal(await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(1); return shipDecks.state.d; }), 1, 'a ride with Reduce motion on wasn’t instant');
+  await p.waitForFunction(() => shipDecks.doors(1).find(x => x.room === 'Lift').open === 1, null, { timeout: 3000 }).catch(() => assert.fail('the lift’s doors didn’t open after a ride with Reduce motion on'));
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('fade')).opacity), '0');
   // The graphics lost (a driver reset, a laptop waking): the hint goes, where she stands is kept, and if the browser
   // hasn't handed them back after a moment, the view says so and offers a restart; given back, the card goes.
   await p.evaluate(() => { shipDecks.place(0, 9, 13, -Math.PI / 2); const cv = document.getElementById('ship-view'); window.lose = (cv.getContext('webgl2') || cv.getContext('webgl')).getExtension('WEBGL_lose_context'); lose.loseContext(); });
