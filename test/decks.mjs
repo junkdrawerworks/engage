@@ -1757,6 +1757,30 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// The ready room's log screen opens the bridge with its captain's log showing (it named another part of Engage and led
+// nowhere): walked up to, it lights up as a console does and E or Open opens it, and the room's card lists it after The
+// long way home.
+{
+  const lc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await lc.addInitScript(SEED);
+  const p = watch(await lc.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(0, 33.8, 7.75, -Math.PI / 2)); // in the ready room, facing its wall screen
+  await p.waitForFunction(() => shipDecks.near === 'log', null, { timeout: 5000 }).catch(() => assert.fail('at the ready room’s log screen, it isn’t offered'));
+  assert.deepEqual(await p.evaluate(() => ['prompt-name', 'prompt-go'].map(id => document.getElementById(id).textContent).concat(document.getElementById('prompt-go').getAttribute('href'), document.getElementById('prompt-go').getAttribute('aria-label'))), ['Captain’s log', 'Open', './#log', 'Open the captain’s log']);
+  assert.ok(await p.evaluate(() => shipDecks.screens().some(s => s.shows === 'log' && s.lit)), 'the log screen in reach isn’t lit');
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])), [['The long way home', 'longway.html'], ['Captain’s log', './#log']]);
+  await p.evaluate(() => shipDecks.place(0, 32, 9.6, Math.PI)); // turned away from it
+  await p.waitForFunction(() => shipDecks.near !== 'log', null, { timeout: 5000 });
+  assert.ok(await p.evaluate(() => !shipDecks.screens().some(s => s.shows === 'log' && s.lit)), 'the log screen stays lit, turned away from it');
+  await p.evaluate(() => shipDecks.place(0, 33.8, 7.75, -Math.PI / 2));
+  await p.waitForFunction(() => shipDecks.near === 'log', null, { timeout: 5000 });
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => location.pathname === '/' && !document.getElementById('log')?.hidden && typeof window.engage?.jump === 'function', null, { timeout: 30000 }).catch(() => assert.fail('E at the ready room’s log screen didn’t open the bridge’s captain’s log'));
+  await lc.close();
+}
+
 // Standing on the transporter's pads, E or Energise beams her down with the away team: a rising shimmer (only with the
 // sound on), the view sparkling and washing out, then the away team on the planet below where it has ground. Back finds
 // her on the pad, the view clear, walking again. With Reduce motion the view fades plainly; a phone taps Energise.

@@ -298,6 +298,7 @@ async function start() {
   bind();
   restored();
   dock(); // the captain's log, if it was pinned open
+  logFromLink();
   watch(KEY, adopt);
   // Night vision switched in tonight's sky, in another tab or on the page before this one (Back can bring this
   // page back whole, as it was left).
@@ -1840,6 +1841,14 @@ function restore(b) {
   try { sessionStorage.setItem(RESTORED, `${how === 'add' ? 'Added' : 'Restored'} from your copy: ${contents(found)}.`); } catch { /* said nowhere */ }
   found = null;
   location.reload();
+}
+
+// A link to the bridge ending #log (the ready room's log screen, on the decks) opens the captain's log, as its button
+// does. The hash goes as it opens, so a reload or a Back doesn't open it again. A first visit reads the welcome first.
+function logFromLink() {
+  if (location.hash !== '#log') return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (state.seenIntro) $('open-log').click();
 }
 
 // Back after a restore: Bridge settings opens on the line that says what came back.

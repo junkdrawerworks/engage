@@ -876,6 +876,29 @@ assert.equal(await shown('#lost'), false);
   await full.close();
 }
 
+// A link to the bridge ending #log (the ready room's log screen, on the decks) opens the captain's log, and the hash goes
+// as it does, so a reload doesn't open it again; a first visit gets the welcome card first, and no log over it.
+{
+  const lc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const p = await lc.newPage();
+  p.on('pageerror', e => problems.push(e.message));
+  await p.goto(base + '#log');
+  await bridgeReady(p);
+  assert.equal(await p.locator('#intro').isVisible(), true, 'a first visit from a link to the log skipped the welcome card');
+  assert.equal(await p.locator('#log').isVisible(), false, 'a first visit from a link to the log opened it over the welcome card');
+  assert.equal(new URL(p.url()).hash, '', 'the link’s #log stayed on the bridge’s address');
+  await p.evaluate(() => localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true })));
+  await p.goto('about:blank');
+  await p.goto(base + '#log');
+  await bridgeReady(p);
+  await p.waitForFunction(() => !document.getElementById('log').hidden, null, { timeout: 5000 }).catch(() => assert.fail('a link to the bridge ending #log didn’t open the captain’s log'));
+  assert.equal(new URL(p.url()).hash, '', 'the link’s #log stayed on the bridge’s address');
+  await p.reload();
+  await bridgeReady(p);
+  assert.equal(await p.locator('#log').isVisible(), false, 'a reload after a link to the log opened it again');
+  await lc.close();
+}
+
 // At warp the readout's time keeps step with its distance. The picture of a flight starts slowly: three tenths of
 // the way through the cruise to Vega (25 ly, six days at warp 9) the ship has covered 0.05 ly, which is 19 minutes'
 // flying, not the two days it used to say; halfway through it is halfway there, three days out.

@@ -105,6 +105,10 @@ export function buildShip(THREE, scene, kit) {
     // (its middle, and how far along it either way she may sit), the way it faces, her eye's height seated, the box it
     // stands in (solid) and its room; the captain's chair with the helm before it.
     const seats = [];
+    // The screens that open a page of Engage that isn't a room off the bridge (the ready room's log opens the bridge's
+    // captain's log), kept as the consoles are, with `screen`, what they show.
+    const links = [];
+    const link = (mesh, cx, cz, len, dir, id, y, screen) => links.push({ kind: 'link', id, x: cx, z: cz, dir, len, wall: true, y, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh, screen });
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
     const SP = { p: [], uv: [], s: [] };
@@ -313,7 +317,7 @@ export function buildShip(THREE, scene, kit) {
         scr(cx, 1.03, z0 + 2.3, 0.9, 0.5, 'N', 'sys', 0.2);
         chair(cx, z0 + 1.15, 'S', '#5a3a2e'); chair(cx - 0.7, z0 + 3.15, 'N', '#6d6457'); chair(cx + 0.7, z0 + 3.15, 'N', '#6d6457');
         couch(x0 + r.w - 0.85, z0 + 1.2, x0 + r.w - 0.05, z0 + 4.3, 'W', '#5c6a7a');
-        scr(x0 + r.w - 0.04, 1.8, z0 + 2.75, 2.4, 1.2, 'W', 'log');
+        link(scr(x0 + r.w - 0.04, 1.8, z0 + 2.75, 2.4, 1.2, 'W', 'log'), x0 + r.w - 0.04, z0 + 2.75, 2.4, 'W', 'log', 1.8, 'log');
         shelf(x0 + 0.05, z0 + 0.8, x0 + 0.45, z0 + 3.2, 2.1);
         station(x0 + 0.42, z0 + 4.4, 1.4, 'E', 'longway');
         plant(x0 + r.w - 0.5, z0 + 0.5, 1.1);
@@ -605,7 +609,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links };
   });
   return { decks, anims, motion };
 }

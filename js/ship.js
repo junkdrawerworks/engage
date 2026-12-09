@@ -219,10 +219,11 @@ function fitFont(g, text, max, from, to, font) {
   return px;
 }
 // A screen's frame, title and line under it. A title or line too long for the screen steps down a size or two before
-// it is squeezed: a ship's 30-letter name and registry on the side elevation.
-const frame = (g, w, h, title, sub) => {
-  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
-  g.strokeStyle = C.line; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
+// it is squeezed: a ship's 30-letter name and registry on the side elevation. A screen that opens something, within
+// reach (`lit`), notices her as a console does: a shade brighter, its frame full amber.
+const frame = (g, w, h, title, sub, lit = false) => {
+  g.fillStyle = lit ? '#172a4d' : C.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = lit ? C.amber : C.line; g.lineWidth = lit ? 6 : 3; g.strokeRect(8, 8, w - 16, h - 16);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   const T = title.toUpperCase();
   g.fillStyle = C.amber; fitFont(g, T, w - 44, 22, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(T, 22, 42, w - 44);
@@ -287,8 +288,8 @@ const DRAW = {
     g.fillStyle = C.amber; g.font = `600 24px ${DISPLAY}`; g.fillText('LIFT', 18, 38);
     PLAN.forEach((dk, i) => { const y = ROW.top + i * ROW.step, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(ROW.x, y, w - 2 * ROW.x, ROW.h); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84); });
   },
-  log(g, w, h) {
-    frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet');
+  log(g, w, h, t, s) {
+    frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet', s?.lit);
     const rows = outside.log.slice(0, 5);
     if (!rows.length) { g.fillStyle = C.muted; g.font = `17px ${BODY}`; g.fillText('Set course from the helm, and each arrival', 22, 110, w - 44); g.fillText('is written here.', 22, 134); return; }
     rows.forEach((e, i) => { const y = 102 + i * 30; g.fillStyle = C.cyan; g.font = `600 15px ${DISPLAY}`; g.fillText(String(e.stardate || ''), 22, y); g.fillStyle = C.text; g.font = `17px ${BODY}`; g.fillText(starTitle(e.star), 140, y, w - 162); });
@@ -374,7 +375,7 @@ function screenMat(kind, aspect = 2, tall = 0.43) {
 }
 // A screen that can't draw says so in the console and stays as it was, rather than stopping the decks.
 const redraw = (s, t = 0) => {
-  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t + s.phase); } catch (e) { console.error(e); }
+  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t + s.phase, s); } catch (e) { console.error(e); }
   s.tex.needsUpdate = true;
 };
 const redrawKind = (k, t = 0) => { for (const s of SCR.values()) if (s.kind === k) redraw(s, t); };
@@ -387,6 +388,14 @@ const hrefFor = id => {
   const href = roomById(id)?.href || './';
   return cat ? roomLink(id, href, { star: cat.names[outside.at], home: outside.at === 0, below, filed: filedAt(cat.names[outside.at], below) }) : href;
 };
+// The screens aboard that open a page of Engage that isn't a room off the bridge, as a console's room is shown: its
+// name (`said` in the middle of a sentence), its line, its link and the prompt's words for it, and its picture.
+const LINKS = {
+  log: { name: 'Captain’s log', said: 'The captain’s log', line: 'Every arrival she has logged, and the chart of where she has been.', href: () => './#log', go: 'Open', label: 'Open the captain’s log',
+    icon: '<path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7.5A1.5 1.5 0 0 1 6 18.5z"/><path d="M6 18.5A1.5 1.5 0 0 1 7.5 17h11M9.5 7.5h6M9.5 10.5h6"/>' },
+};
+// Where a console, a screen or a card's link by its id opens.
+const hrefOf = id => (LINKS[id] ? LINKS[id].href() : hrefFor(id));
 // Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
 function drawIcon(g, markup, x, y, size, color) {
   const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml');
@@ -436,8 +445,10 @@ function drawStation(s) {
   g.fillStyle = lit ? '#1d1204' : C.amber; g.fillText(call, 22, h - 30);
   s.tex.needsUpdate = true;
 }
-// The console `st` drawn lit or not (it has one screen, under its own room's id).
+// The console `st` drawn lit or not (it has one screen, under its own room's id), or a screen that opens something
+// (its picture, by what it shows).
 function lightStation(st, on) {
+  if (st?.kind === 'link') { for (const s of SCR.values()) if (s.kind === st.screen && !!s.lit !== on) { s.lit = on; redraw(s, screenT()); } return; }
   if (st) for (const s of stationTex.values()) if (s.id === st.id && !!s.lit !== on) { s.lit = on; drawStation(s); }
 }
 function stationMat(id, aspect = 2, tall = 0.43) {
@@ -820,13 +831,15 @@ function updateHere(force = false, landed = false) {
     // The tab names where you stand, as the other rooms name what is on screen; a lift says its deck (the spines' names
     // say theirs). ship.html's own title is there for the first moment.
     document.title = `${r.type === 'lift' ? `Lift, deck ${P.d + 1}` : r.name} · The decks · Engage`;
-    // Each console's link is named by its room, its line the description (not a 17-word name).
-    $('here-aboard').innerHTML = r.aboard.map(id => { const x = roomById(id); return `<li><a href="${esc(hrefFor(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
+    // Each console's link is named by its room, its line the description (not a 17-word name); after them, the room's
+    // screens that open something.
+    const ids = [...r.aboard, ...ship.decks[P.d].links.filter(l => l.room === ri).map(l => l.id)];
+    $('here-aboard').innerHTML = ids.map(id => { const x = LINKS[id] || roomById(id); return `<li><a href="${esc(hrefOf(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
     markConsole();
     $('lift-pick').hidden = !ren || r.type !== 'lift';
     sound.set(r.type); // the hum crossfades to this room's voice
     roomChanged(was, landed);
-  } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefFor(a.dataset.room);
+  } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefOf(a.dataset.room);
   hint();
   markHere();
 }
@@ -847,7 +860,8 @@ function roomLine() {
   if (r.type === 'lift' && ren) return `${r.name}, deck ${P.d + 1}. ${coarse ? 'Tap a deck.' : 'Press 1, 2 or 3 for a deck.'}`;
   return `${r.name}, deck ${P.d + 1}.${n ? ` ${WORDS[n] || n} ${n === 1 ? 'console' : 'consoles'}: ${listed(r.aboard.map(id => roomById(id).name))}.` : ''}`;
 }
-const consoleLine = st => (st.kind === 'pad' ? `You’re on the transporter’s pads: ${coarse ? 'tap Energise' : 'E energises'}, to beam down ${beamTo() ? `to ${beamTo()}` : 'with the away team'}.`
+const consoleLine = st => (st.kind === 'link' ? `${LINKS[st.id].said} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`
+  : st.kind === 'pad' ? `You’re on the transporter’s pads: ${coarse ? 'tap Energise' : 'E energises'}, to beam down ${beamTo() ? `to ${beamTo()}` : 'with the away team'}.`
   : st.kind === 'seat' ? (st === seated ? sittingLine(st) : `${seatWords(st).said} is in front of you: ${coarse ? 'tap Sit' : 'E sits in it'}.`)
   : st.id === 'bridge' ? `The helm is in front of you: ${coarse ? 'tap Take the helm' : 'E takes it'}.`
     : `A console showing ${roomById(st.id).name} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`);
@@ -1105,11 +1119,12 @@ const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
 // Seated, it is her seat (to stand up from); on the transporter's platform, its pads, whichever way she faces; else a
 // console, or a seat she can sit in (seatAt in js/ship-plan.js).
 const PAD_R = 1.85; // on the platform (2 m across its middle): her body wholly on it
+const usable = ship.decks.map(dk => [...dk.stations, ...dk.links]); // the consoles, and the screens that open something
 const nearStation = () => {
   if (seated) return seated;
   const dk = ship.decks[P.d], room = roomHere();
   return dk.steps.find(s => s.kind === 'pad' && Math.hypot(P.x - s.x, P.z - s.z) <= PAD_R)
-    || consoleAt(dk.stations, room, P.x, P.z, P.yaw, { half: halfWide(), keep: near }) || seatAt(dk.seats, room, P.x, P.z, P.yaw);
+    || consoleAt(usable[P.d], room, P.x, P.z, P.yaw, { half: halfWide(), keep: near }) || seatAt(dk.seats, room, P.x, P.z, P.yaw);
 };
 // E with no console in front says why, for a moment, in the prompt's place (and to a screen reader by the status line):
 // to walk up to one, or, in a room with none, that the plans take you to one that does. In a lift its decks are there
@@ -1133,6 +1148,7 @@ function unsay() {
 // What the prompt shows for the thing `st` in front of her: its name and line, the button that acts on it here (`act`:
 // Sit or Stand) and the link it opens (`href`, its words `link` and its name for a screen reader `label`), either or both.
 function useOf(st) {
+  if (st.kind === 'link') { const x = LINKS[st.id]; return { name: x.name, line: x.line, act: null, href: x.href(), link: x.go, label: x.label }; }
   if (st.kind === 'pad') { const to = beamTo(); return { name: 'Transporter pad', line: to ? `Beam down to ${to}.` : 'Beam down with the away team.', act: 'Energise', href: null }; }
   if (st.kind === 'seat') {
     const w = seatWords(st), on = st === seated;
@@ -1175,8 +1191,8 @@ function openStation(st) {
   if (!st) return;
   save();
   sound.blip(660);
-  leaving(hrefFor(st.id));
-  go(hrefFor(st.id));
+  leaving(hrefOf(st.id));
+  go(hrefOf(st.id));
 }
 // E, or the prompt's button: a console opens its room, and a seat is sat in or stood up from.
 function use(st) {
@@ -1215,13 +1231,13 @@ document.addEventListener('click', e => {
   go(a.href);
 }, true);
 // A tap on a phone at (x, y) on the view: on a console's screen in the room you stand in, and in its reach, it opens
-// that console's room, as E does. The ray goes from where her eye is now, the frame not yet drawn.
+// that console's room, as E does (and a screen that opens something, what it opens). The ray goes from where her eye is now, the frame not yet drawn.
 const ray = new THREE.Raycaster(), tapAt = new THREE.Vector2();
 // In a lift, a tap on its own panel within 2.5 m rides to the deck whose row it is on, as the buttons do (her own deck
 // and the LIFT title go nowhere).
 function tapped(x, y) {
   if (inMove || cardOpen()) return;
-  const r = cv.getBoundingClientRect(), { stations: sts, liftPanel } = ship.decks[P.d];
+  const r = cv.getBoundingClientRect(), { liftPanel } = ship.decks[P.d];
   tapAt.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2);
   placeCam(); cam.updateMatrixWorld();
   ray.setFromCamera(tapAt, cam);
@@ -1230,7 +1246,7 @@ function tapped(x, y) {
     if (row !== null) ride(row);
     return;
   }
-  const hit = ray.intersectObjects(sts.map(s => s.mesh))[0], st = hit && sts.find(s => s.mesh === hit.object);
+  const us = usable[P.d], hit = ray.intersectObjects(us.map(s => s.mesh))[0], st = hit && us.find(s => s.mesh === hit.object);
   if (st && st.room === roomHere() && atConsole(st, P.x, P.z, P.yaw)) openStation(st);
 }
 // The deck whose row on the lift's panel is at `uv` on it (the picture's top is v = 1), or null between and around them.
@@ -1670,6 +1686,7 @@ window.shipDecks = {
   place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; unseat(); setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); settleEye(); updateHere(true); },
   get seated() { return seated?.id || null; }, // the seat she sits in
   get beaming() { return !!moving?.beam; }, // beaming down from the transporter's pads
+  links: d => ship.decks[d ?? P.d].links.map(({ mesh, ...l }) => l), // the screens that open something, as consoles are kept
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
