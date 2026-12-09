@@ -131,6 +131,11 @@
 .lift-pick button b, .deck-tabs button b { color: var(--amber); margin-right: 2px; }
 .lift-pick button span, .deck-tabs button span { display: inline-block; }
 .lift-pick button[aria-current="true"] { background: rgba(255, 181, 74, 0.14); border-color: rgba(255, 181, 74, 0.55); color: var(--amber); }
+/* The deck she's on, asked for: its button lights and fades back, as its row on the lift's panel does (js/ship.js);
+   with Reduce motion it is ringed, held still, for as long as it is lit. */
+.lift-pick button.answer { animation: lift-answer 0.5s ease-out; }
+@keyframes lift-answer { from { background: rgba(255, 224, 168, 0.55); border-color: #ffe0a8; } }
+@media (prefers-reduced-motion: reduce) { .lift-pick button.answer { animation: none; background: rgba(255, 224, 168, 0.4); border-color: #fff; } }
 .lift-pick button:hover { border-color: var(--cyan); }
 /* At a larger text size most names wrap somewhere, so each deck's number sits over its name, and all three read alike. */
 :root[data-text] .lift-pick button b, :root[data-text] .deck-tabs button b { display: block; margin: 0; }

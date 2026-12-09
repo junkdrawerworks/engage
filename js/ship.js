@@ -186,6 +186,15 @@ const sound = {
     } catch { /* not now */ }
   },
   lift(down) { this.rush(down ? 900 : 220, down ? 220 : 900, 0.9, 0.16, 'lift'); }, // falling as she goes down a deck
+  // The lift asked for the deck she's on: a soft blip, lower and quieter than a console's. Pressed first, it starts the
+  // sound as a ride does; never before the page has had a click, a tap or a key.
+  here() {
+    if (!this.on || (!this.ctx && navigator.userActivation?.hasBeenActive === false)) return;
+    this.start();
+    if (!this.ctx) return;
+    heard('blip');
+    this.ping(660, 0.12, 0.05, 0, 587);
+  },
   blip(freq = 880) {
     if (!this.on) return;
     this.start();
@@ -213,6 +222,8 @@ const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', t
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 let deckNow = 0, plaqueSaid = []; // plaqueSaid: the lines the plaque was last drawn with, for a test
+// The lift's row for the deck she's on, answering as it is asked for: { d, t0, k, still }, k how pale it is (1 to 0).
+let rowLit = null;
 // Sets the font in steps from `from` px down to `to` px until `text` measures within `max`, and gives the size.
 function fitFont(g, text, max, from, to, font) {
   let px = from;
@@ -284,10 +295,18 @@ const DRAW = {
     }
     g.stroke();
   },
+  // The lift's panel: a row for each deck, the one she's on in amber. Asked for that deck, its row answers (rowLit,
+  // below): lit paler and back over half a second, or with Reduce motion ringed in white for as long, held still.
   lift(g, w, h) {
     g.fillStyle = C.bg; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillStyle = C.amber; g.font = `600 24px ${DISPLAY}`; g.fillText('LIFT', 18, 38);
-    PLAN.forEach((dk, i) => { const y = ROW.top + i * ROW.step, on = i === deckNow; g.fillStyle = on ? C.amber : 'rgba(255, 255, 255, 0.06)'; g.fillRect(ROW.x, y, w - 2 * ROW.x, ROW.h); g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84); });
+    PLAN.forEach((dk, i) => {
+      const y = ROW.top + i * ROW.step, on = i === deckNow, lit = on && rowLit?.d === i ? rowLit.k : 0;
+      g.fillStyle = on ? (lit ? `rgb(255, ${Math.round(181 + 59 * lit)}, ${Math.round(74 + 136 * lit)})` : C.amber) : 'rgba(255, 255, 255, 0.06)';
+      g.fillRect(ROW.x, y, w - 2 * ROW.x, ROW.h);
+      if (on && rowLit?.d === i && rowLit.still) { g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.strokeRect(ROW.x - 5, y - 5, w - 2 * ROW.x + 10, ROW.h + 10); }
+      g.fillStyle = on ? '#1d1204' : C.text; g.font = `600 28px ${DISPLAY}`; g.fillText(String(i + 1), 32, y + 36); g.font = `18px ${BODY}`; g.fillText(dk.name, 66, y + 33, w - 84);
+    });
   },
   log(g, w, h, t, s) {
     frame(g, w, h, 'Captain’s log', outside.log.length ? `${outside.log.length} ${outside.log.length === 1 ? 'entry' : 'entries'}` : 'No entries yet', s?.lit);
@@ -1160,19 +1179,43 @@ const RIDE = { shut: 0.7, change: 0.55, back: 0.2 };
 const liftDoor = d => ship.decks[d].doors.find(dr => PLAN[d].rooms[dr.room].type === 'lift') || null;
 function ride(d) {
   if (inMove) { if (moving?.landed) pendingRide = d === P.d ? null : d; return; }
-  if (d === P.d) return; // the deck you're on: nowhere to go
+  if (d === P.d) { answer(d); return; } // the deck you're on: nowhere to go, and the lift says so
   sound.start(); // a ride may be the first thing pressed: the hum comes up with the lift
   if (still.matches || !ren) { sound.lift(d > P.d); transit(() => rideTo(d)); return; }
   const door = liftDoor(P.d), m = begin({ ride: d, door });
   if (door) { door.shut = true; clearOfDoor(door); }
-  const t0 = performance.now(), go = () => {
+  const t0 = performance.now(), whenShut = () => {
     if (moving !== m) return;
-    if (door && door.open > 0.01 && performance.now() - t0 < RIDE.shut * 1000) { m.t = setTimeout(go, 40); return; }
+    if (door && door.open > 0.01 && performance.now() - t0 < RIDE.shut * 1000) { m.t = setTimeout(whenShut, 40); return; }
     if (door) { door.open = door.tgt = 0; panels(door); }
     sound.lift(d > P.d); // falling as she goes down a deck
     m.t = setTimeout(() => { rideTo(d); m.landed = true; m.t = setTimeout(() => end(m), RIDE.back * 1000); }, RIDE.change * 1000);
   };
-  go();
+  whenShut();
+}
+// The lift asked for deck d, the one she's on (it did nothing, and said nothing): a soft blip, its row on the panel and
+// its button lit a moment (ANSWER s; held still with Reduce motion, for ANSWER_STILL s), and a screen reader told.
+const ANSWER = 0.5, ANSWER_STILL = 0.8;
+let answerTimer = 0;
+function answer(d) {
+  sound.here();
+  rowLit = { d, t0: t, k: 1, still: still.matches };
+  redrawKind('lift');
+  // Its button the same way (css/ship.css), from the start again if it is pressed again.
+  const bs = $('lift-pick').querySelectorAll('button'), b = $('lift-pick').querySelector(`button[data-deck="${d}"]`);
+  bs.forEach(x => x.classList.remove('answer'));
+  clearTimeout(answerTimer);
+  if (b) { void b.offsetWidth; b.classList.add('answer'); answerTimer = setTimeout(() => b.classList.remove('answer'), (rowLit.still ? ANSWER_STILL : ANSWER) * 1000); }
+  say(`You’re on deck ${d + 1}, ${PLAN[d].name}.`);
+}
+// The row's light, each frame: fading back, or held and then let go.
+function answerOn() {
+  const k = (t - rowLit.t0) / (rowLit.still ? ANSWER_STILL : ANSWER);
+  if (k >= 1 || rowLit.d !== P.d) { rowLit = null; redrawKind('lift'); return; }
+  if (rowLit.still) return;
+  const was = rowLit.k;
+  rowLit.k = Math.round((1 - k) * 8) / 8; // in steps of an eighth, so the panel isn't drawn afresh every frame
+  if (rowLit.k !== was) redrawKind('lift');
 }
 // She stands on deck d, in its lift where she stood in the last, its doors shut; they open with their whoosh, held open
 // a moment.
@@ -1794,6 +1837,7 @@ function loop(now) {
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   if (holoHere) holoHere.material.size = still.matches ? HOLO_HERE : holoPulse(t);
+  if (rowLit) answerOn();
   // The new spot's console comes up as the move ends; one coming within reach chirps (a seat doesn't).
   const st = inMove ? null : nearStation();
   if (st && st !== near && st.kind !== 'seat') sound.chirp();
@@ -1930,9 +1974,12 @@ window.shipDecks = {
     return sum / (d.length / 4) / 3;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
-  // The sound: the room voice the hum has now (null with the sound off or not yet started), and when the engine room's
-  // throb began swelling, by the page's clock (ms).
-  get sound() { return { voice: sound.voice, throbAt: sound.throbAt }; },
+  // The sound: the room voice the hum has now (null with the sound off or not yet started), when the engine room's
+  // throb began swelling, by the page's clock (ms), and the state of its audio context (null while none is made).
+  get sound() { return { voice: sound.voice, throbAt: sound.throbAt, context: sound.ctx?.state ?? null }; },
+  // The lift's row for the deck she's on, answering a press of it: its deck, how pale it is drawn (1 to 0) and whether
+  // it is held still (Reduce motion); null while it isn't lit.
+  get liftLit() { return rowLit && { deck: rowLit.d, k: rowLit.k, still: rowLit.still }; },
   // The hum as a room of the kind `type` sounds, rendered offline for `secs` s: its samples, from 1 s in.
   async hum(type, secs = 2.5) {
     const c = new OfflineAudioContext(1, Math.round(44100 * secs), 44100), out = c.createGain();

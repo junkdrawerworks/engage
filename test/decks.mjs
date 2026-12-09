@@ -1358,6 +1358,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(2); });
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 });
   await p.waitForTimeout(500);
+  // Nor the lift asked for the deck she's on, though its row lights.
+  await p.keyboard.press('Digit3');
+  assert.equal(await p.evaluate(() => shipDecks.liftLit?.deck), 2, 'with the sound off, the lift’s row for the deck she’s on didn’t light');
   // Nor the rooms' own sounds, a jump's shimmer or a console's chirp: the medbay a while, a jump to the bridge, the helm.
   await p.evaluate(() => shipDecks.place(1, 29, 7.5, 0));
   await p.waitForTimeout(1200);
@@ -1449,11 +1452,20 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: true } }));
     localStorage.setItem('engage.ship', JSON.stringify({ d: 0, x: 16, z: 9, yaw: 0, pitch: 0 })); // in deck 1's lift
     window.engageHeard = [];
+    // Whether the page has had a click, a tap or a key, as the browser says it: Playwright's own calls into the page
+    // count as one, so here only a real press does.
+    let pressed = false;
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ hasBeenActive: pressed, isActive: false }) });
+    for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { pressed = true; }, true);
   });
   const p = watch(await uc.newPage());
   await p.goto(base + 'ship.html');
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
   assert.equal(await p.evaluate(() => shipDecks.room?.name), 'Lift');
+  // The lift asked for the deck she's on before anything on the page is pressed (here by the decks' own hook) plays
+  // nothing and makes no audio context: a browser lets a page's sound start only after a click, a tap or a key.
+  await p.evaluate(() => shipDecks.ride(0));
+  assert.deepEqual(await p.evaluate(() => [engageHeard.slice(), shipDecks.sound.context]), [[], null], 'the lift answered with a sound before anything was pressed');
   await p.click('#lift-pick button[data-deck="1"]');
   await p.waitForFunction(() => shipDecks.state.d === 1, null, { timeout: 5000 });
   const heard = await p.evaluate(() => engageHeard.slice());
@@ -1464,6 +1476,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.ok(rode.indexOf('lift') >= 0 && rode.lastIndexOf('door') > rode.indexOf('lift'), `a ride played ${JSON.stringify(rode)}, not the lift and then its doors`);
   await p.keyboard.press('Numpad3');
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 }).catch(() => assert.fail('3 on the numpad, in a lift, didn’t ride to deck 3'));
+  // The deck she's on, pressed again, answers (it did nothing, and said nothing): a soft blip, its row on the lift's
+  // panel and its button lit and fading back over half a second, and a line for a screen reader; she stays put.
+  await p.waitForTimeout(600);
+  await p.evaluate(() => { engageHeard.length = 0; });
+  await p.keyboard.press('Digit3');
+  const lit0 = await p.evaluate(() => [shipDecks.liftLit, engageHeard.slice(), document.querySelector('#lift-pick button[data-deck="2"]').getAnimations().map(a => a.animationName), document.getElementById('say').textContent.trim()]);
+  assert.ok(lit0[0]?.deck === 2 && lit0[0].k > 0.5 && !lit0[0].still, `the lift’s row for the deck she’s on isn’t lit: ${JSON.stringify(lit0[0])}`);
+  assert.deepEqual(lit0.slice(1), [['blip'], ['lift-answer'], 'You’re on deck 3, Engineering.'], 'the lift’s button for the deck she’s on didn’t answer');
+  await p.waitForTimeout(250);
+  const lit1 = await p.evaluate(() => shipDecks.liftLit);
+  assert.ok(lit1 && lit1.k > 0 && lit1.k < 1, `half way, the lift’s row is lit ${JSON.stringify(lit1)}, not fading`);
+  await p.waitForFunction(() => shipDecks.liftLit === null && !document.querySelector('#lift-pick button.answer'), null, { timeout: 2000 }).catch(() => assert.fail('the lift’s row or button stayed lit'));
+  assert.deepEqual(await p.evaluate(() => [shipDecks.state.d, shipDecks.room?.name, engageHeard.includes('lift')]), [2, 'Lift', false], 'the deck she’s on, pressed, took her somewhere');
   // A jump from the plans lands to a still room: no door opens behind her with a whoosh (every jump played one, the
   // door she arrives a step inside of opening as if she had walked through it).
   await p.waitForTimeout(600);
@@ -2287,6 +2312,13 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.equal(await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(1); return shipDecks.state.d; }), 1, 'a ride with Reduce motion on wasn’t instant');
   await p.waitForFunction(() => shipDecks.doors(1).find(x => x.room === 'Lift').open === 1, null, { timeout: 3000 }).catch(() => assert.fail('the lift’s doors didn’t open after a ride with Reduce motion on'));
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('fade')).opacity), '0');
+  // The deck she's on, asked for: its row and its button lit and held still a moment, not flashing.
+  await p.keyboard.press('Digit2');
+  const still0 = await p.evaluate(() => [shipDecks.liftLit, document.querySelector('#lift-pick button[data-deck="1"]').getAnimations().length, document.querySelector('#lift-pick button.answer')?.dataset.deck]);
+  assert.deepEqual(still0, [{ deck: 1, k: 1, still: true }, 0, '1'], 'with Reduce motion, the lift’s row for the deck she’s on didn’t light, held still');
+  await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => shipDecks.liftLit), still0[0], 'with Reduce motion, the lift’s row faded');
+  await p.waitForFunction(() => shipDecks.liftLit === null && !document.querySelector('#lift-pick button.answer'), null, { timeout: 2000 }).catch(() => assert.fail('with Reduce motion, the lift’s row stayed lit'));
   // The graphics lost (a driver reset, a laptop waking): the hint goes, where she stands is kept, and if the browser
   // hasn't handed them back after a moment, the view says so and offers a restart; given back, the card goes.
   await p.evaluate(() => { shipDecks.place(0, 9, 13, -Math.PI / 2); const cv = document.getElementById('ship-view'); window.lose = (cv.getContext('webgl2') || cv.getContext('webgl')).getExtension('WEBGL_lose_context'); lose.loseContext(); });
