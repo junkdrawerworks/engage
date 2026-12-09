@@ -1349,9 +1349,14 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(2); });
   await p.waitForFunction(() => shipDecks.state.d === 2, null, { timeout: 5000 });
   await p.waitForTimeout(500);
-  // Nor the rooms' own sounds: the medbay a while.
+  // Nor the rooms' own sounds, a jump's shimmer or a console's chirp: the medbay a while, a jump to the bridge, the helm.
   await p.evaluate(() => shipDecks.place(1, 29, 7.5, 0));
   await p.waitForTimeout(1200);
+  await p.evaluate(() => shipDecks.jump(0, 1));
+  await p.waitForTimeout(700);
+  const helmAt = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'bridge'));
+  await p.evaluate(s => shipDecks.place(0, s.x - 1.2, s.z, -Math.PI / 2), helmAt);
+  await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
   assert.deepEqual(await p.evaluate(() => window.engageHeard), [], 'sounds played with the sound off');
   assert.equal(await p.evaluate(() => shipDecks.sound.voice), null, 'a room’s hum is set with the sound off');
   // Leaving the tab lets go of the keys (no key comes up in a tab you can't see) and keeps where you stand.
@@ -1457,6 +1462,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.room?.name === 'Observation lounge', null, { timeout: 5000 });
   await p.waitForTimeout(600);
   assert.deepEqual(await p.evaluate(() => engageHeard.filter(n => n === 'door')), [], 'a jump from the plans landed to a door’s whoosh');
+  // It lands to a soft shimmer, as one from the plans' consoles does.
+  assert.ok(await p.evaluate(() => engageHeard.includes('shimmer')), 'a jump from the plans played no shimmer');
+  await p.evaluate(() => { engageHeard.length = 0; document.querySelector('#plan .cn').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  assert.ok(await p.evaluate(() => engageHeard.includes('shimmer')), 'a console picked on the plans played no shimmer');
+  await p.waitForTimeout(700);
   // Each room has a voice of its own (the same hum played everywhere), crossfaded to through its door: the spines' and
   // the lifts' the ship's, the bridge brighter with its consoles chirping now and then, the cabins and the ready room
   // quieter, the medbay with a monitor's beep, main engineering deeper with a throb that swells with the warp core's
@@ -1477,6 +1487,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // from its dimmest), so the two keep time.
   const throbAt = await p.evaluate(() => shipDecks.sound.throbAt), phase = ((throbAt / 1000) % 2.4 + 2.4) % 2.4;
   assert.ok(Math.abs(phase - 0.6) < 0.02, `the throb starts ${phase.toFixed(3)} s into the core's pulse, not 0.6`);
+  // A console coming within reach chirps, once: the helm.
+  const helm = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'bridge'));
+  await p.evaluate(s => { engageHeard.length = 0; shipDecks.place(0, s.x - 1.2, s.z, -Math.PI / 2); }, helm);
+  await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
+  await p.waitForTimeout(600);
+  assert.deepEqual(await p.evaluate(() => engageHeard.filter(n => n === 'chirp')), ['chirp'], 'the helm coming within reach didn’t chirp once');
+  // Open, and a console's link in the room's card, blip as E does (the rooms they open aren't gone to here).
+  await p.evaluate(() => addEventListener('click', e => e.preventDefault()));
+  for (const sel of ['#prompt-go', '#here-aboard a']) {
+    await p.evaluate(() => { engageHeard.length = 0; });
+    await p.locator(sel).first().click();
+    assert.ok(await p.evaluate(() => engageHeard.includes('blip')), `${sel} didn’t blip`);
+  }
   await uc.close();
 }
 

@@ -31,7 +31,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 if (coarse) document.documentElement.classList.add('coarse');
 
-// ---------- Sound: the hum aboard and each room's own, the doors, the lift ----------
+// ---------- Sound: the hum aboard and each room's own, the doors, the lift, jumps and consoles ----------
 // Each sound says its name to a test that listens, once it has played (nothing does with the sound off). All of it is
 // quiet, and plays only with Engage's sound on (the speaker in the header, or M).
 const heard = name => { try { window.engageHeard?.push(name); } catch { /* no test listening */ } };
@@ -151,6 +151,13 @@ const sound = {
   },
   beep() { heard('monitor'); this.ping(960, 0.09, 0.03); },
   chatter() { heard('chatter'); const N = [1318.5, 1568, 1760, 2093], a = N[Math.floor(Math.random() * 4)], b = N[Math.floor(Math.random() * 4)]; this.ping(a, 0.05, 0.018); this.ping(b, 0.05, 0.018, 0.07); },
+  // A console come within reach: a quiet chirp. A jump from the plans: a soft shimmer, five high notes rising together.
+  chirp() { if (!this.on || !this.ctx) return; heard('chirp'); this.ping(1760, 0.07, 0.035, 0, 2349); },
+  shimmer() {
+    if (!this.on || !this.ctx) return;
+    heard('shimmer');
+    [1568, 1976, 2349, 2794, 3136].forEach((f, i) => this.ping(f, 0.55 + i * 0.04, 0.016, i * 0.045, f * 1.06));
+  },
   rush(f0, f1, dur, vol, name) {
     if (!this.on || !this.ctx) return;
     heard(name);
@@ -906,8 +913,10 @@ function moveDoors(dt, dx, dz) {
     panels(dr);
   }
 }
+// A jump from the plans, to a room (its arrival) or a console: a soft shimmer as the view fades.
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
+  sound.shimmer();
   transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); updateHere(false, true); save(); });
 }
 // A console picked on the plans (the `k`th of deck d's): you stand in front of it, facing it, its prompt up as the fade
@@ -916,6 +925,7 @@ function toConsole(d, k) {
   const { stations, segs, cols } = ship.decks[d], st = stations[k], at = st && standAt(st, stations, PLAN[d], segs, cols, RAD);
   if (!at) { if (st) jump(d, st.room); return; }
   const pitch = Math.max(-0.3, Math.atan2(st.y - EYE, at.out));
+  sound.shimmer();
   transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); updateHere(false, true); save(); });
 }
 // ---------- The lift ----------
@@ -1347,8 +1357,9 @@ $('lift-pick').addEventListener('click', e => { const b = e.target.closest('butt
 // A plain click or tap: one with a key held, or another button, opens the room in another tab or window, which is
 // not on its way back here.
 const plain = e => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-$('prompt-go').addEventListener('click', e => { save(); if (near && plain(e)) leaving(near.id); });
-$('here-aboard').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; save(); if (plain(e)) leaving(a.dataset.room); });
+// Open and the room's links blip as E does.
+$('prompt-go').addEventListener('click', e => { save(); sound.blip(660); if (near && plain(e)) leaving(near.id); });
+$('here-aboard').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; save(); sound.blip(660); if (plain(e)) leaving(a.dataset.room); });
 // A tap with a second finger (a thumb resting on the pad, the other tapping a deck in the lift, Open or Deck plans) makes
 // no click in the browser, its pointer not being the primary one. Such a tap on a button or link over the view, one
 // that barely moves and lifts within a moment on what it went down on, is clicked here as a one-finger tap would be; a
@@ -1432,7 +1443,10 @@ function loop(now) {
   // corridors' status lights, the pads, the planet below and the moving screens (drawn once, at a moment's values).
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
-  showPrompt(inMove ? null : nearStation()); // the new spot's console comes up as the move ends
+  // The new spot's console comes up as the move ends; one coming within reach chirps.
+  const st = inMove ? null : nearStation();
+  if (st && st !== near) sound.chirp();
+  showPrompt(st);
   placeCam();
   if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);
