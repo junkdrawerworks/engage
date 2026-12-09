@@ -478,7 +478,8 @@ scene.add(sunLight);
 const lamp = new THREE.PointLight('#fff1dc', LAMP.intensity, 14, 1.6);
 scene.add(lamp);
 
-const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma, pulse: () => corePulse() });
+// The core's pulse, held at its brightest with Reduce motion.
+const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma, pulse: () => (still.matches ? 1 : corePulse()) });
 // Where each screen is (its deck, and its meshes), so only the moving ones in view on the deck you're on are redrawn as
 // they move.
 {
@@ -1414,7 +1415,16 @@ resize();
 let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0, animRuns = 0;
 // The moment the moving screens are drawn at: now, or with Reduce motion a fixed one, so they still show their values.
 const screenT = () => (still.matches ? 0 : t);
-still.addEventListener?.('change', () => { for (const s of SCR.values()) if (MOVING.has(s.kind)) redraw(s, screenT()); });
+// Reduce motion turned on or off with the page open: the moving screens are drawn at their moment, and turned on, the
+// things that move are set once where they rest (the warp core at its brightest, as from the start, not wherever its
+// pulse was). The loop notices the change (stillWas): the media query's change event never came here, the loop reading
+// `still.matches` every frame (a query nobody read did hear it).
+let stillWas = still.matches;
+function stillChanged() {
+  stillWas = still.matches;
+  for (const s of SCR.values()) if (MOVING.has(s.kind)) redraw(s, screenT());
+  if (still.matches) for (const a of ship.anims) a(0, t);
+}
 // Her eye where she stands, bobbing a little as she walks, and the lamp over her head (which doesn't bob, nor tip with
 // her look).
 function placeCam() {
@@ -1441,6 +1451,7 @@ function loop(now) {
   moveDoors(dt, P.x - x0, P.z - z0);
   // With Reduce motion everything aboard holds still: the hologram, the warp core's pulse and plasma, the pond, the
   // corridors' status lights, the pads, the planet below and the moving screens (drawn once, at a moment's values).
+  if (still.matches !== stillWas) stillChanged();
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   // The new spot's console comes up as the move ends; one coming within reach chirps.

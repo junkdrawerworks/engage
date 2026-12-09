@@ -63,6 +63,15 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const [runs1, moved1] = await p.evaluate(() => [shipDecks.animRuns, shipDecks.motion]);
   assert.ok(runs1 > runs, 'nothing aboard moved');
   assert.ok(moved1.core !== moved0.core && moved1.pond > moved0.pond && moved1.status > moved0.status, `the core, the pond or the status lights held still: ${JSON.stringify([moved0, moved1])}`);
+  // Reduce motion turned on with the page open (from the system's settings): they hold still, the core at its brightest
+  // as with Reduce motion on from the start (it stayed wherever its pulse was, dim or bright).
+  await p.waitForFunction(() => shipDecks.motion.core < 0.5, null, { timeout: 5000 });
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  const heldNow = await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(shipDecks.motion)))));
+  assert.equal(heldNow.core, 1, `with Reduce motion turned on, the core held at ${heldNow.core.toFixed(2)}, not at its brightest`);
+  await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => shipDecks.motion), heldNow, 'things aboard moved after Reduce motion was turned on');
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
   // In Earth orbit the Sun is the one sun outside, a disc and its glare.
   assert.deepEqual(await p.evaluate(() => shipDecks.suns), ['Sol']);
   const { ROOMS: LIST } = await import('../js/rooms.js');
