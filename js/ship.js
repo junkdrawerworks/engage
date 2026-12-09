@@ -1105,6 +1105,9 @@ const fullChanged = () => {
 };
 document.addEventListener('fullscreenchange', fullChanged);
 document.addEventListener('webkitfullscreenchange', fullChanged);
+// Back from a room opened while full screen: the browser may bring the page back as it was left, drawn full screen,
+// without saying it no longer is; it is drawn as it is.
+addEventListener('pageshow', fullChanged);
 fullBtn.addEventListener('click', e => { full(!fullNow()); toView(e); });
 // On a phone the plans are below the view: the button at its top right scrolls to them, as P does on a PC (from full
 // screen, once the page is back).

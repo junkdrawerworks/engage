@@ -1205,6 +1205,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
         .catch(async () => assert.fail(`back from full screen the view is ${JSON.stringify(await viewBox())}, not ${JSON.stringify(before)}`));
       assert.equal(await p.locator('#full').getAttribute('aria-label'), 'Full screen');
       assert.equal(await p.evaluate(() => document.activeElement?.id), 'view', 'the Full screen button kept the keyboard from the view');
+      // Back from a room opened while full screen, a browser keeping the page may bring it back drawn full screen, without
+      // a word that it no longer is (the view over the whole page, and the plans out of reach): it is drawn as it is.
+      await p.evaluate(() => { document.documentElement.classList.add('view-full'); document.getElementById('full').setAttribute('aria-label', 'Exit full screen'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+      assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains('view-full'), document.getElementById('full').getAttribute('aria-label')]), [false, 'Full screen'], 'brought back by Back, the page is drawn full screen');
     }
     await c.close();
   }
