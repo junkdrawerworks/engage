@@ -13,6 +13,7 @@ import { DESTINATIONS } from './destinations.js';
 import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
+import { chartOf, chartEdge, chartRadius, galactic } from './cartography.js';
 import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
@@ -739,6 +740,7 @@ function buildSky() {
     const job = ++paintJob, { art, seed } = below || {};
     if (below && ren) { paints++; paintSoon(art, seed, 512, () => job !== paintJob).then(map => { if (map && job === paintJob) addPlanet(map); }); }
   } else if (planetMesh) { planetMesh.material.uniforms.sun.value.set(...sunDir); planetMesh.position.set(...planetAt).multiplyScalar(PLANET_D); }
+  fillHolo();
   updateHere(true);
   block();
   redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('sci', screenT()); redrawKind('comms', screenT());
@@ -800,6 +802,54 @@ function addPlanet(map) {
   sky.add(m);
   planetMesh = m;
 }
+
+// ---------- Astrometrics' star chart ----------
+// The hologram over astrometrics' table is the chart of where she has been, as the captain's log charts it
+// (js/cartography.js): the stars in the log at their real places on the galaxy's plane, out from Sol at its middle on
+// the log chart's own scale (each ring ten times as far as the last), their heights above or below the plane on the
+// same scale and flattened; her route a thin line through them from Sol, oldest flight first; and where she holds now
+// pulsing slowly (held still with Reduce motion). The thousand stars nearest the Sun give it depth in faint blue. With
+// an empty log it shows Sol and the neighbourhood. Filled once the stars are charted, and again when the log changes.
+const HOLO_R = 1.45, HOLO_FLAT = 0.35;
+let holoNear = null, holoKey = null, holoHere = null, holoSaid = null;
+function holoAt(edge, x, y, z) {
+  const d = Math.hypot(x, y), r = HOLO_R * chartRadius(d, edge), h = Math.sign(z) * HOLO_R * chartRadius(Math.abs(z), edge) * HOLO_FLAT;
+  return d ? [x / d * r, h, -y / d * r] : [0, h, 0];
+}
+function fillHolo() {
+  const hg = ship.decks.find(dk => dk.holo)?.holo, key = `${outside.at} ${outside.log.length} ${outside.log[0]?.id ?? outside.log[0]?.stardate}`;
+  if (!hg || !cat || key === holoKey) return;
+  holoKey = key;
+  for (const o of [...hg.children]) { hg.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  if (!holoNear) {
+    // The thousand stars nearest the Sun with measured distances, worked out once.
+    const n = cat.count, d2 = new Float64Array(n), ids = [];
+    for (let i = 1; i < n; i++) { if (cat.unmeasured[i]) continue; d2[i] = cat.pos[i * 3] ** 2 + cat.pos[i * 3 + 1] ** 2 + cat.pos[i * 3 + 2] ** 2; ids.push(i); }
+    holoNear = ids.sort((a, b) => d2[a] - d2[b]).slice(0, 1000);
+  }
+  const chart = chartOf(outside.log, cat), edge = chartEdge(chart.reach), at = i => holoAt(edge, ...galacticLy(i));
+  const points = (list, size, color, opacity = 1) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3));
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ map: dot, color, size, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    hg.add(m);
+    return m;
+  };
+  points(holoNear.map(at), 0.02, '#86d8ff', 0.55);
+  if (chart.legs.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(chart.legs.flatMap(([a, b]) => [...(a ? at(a) : [0, 0, 0]), ...(b ? at(b) : [0, 0, 0])]), 3));
+    hg.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#86d8ff', transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })));
+  }
+  if (chart.stars.length) points(chart.stars.map(st => holoAt(edge, st.x, st.y, st.z)), 0.06, '#ffb54a');
+  points([[0, 0, 0]], 0.08, '#ffe3a0'); // Sol
+  const here = outside.at === 0 || cat.unmeasured[outside.at] ? null : at(outside.at);
+  holoHere = points([here || [0, 0, 0]], HOLO_HERE, '#ffb54a');
+  holoSaid = { stars: chart.stars.length, legs: chart.legs.length, nearby: holoNear.length, here: here && here.map(v => +v.toFixed(3)) };
+}
+// Where she holds now on the chart, pulsing slowly: its size (m), at rest and as it pulses at time t.
+const HOLO_HERE = 0.13, holoPulse = t => HOLO_HERE * (0.75 + 0.25 * Math.sin(t * 1.6));
+const galacticLy = i => galactic([cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]]).map(v => v * LY_PER_PC);
 
 // ---------- Where you are ----------
 // A first visit: where the plans land you on the bridge (its arrival in js/ship-plan.js), behind the captain's chair
@@ -912,6 +962,8 @@ function describe(r) {
   const o = outsideSaid;
   // The captain's quarters say her rank, and days served, as the desk's service record does.
   if (r.who === 'captain' && day) return `${r.desc} Your rank: ${day.rank}, ${day.days.toLocaleString('en-US')} ${day.days === 1 ? 'day' : 'days'} served.`;
+  // Astrometrics says what its chart shows, and with an empty log where to start.
+  if (r.type === 'astro' && holoSaid) return `${r.desc} ${holoSaid.stars ? 'The chart over the table marks the stars in her log, and her route from Sol.' : 'Nothing is marked on the chart over the table yet: set course from the helm, and each star she reaches is.'}`;
   if ((r.type !== 'lounge' && r.type !== 'bridge') || !o) return r.desc;
   const star = o.star === 'Sol' ? 'the Sun' : o.star;
   return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
@@ -1717,6 +1769,7 @@ function loop(now) {
   if (still.matches !== stillWas) stillChanged();
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
+  if (holoHere) holoHere.material.size = still.matches ? HOLO_HERE : holoPulse(t);
   // The new spot's console comes up as the move ends; one coming within reach chirps (a seat doesn't).
   const st = inMove ? null : nearStation();
   if (st && st !== near && st.kind !== 'seat') sound.chirp();
@@ -1776,7 +1829,7 @@ watch(BRIDGE, () => {
   if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
   const f = skyFrom, o = outside;
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
-  else { block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
+  else { fillHolo(); updateHere(true); block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
   redrawKind('map'); redrawKind('plaque');
   dayNow();
 });
@@ -1800,6 +1853,9 @@ window.shipDecks = {
   links: d => ship.decks[d ?? P.d].links.map(({ mesh, ...l }) => l), // the screens that open something, as consoles are kept
   get day() { return day && { ...day, link: orderLink() }; }, // Engage's day: the order of the day, today's rooms, the record
   get plaque() { return plaqueSaid.slice(); }, // the dedication plaque's lines, as last drawn
+  // Astrometrics' star chart: how many of the log's stars and flights it shows, the stars nearest the Sun round them,
+  // where she holds now on it (m from its middle; null at Sol) and how big that is drawn.
+  get holo() { return holoSaid && { ...holoSaid, size: holoHere.material.size }; },
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),

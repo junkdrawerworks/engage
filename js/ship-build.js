@@ -108,6 +108,7 @@ export function buildShip(THREE, scene, kit) {
     // The screens that open a page of Engage that isn't a room off the bridge (the ready room's log opens the bridge's
     // captain's log), kept as the consoles are, with `screen`, what they show.
     const links = [];
+    let holo = null; // astrometrics' star chart, a group the room's script fills
     const link = (mesh, cx, cz, len, dir, id, y, screen) => links.push({ kind: 'link', id, x: cx, z: cz, dir, len, wall: true, y, room: cell(Math.floor(cx + DIRS[dir][0] * 0.6), Math.floor(cz + DIRS[dir][1] * 0.6)), mesh, screen });
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
@@ -372,15 +373,13 @@ export function buildShip(THREE, scene, kit) {
         cyl(cx, cz, 1.3, 0, 0.24, '#1a2030');
         const ring = add(new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.035, 8, 64), BM('#86d8ff')), cx, 0.25, cz);
         ring.rotation.x = Math.PI / 2;
+        // The star chart's hologram over the table, which the room's script fills from the captain's log (`holo`). It
+        // was 1,112 random points: as many numbers are still drawn from the generator here, so the ship's other random
+        // touches (the books on the shelves, the crates in the cargo bay) stay where they were.
         const hg = new THREE.Group();
         add(hg, cx, 1.65, cz);
-        const pts = (n, flat, size, k) => {
-          const g = new THREE.BufferGeometry(), a = [];
-          for (let i = 0; i < n; i++) { const rr = 1.45 * Math.cbrt(rnd()), u = rnd() * 2 - 1, t = rnd() * 6.283, s = Math.sqrt(1 - u * u); a.push(rr * s * Math.cos(t), rr * u * flat, rr * s * Math.sin(t)); }
-          g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3));
-          hg.add(new THREE.Points(g, new THREE.PointsMaterial({ map: kit.dot, color: k, size, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
-        };
-        pts(1100, 0.35, 0.022, '#86d8ff'); pts(12, 0.35, 0.07, '#ffb54a');
+        holo = hg;
+        for (let i = 0; i < 1112 * 3; i++) rnd();
         add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.15, 1.4, 40, 1, true), new THREE.MeshBasicMaterial({ color: '#86d8ff', transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), cx, 0.95, cz);
         anims.push(dt => { hg.rotation.y += dt * 0.12; });
         station(cx, r.z + r.d - 0.5, 2.6, 'N', 'astrometrics');
@@ -619,7 +618,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo };
   });
   return { decks, anims, motion };
 }

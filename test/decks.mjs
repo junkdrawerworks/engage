@@ -1758,6 +1758,48 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Astrometrics' star chart shows where she has been (it was 1,100 random dots and twelve amber ones that meant nothing):
+// the stars in the captain's log at their places on the galaxy's plane, on the log chart's own scale, her route a line
+// through them from Sol, where she holds now pulsing slowly (held still with Reduce motion), and the thousand stars
+// nearest the Sun round them. With an empty log, Sol and the neighbourhood, and the room's card says to set course from
+// the helm. A new entry in the log, saved in another tab, is marked on it.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(0, 10, 16.2, Math.PI)); // in astrometrics, facing its table
+  const holo = () => p.evaluate(() => { const h = shipDecks.holo; return { stars: h.stars, legs: h.legs, nearby: h.nearby, here: h.here }; });
+  assert.deepEqual(await holo(), { stars: 0, legs: 0, nearby: 1000, here: null }, 'with an empty log the chart isn’t Sol and the neighbourhood');
+  assert.match(await p.locator('#here-desc').innerText(), /Nothing is marked on the chart over the table yet: set course from the helm/);
+  const [proxima, vega, sirius] = await p.evaluate(async () => { const c = await (await import('./js/catalog.js')).loadCatalog(); return ['Proxima Centauri', 'Vega', 'Sirius'].map(n => c.byName.get(n)); });
+  const entry = (star, sd) => ({ star, stardate: sd, sections: [] });
+  const setLog = (log, at) => p.evaluate(([log, at]) => { const v = JSON.parse(localStorage.getItem('engage.v1')); v.log = log; v.at = at; localStorage.setItem('engage.v1', JSON.stringify(v)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, [log, at]);
+  // Proxima Centauri, then Vega, then home: two stars, three flights, and she holds at Sol.
+  await setLog([entry(0, '2026.6'), entry(vega, '2026.5'), entry(proxima, '2026.4')], 0);
+  await p.waitForFunction(() => shipDecks.holo.stars === 2, null, { timeout: 5000 });
+  assert.deepEqual(await holo(), { stars: 2, legs: 3, nearby: 1000, here: null });
+  assert.match(await p.locator('#here-desc').innerText(), /The chart over the table marks the stars in her log, and her route from Sol\.$/);
+  // On to Sirius: three stars, four flights, and Sirius, where she holds, marked out from the middle.
+  await setLog([entry(sirius, '2026.7'), entry(0, '2026.6'), entry(vega, '2026.5'), entry(proxima, '2026.4')], sirius);
+  await p.waitForFunction(() => shipDecks.holo.stars === 3, null, { timeout: 10000 });
+  const h = await holo();
+  assert.ok(h.legs === 4 && h.here && Math.hypot(h.here[0], h.here[2]) > 0.3 && Math.hypot(...h.here) < 1.46, `the chart at Sirius: ${JSON.stringify(h)}`);
+  // Where she holds pulses, and holds still with Reduce motion.
+  const sizes = await p.evaluate(() => new Promise(r => { const out = []; const f = () => { out.push(shipDecks.holo.size); if (out.length < 40) requestAnimationFrame(f); else r(out); }; requestAnimationFrame(f); }));
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) > 0.005, 'where she holds on the chart doesn’t pulse');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await p.evaluate(() => new Promise(r => { const out = []; const f = () => { out.push(shipDecks.holo.size); if (out.length < 10) requestAnimationFrame(f); else r(out); }; requestAnimationFrame(f); }));
+  assert.ok(still.slice(2).every(v => v === 0.13), `with Reduce motion, where she holds on the chart still pulses: ${still}`);
+  // Filling it again leaves nothing behind on the graphics card.
+  const gl0 = await p.evaluate(() => shipDecks.gl);
+  for (let k = 0; k < 4; k++) { await setLog([entry(k % 2 ? vega : sirius, `2026.8${k}`), entry(0, '2026.6')], k % 2 ? vega : sirius); await p.waitForTimeout(150); }
+  const gl1 = await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(shipDecks.gl)))));
+  assert.ok(gl1.geometries <= gl0.geometries + 1, `filling the chart again left geometries behind: ${gl0.geometries} → ${gl1.geometries}`);
+  await c.close();
+}
+
 // Her dedication plaque hangs on the bridge's aft wall beside the door (named in Bridge settings, she was named nowhere on
 // the bridge itself): her name in capitals, her registry, Lodestar class and Starfleet; a long name breaks onto two lines
 // and the registry stays; unnamed, a Lodestar-class starship. A rename in another tab redraws it.
