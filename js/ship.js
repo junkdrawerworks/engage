@@ -925,9 +925,15 @@ function leaving(id) {
 addEventListener('pageshow', () => { try { sessionStorage.removeItem(FROM_DECKS); } catch { /* nothing kept */ } });
 // Leaving for a room. Within a second of a finger on the view or the pad, the edge guard's history entry for a slip is
 // the current one (see guardEdges below): the room takes its place rather than going on top of it, so Back from the room
-// comes straight back here and one more Back leaves the decks, as without the guard.
+// comes straight back here and one more Back leaves the decks, as without the guard. The entry is made a plain one first:
+// the guard takes it off a second after the finger lifts, with a Back of its own, and that Back coming while the room
+// was still loading called the room off, so an Open tapped just then did nothing.
 function go(href) {
-  if (history.state?.__edgeGuard) location.replace(href); else location.href = href;
+  const st = history.state;
+  if (!st?.__edgeGuard) { location.href = href; return; }
+  const { __edgeGuard: _, ...rest } = st;
+  try { history.replaceState(Object.keys(rest).length ? rest : null, ''); } catch { /* no history here */ }
+  location.replace(href);
 }
 // The same for a link followed with a plain click or tap (Open, a console's link in the card, the Bridge link, the
 // footer's): the click goes on to the link's own listeners (Open's saves where she stands).

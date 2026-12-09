@@ -824,6 +824,30 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await tc.close();
 }
 
+// Open tapped just after a thumb leaves the pad, the room slow to come: the edge guard takes its entry off a second after
+// the thumb lifts, with a Back of its own, and that Back coming while the room was still loading called the room off, so
+// the tap did nothing. The room opens, in the entry's place, and Back from it comes back to the decks.
+{
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.route(/engineering\.html/, async r => { await new Promise(res => setTimeout(res, 1800)); await r.continue(); });
+  const p = watch(await c.newPage()), cdp = await c.newCDPSession(p);
+  const tap = async ([x, y]) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+  const mid = async sel => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const eng = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'engineering'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering' && !document.getElementById('prompt').hidden, null, { timeout: 5000 });
+  await tap(await mid('#pad'));
+  await p.waitForFunction(() => history.state?.__edgeGuard, null, { timeout: 3000 });
+  await tap(await mid('#prompt-go'));
+  await p.waitForURL(/engineering\.html$/, { timeout: 15000 }).catch(() => assert.fail(`Open tapped just after a thumb left the pad left her at ${p.url()}`));
+  await p.goBack();
+  assert.match(p.url(), /ship\.html$/, 'Back from the room didn’t come back to the decks');
+  await c.close();
+}
+
 // On a phone the console's prompt and the lift's three decks sit across the top of the view, under the room's badge:
 // inside the view, clear of the pad, at 390 and 360 px wide and at the usual text size and Bridge settings' largest.
 // Each deck's button is whole and at least 44 px each way, so a tap on 3 rides to deck 3 (a phone has no number keys).
