@@ -56,10 +56,13 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForFunction(() => shipDecks.milkyWay, null, { timeout: 30000 });
   assert.deepEqual(await p.evaluate(() => shipDecks.milkyWay), { mipmaps: false, linear: true }, 'the Milky Way is drawn from mipmaps');
   // The things that move aboard (the star chart's hologram, the warp core's plasma, the transporter's pads, the moving
-  // screens) move; with Reduce motion they hold still (below).
-  const runs = await p.evaluate(() => shipDecks.animRuns);
+  // screens) move; with Reduce motion they hold still (below). The warp core pulses (it glowed steadily), the
+  // arboretum's pond shimmers (it was a flat blue box) and the corridors' status lights cycle.
+  const [runs, moved0] = await p.evaluate(() => [shipDecks.animRuns, shipDecks.motion]);
   await p.waitForTimeout(1000);
-  assert.ok(await p.evaluate(() => shipDecks.animRuns) > runs, 'nothing aboard moved');
+  const [runs1, moved1] = await p.evaluate(() => [shipDecks.animRuns, shipDecks.motion]);
+  assert.ok(runs1 > runs, 'nothing aboard moved');
+  assert.ok(moved1.core !== moved0.core && moved1.pond > moved0.pond && moved1.status > moved0.status, `the core, the pond or the status lights held still: ${JSON.stringify([moved0, moved1])}`);
   // In Earth orbit the Sun is the one sun outside, a disc and its glare.
   assert.deepEqual(await p.evaluate(() => shipDecks.suns), ['Sol']);
   const { ROOMS: LIST } = await import('../js/rooms.js');
@@ -106,6 +109,20 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the
   // plans, the transporter room's (facing its pads from the far corner) and the briefing room's (down the table) among them.
   const { PLAN } = await import('../js/ship-plan.js');
+  // A panel of status lights in every other bay of each spine, at the most: on one of its walls, clear of every door's
+  // pockets, and not across from the lift's doors (kept for a deck plate: x 16 on decks 1 and 3, x 20 on deck 2).
+  for (const dk of PLAN) {
+    const sp = await p.evaluate(d => shipDecks.status(d), dk.di), spine = dk.rooms.find(r => r.type === 'corr'), at = `deck ${dk.di + 1}'s spine`;
+    assert.ok(sp.length >= 2, `${at} has ${sp.length} status panels`);
+    for (const s of sp) {
+      assert.ok(s.z === spine.z || s.z === spine.z + spine.d, `${at} has a status panel off its walls, at ${s.x}, ${s.z}`);
+      const door = dk.doors.find(d => d.o === 'h' && d.z === s.z && s.x + 0.55 > d.x - 1 && s.x - 0.55 < d.x + 3);
+      assert.ok(!door, `${at}'s status panel at x ${s.x} is over the pockets of ${door && dk.rooms[door.room].name}'s door`);
+      assert.ok(!(s.z === 15 && s.x === [16, 20, 16][dk.di]), `${at}'s status panel is across from the lift's doors`);
+    }
+    const bays = sp.map(s => (s.x - spine.x - 4) / 4).sort((a, b) => a - b);
+    assert.ok(bays.every((b, i) => Number.isInteger(b) && (!i || b - bays[i - 1] >= 2)), `${at} has status panels in neighbouring bays, or between them: ${bays}`);
+  }
   const clear = (x, z, boxes) => Math.min(...boxes.map(([x0, z0, x1, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
   const furniture = await p.evaluate(() => [0, 1, 2].map(d => shipDecks.furniture(d)));
   assert.ok(clear(37.4, 13.3, furniture[0]) >= 0.3, 'a first visit starts in the furniture');
@@ -1723,10 +1740,13 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.keyboard.up('KeyW');
   assert.ok(await p.evaluate(() => shipDecks.state.x) > 8.5, 'she didn’t walk');
   assert.ok(eyes.every(y => Math.abs(y - 1.62) < 1e-9), `her eye bobbed with Reduce motion on: ${eyes}`);
-  // Nor does anything else move: the hologram, the warp core's plasma, the pads, the moving screens.
-  const runs = await p.evaluate(() => shipDecks.animRuns);
+  // Nor does anything else move: the hologram, the warp core's plasma and its pulse (it glows at its brightest, as it
+  // did before it pulsed), the pond, the corridors' status lights, the pads, the moving screens.
+  const [runs, held] = await p.evaluate(() => [shipDecks.animRuns, shipDecks.motion]);
   await p.waitForTimeout(1000);
   assert.equal(await p.evaluate(() => shipDecks.animRuns), runs, 'things aboard moved with Reduce motion on');
+  assert.deepEqual(await p.evaluate(() => shipDecks.motion), held, 'the core, the pond or the status lights moved with Reduce motion on');
+  assert.deepEqual(held, { core: 1, pond: 0, status: 0 }, 'with Reduce motion on, the core doesn’t glow steadily at its brightest');
   // A lift ride is instant: on the deck it comes to as it's pressed, with no fade, and its doors open there.
   assert.equal(await p.evaluate(() => { shipDecks.place(0, 16, 9.2, Math.PI); shipDecks.ride(1); return shipDecks.state.d; }), 1, 'a ride with Reduce motion on wasn’t instant');
   await p.waitForFunction(() => shipDecks.doors(1).find(x => x.room === 'Lift').open === 1, null, { timeout: 3000 }).catch(() => assert.fail('the lift’s doors didn’t open after a ride with Reduce motion on'));

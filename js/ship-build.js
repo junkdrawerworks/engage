@@ -76,12 +76,34 @@ export function buildShip(THREE, scene, kit) {
   }
 
   const anims = [];
+  // The things that move, as they are now, for a test: the warp core's pulse (0 to 1), and the time the pond's
+  // shimmer and the corridors' status lights are drawn at (s). Each moves only while the room's script runs `anims`,
+  // which it doesn't with Reduce motion.
+  const motion = { core: 1, pond: 0, status: 0 };
+  const flat = 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  // The arboretum's pond: its water's blue, a shade lighter and darker where three slow waves cross it, with glints of
+  // light where they meet.
+  const POND = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } }, vertexShader: flat,
+    fragmentShader: 'uniform float t; varying vec2 vU; void main(){ vec2 p = vU * vec2(16.1, 11.9); float w = (sin(p.x * 1.1 + p.y * 0.4 + t * 0.9) + sin(p.y * 1.3 - p.x * 0.5 - t * 0.7) + sin(p.x * 0.6 + p.y * 1.7 + t * 1.3)) / 3.0; float g = pow(max(0.0, w), 4.0); gl_FragColor = vec4(vec3(0.184, 0.498, 0.659) * (0.88 + 0.12 * w) + vec3(0.55, 0.8, 0.9) * g * 0.55, 1.0); }',
+  });
+  anims.push(dt => { motion.pond = POND.uniforms.t.value += dt; });
+  // The corridors' status panels: ten lights by three on each, most cyan, some green, a few amber (two thirds, a quarter and one in fifteen), each brightening and
+  // dimming on its own slow cycle (7 to 18 s), so a panel's pattern changes as you pass. `seed` sets a panel apart.
+  const STATUS = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } },
+    vertexShader: 'attribute float seed; varying vec2 vU; varying float vS; void main(){ vU = uv; vS = seed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float t; varying vec2 vU; varying float vS; void main(){ vec2 g = vU * vec2(10.0, 3.0), c = floor(g), f = fract(g); float r = fract(sin(dot(c + vec2(vS * 3.1, vS * 1.7), vec2(12.9898, 78.233))) * 43758.5453); float sq = step(0.22, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.7); float on = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(t * (0.35 + 0.5 * r) + r * 6.2832)); vec3 k = r < 0.66 ? vec3(0.53, 0.85, 1.0) : r < 0.93 ? vec3(0.37, 0.88, 0.63) : vec3(1.0, 0.71, 0.29); gl_FragColor = vec4(mix(vec3(0.043, 0.071, 0.133), k * (0.16 + 0.84 * on), sq), 1.0); }',
+  });
+  anims.push(dt => { motion.status = STATUS.uniforms.t.value += dt; });
   const decks = PLAN.map(dk => {
     const Y = -dk.di * DECK_STEP, A = new Acc(), E = new Acc(), G = new Acc(), grp = new THREE.Group();
     scene.add(grp);
     const { rooms, cell, doors } = dk;
-    const cols = [], stations = [];
+    const cols = [], stations = [], status = [];
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
+    // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
+    const SP = { p: [], uv: [], s: [] };
     const P4 = (e, ya, yb) => (e.o === 'v'
       ? [[e.x, Y + ya, e.z], [e.x, Y + ya, e.z + 1], [e.x, Y + yb, e.z + 1], [e.x, Y + yb, e.z]]
       : [[e.x, Y + ya, e.z], [e.x + 1, Y + ya, e.z], [e.x + 1, Y + yb, e.z], [e.x, Y + yb, e.z]]);
@@ -218,6 +240,15 @@ export function buildShip(THREE, scene, kit) {
       box(x0 + 0.15, hz - fz * 0.12, x1 - 0.15, hz - fz * 0.5, 0.5, 0.6, '#f4f1ea', 0);
       box(x0 + 0.02, hz - fz * 0.62, x1 - 0.02, fz < 0 ? z1 - 0.02 : z0 + 0.02, 0.5, 0.56, '#4b5f8f', 0);
     };
+    // A status panel on a spine's wall at (cx, z), facing `nz` (1 toward +z): a dark housing 1.1 by 0.56 m and 4 cm proud
+    // of the wall, its middle 1.58 m up, and in it a face of lights (STATUS) a little smaller.
+    const statusPanel = (cx, z, nz) => {
+      A.box(cx - 0.55, Y + 1.3, Math.min(z, z + nz * 0.04), cx + 0.55, Y + 1.86, Math.max(z, z + nz * 0.04), '#1b2129');
+      const zf = z + nz * 0.041, a = [cx - nz * 0.5, Y + 1.33, zf], b = [cx + nz * 0.5, Y + 1.33, zf], c = [cx + nz * 0.5, Y + 1.83, zf], d = [cx - nz * 0.5, Y + 1.83, zf];
+      const uv = { a: [0, 0], b: [1, 0], c: [1, 1], d: [0, 1] }, sd = (dk.di * 5 + status.length) * 0.37 + 0.1;
+      for (const [k, q] of [['a', a], ['b', b], ['c', c], ['a', a], ['c', c], ['d', d]]) { SP.p.push(...q); SP.uv.push(...uv[k]); SP.s.push(sd); }
+      status.push({ x: cx, z, faces: nz > 0 ? 'S' : 'N' });
+    };
     const floorRing = (cx, cz, s, k) => { for (const [a, b, w, d] of [[cx, cz - s / 2, s + 0.04, 0.04], [cx, cz + s / 2, s + 0.04, 0.04], [cx - s / 2, cz, 0.04, s + 0.04], [cx + s / 2, cz, 0.04, s + 0.04]]) glow(a, b, w, d, 0, 0.008, k); };
 
     // ---------- Each kind of room ----------
@@ -233,6 +264,25 @@ export function buildShip(THREE, scene, kit) {
         }
         glow(r.x + r.w / 2, r.z + 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
         glow(r.x + r.w / 2, r.z + r.d - 0.34, r.w - 0.6, 0.04, 0.004, 0.012, RS);
+        // A status panel in every other bay between the posts, on whichever wall is clear of a door's pockets (the walls
+        // taken in turn where both are), and not in the bay across from the lift's doors, kept for a deck plate (the next
+        // bay toward the bow if a door takes that one).
+        const bays = [], pockets = (z, a, b) => doors.some(d => d.o === 'h' && d.z === z && b > d.x - 1 && a < d.x + DOOR + 1);
+        for (let c = r.x + 4; c + 0.6 < r.x + r.w - 0.3; c += 4) bays.push(c);
+        const lift = doors.find(d => d.o === 'h' && rooms[d.room].type === 'lift' && (d.z === r.z || d.z === r.z + r.d));
+        let plate = null;
+        if (lift) {
+          const z = lift.z === r.z ? r.z + r.d : r.z;
+          for (let c = r.x + 4 + 4 * Math.floor((lift.x + DOOR / 2 - r.x - 2) / 4); c < r.x + r.w; c += 4) if (!pockets(z, c - 2, c + 2)) { plate = [c, z]; break; }
+        }
+        let first = r.z, last = -2; // the wall tried first, and the last bay given a panel
+        bays.forEach((c, k) => {
+          if (k === last + 1) return;
+          const z = [first, 2 * r.z + r.d - first].find(z => !pockets(z, c - 0.65, c + 0.65) && !(plate && plate[0] === c && plate[1] === z));
+          if (z === undefined) return;
+          statusPanel(c, z, z === r.z ? 1 : -1);
+          last = k; first = 2 * r.z + r.d - z;
+        });
       },
       bridge(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, cz = z0 + r.d / 2;
@@ -378,7 +428,8 @@ export function buildShip(THREE, scene, kit) {
           const c = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), LM('#3f7f3a')), tx, 2, tz);
           c.rotation.y = rnd() * 3;
         }
-        cb(cx, z0 + 4.5, 2.6, 2, 0, 0.28, '#5f6c70'); glow(cx, z0 + 4.5, 2.3, 1.7, 0.28, 0.29, '#2f7fa8'); cb(cx, z0 + 6.4, 2.2, 0.45, 0, 0.45, '#8a6a48');
+        cb(cx, z0 + 4.5, 2.6, 2, 0, 0.28, '#5f6c70'); cb(cx, z0 + 6.4, 2.2, 0.45, 0, 0.45, '#8a6a48');
+        plane(cx, 0.285, z0 + 4.5, 2.3, 1.7, 'S', POND, Math.PI / 2); // the pond, which shimmers
       },
       mess(r) {
         const x0 = r.x, z0 = r.z;
@@ -390,9 +441,17 @@ export function buildShip(THREE, scene, kit) {
       eng(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, cz = z0 + r.d / 2;
         cyl(cx, cz, 1.2, 0, 0.3, '#2a3038', 0); cyl(cx, cz, 1.2, H - 0.3, H, '#2a3038', 0);
-        add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, H - 0.6, 16), BM('#e6f4ff')), cx, H / 2, cz);
-        add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, H - 0.6, 32, 1, true), new THREE.MeshBasicMaterial({ map: kit.plasma, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), cx, H / 2, cz);
-        add(new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, H - 0.6, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#86d8ff', transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide })), cx, H / 2, cz);
+        // The core pulses slowly: its column, its plasma and its glass brighten and dim together, by kit.pulse (0 at
+        // its dimmest, 1 at its brightest, in time with the engine room's throb). Held still, it glows at its brightest,
+        // as it did before it pulsed.
+        const column = new THREE.MeshBasicMaterial({ color: '#e6f4ff' }), white = column.color.clone();
+        const plasma = new THREE.MeshBasicMaterial({ map: kit.plasma, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const glass = new THREE.MeshBasicMaterial({ color: '#86d8ff', transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
+        add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, H - 0.6, 16), column), cx, H / 2, cz);
+        add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, H - 0.6, 32, 1, true), plasma), cx, H / 2, cz);
+        add(new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, H - 0.6, 32, 1, true), glass), cx, H / 2, cz);
+        motion.core = 1;
+        anims.push(() => { const k = motion.core = kit.pulse(); column.color.copy(white).multiplyScalar(0.62 + 0.38 * k); plasma.opacity = 0.45 + 0.55 * k; glass.opacity = 0.05 + 0.05 * k; });
         for (const y of [0.7, 1.5, 2.3]) { const t = add(new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.04, 8, 48), LM('#8a94a2')), cx, y, cz); t.rotation.x = Math.PI / 2; }
         const rail = add(new THREE.Mesh(new THREE.TorusGeometry(2, 0.04, 8, 64), LM('#c9a35a')), cx, 1, cz);
         rail.rotation.x = Math.PI / 2;
@@ -526,7 +585,14 @@ export function buildShip(THREE, scene, kit) {
       F[r.type]?.(r);
     }
     grp.add(A.mesh(MAT), E.mesh(GLOW), G.mesh(GLASS));
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights };
+    if (SP.p.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(SP.p, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(SP.uv, 2));
+      g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
+      grp.add(new THREE.Mesh(g, STATUS));
+    }
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status };
   });
-  return { decks, anims };
+  return { decks, anims, motion };
 }

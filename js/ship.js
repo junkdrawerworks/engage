@@ -23,6 +23,10 @@ const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000, PLANET_D = 1500; /
 // steps against the walls whatever the frame, a hidden tab draws no frames, and leaving the window lets go of the keys.
 const MAX_DT = 0.1;
 const KEY = 'engage.ship', BRIDGE = 'engage.v1';
+// The warp core's slow pulse: 0 at its dimmest and 1 at its brightest, CORE_PERIOD s from one brightest to the next, by
+// the page's clock (ms, performance.now), so the engine room's throb (the sound below) swells with it.
+const CORE_PERIOD = 2.4;
+const corePulse = (ms = performance.now()) => 0.5 - 0.5 * Math.cos(2 * Math.PI * (ms / 1000) / CORE_PERIOD);
 const coarse = matchMedia('(pointer: coarse)').matches;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 if (coarse) document.documentElement.classList.add('coarse');
@@ -382,7 +386,7 @@ scene.add(sunLight);
 const lamp = new THREE.PointLight('#fff1dc', LAMP.intensity, 14, 1.6);
 scene.add(lamp);
 
-const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma });
+const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma, pulse: () => corePulse() });
 // Where each screen is (its deck, and its meshes), so only the moving ones in view on the deck you're on are redrawn as
 // they move.
 {
@@ -1338,8 +1342,8 @@ function loop(now) {
   bobAmp = still.matches ? 0 : Math.max(0, Math.min(1, bobAmp + (walked ? dt : -dt) / 0.15));
   updateHere();
   moveDoors(dt, P.x - x0, P.z - z0);
-  // With Reduce motion everything aboard holds still: the hologram, the warp core's plasma, the pads, the planet below
-  // and the moving screens (drawn once, at a moment's values).
+  // With Reduce motion everything aboard holds still: the hologram, the warp core's pulse and plasma, the pond, the
+  // corridors' status lights, the pads, the planet below and the moving screens (drawn once, at a moment's values).
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
   showPrompt(inMove ? null : nearStation()); // the new spot's console comes up as the move ends
@@ -1453,6 +1457,10 @@ window.shipDecks = {
     return sum / (d.length / 4) / 3;
   },
   get animRuns() { return animRuns; }, // frames in which the things that move aboard moved
+  // The things that move aboard as they are drawn now: the warp core's pulse (0 dimmest, 1 brightest), and the time the
+  // pond's shimmer and the corridors' status lights are at (s).
+  get motion() { return { ...ship.motion }; },
+  status: d => ship.decks[d ?? P.d].status.map(s => ({ ...s })), // each status panel on a deck's spine: x, z, the way it faces
   // What three.js holds on the graphics card: geometries, textures and shader programs.
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
 };
