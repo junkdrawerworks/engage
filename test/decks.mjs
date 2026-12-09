@@ -1789,6 +1789,17 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => shipDecks.walk(1.5, 'KeyW'));
   const d = await p.evaluate(() => Math.hypot(shipDecks.state.x - 7.6, shipDecks.state.z - 20.15));
   assert.ok(d < 0.32 + 0.3 + 0.02, `walking at the telescope she stopped ${d.toFixed(2)} m from it`);
+  // Walked at the ready room's plant along the couch at a slow frame rate (steps of a tenth of a second), she isn't left
+  // stuck between its round pot, the couch's end and the bridge's wall: some way she walks off again.
+  const off = await p.evaluate(() => {
+    const sx = 35.5 + Math.cos(165 * Math.PI / 180) * 1.264, sz = 5.5 + Math.sin(165 * Math.PI / 180) * 1.264;
+    shipDecks.place(0, sx, sz, Math.atan2(-(35.5 - sx), -(5.5 - sz)));
+    shipDecks.walk(9, 'KeyW', 0.1);
+    const at = shipDecks.state, gone = [];
+    for (let k = 0; k < 8; k++) { shipDecks.place(0, at.x, at.z, k * Math.PI / 4); shipDecks.walk(0.5, 'KeyW'); gone.push(Math.hypot(shipDecks.state.x - at.x, shipDecks.state.z - at.z)); }
+    return { at: [+at.x.toFixed(2), +at.z.toFixed(2)], most: +Math.max(...gone).toFixed(2) };
+  });
+  assert.ok(off.most > 0.5, `walked at the ready room’s plant along its couch, she was stuck at ${off.at}`);
   await c.close();
 }
 

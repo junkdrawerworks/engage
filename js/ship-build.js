@@ -404,7 +404,9 @@ export function buildShip(THREE, scene, kit) {
         scr(cx, 1.03, z0 + 2.3, 0.9, 0.5, 'N', 'sys', 0.2);
         padd(cx - 0.65, z0 + 1.85, 0.76); padd(cx + 0.72, z0 + 1.8, 0.76, 'x');
         chair(cx, z0 + 1.15, 'S', '#5a3a2e'); chair(cx - 0.7, z0 + 3.15, 'N', '#6d6457'); chair(cx + 0.7, z0 + 3.15, 'N', '#6d6457');
-        couch(x0 + r.w - 0.85, z0 + 1.2, x0 + r.w - 0.05, z0 + 4.3, 'W', '#5c6a7a');
+        // The couch's end stands more than her width clear of the plant's round pot in the corner: in the 0.44 m gap there
+        // was, the pot pushing her one way and the couch's end the other held her fast against the wall.
+        couch(x0 + r.w - 0.85, z0 + 1.45, x0 + r.w - 0.05, z0 + 4.3, 'W', '#5c6a7a');
         link(scr(x0 + r.w - 0.04, 1.8, z0 + 2.75, 2.4, 1.2, 'W', 'log'), x0 + r.w - 0.04, z0 + 2.75, 2.4, 'W', 'log', 1.8, 'log');
         shelf(x0 + 0.05, z0 + 0.8, x0 + 0.45, z0 + 3.2, 2.1);
         station(x0 + 0.42, z0 + 4.4, 1.4, 'E', 'longway');

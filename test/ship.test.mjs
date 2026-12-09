@@ -254,6 +254,33 @@ test('round things stop you as round', async () => {
   assert.match(planSVG(dk, { fur: cols }), /a2\.05 2\.05 0 1 0 4\.1 0/);
 });
 
+// Walking into a round thing never leaves her stuck. Round, the ready room's plant pushed her out along its radius,
+// toward the bridge's wall, where the couch's end beside it pushed her back: running (or walking at a slow frame rate)
+// along the couch, she came to the one spot in the 0.44 m gap between them where those pushes and the wall's undo every
+// step, and no key moved her again. From every clear spot within 1.6 m of every round thing's edge, she walks 2 m 24
+// ways as step() in js/ship.js does (steps of up to 0.12 m, each pushed out of the walls and the furniture and undone if
+// it would leave the hull), in the steps a run or a slow frame makes; then a few short steps some way take her off.
+test('walking into a round thing never leaves her stuck', async () => {
+  const ship = await built(), RAD = 0.3, G = 0.2, stuck = [];
+  for (const dk of PLAN) {
+    const { segs, cols } = ship.decks[dk.di];
+    const sub = (p, dx, dz) => { const ox = p.x, oz = p.z; p.x += dx; p.z += dz; pushOut(p, segs, cols, RAD); if (dk.cell(Math.floor(p.x), Math.floor(p.z)) < 0) { p.x = ox; p.z = oz; } };
+    const free = p => Array.from({ length: 16 }, (_, k) => k * Math.PI / 8).some(a => { const q = { ...p }; for (let i = 0; i < 4; i++) sub(q, Math.cos(a) * 0.053, Math.sin(a) * 0.053); return Math.hypot(q.x - p.x, q.z - p.z) > 0.05; });
+    for (const c of cols.filter(c => c.length > 4)) {
+      const cx = (c[0] + c[2]) / 2, cz = (c[1] + c[3]) / 2, R = c[4] + RAD + 1.6;
+      for (let x = cx - R; x <= cx + R; x += G) for (let z = cz - R; z <= cz + R; z += G) {
+        if (Math.hypot(x - cx, z - cz) > R || dk.cell(Math.floor(x), Math.floor(z)) < 0 || clearance(x, z, segs, cols) < RAD) continue;
+        for (const st of [0.09, 0.1067, 0.12]) for (let k = 0; k < 24; k++) {
+          const a = k * Math.PI / 12, p = { x, z };
+          for (let i = 0; i < Math.ceil(2 / st); i++) sub(p, Math.cos(a) * st, Math.sin(a) * st);
+          if (!free(p) && stuck.length < 5) stuck.push(`deck ${dk.di + 1}, ${dk.rooms[dk.cell(Math.floor(p.x), Math.floor(p.z))].name}: walking ${k * 15} degrees from ${x.toFixed(1)}, ${z.toFixed(1)} left her stuck at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(stuck, []);
+});
+
 // The captain's chair and the lounge's couches are seats: offered from behind or beside them as well as in front,
 // within 0.9 m of the box each stands in and looked at; she sits in the chair's middle, along a couch where she came to
 // it, facing the way it faces, and stands up 0.9 m behind it, clear of it.
