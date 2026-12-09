@@ -1581,6 +1581,52 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await uc.close();
 }
 
+// With the sound on, what plays is heard (each sound says its name to a listening test once it has played; how it
+// sounds can't be checked here): the first key pressed, a walk, starts the hum; walking up to a door plays its whoosh
+// as it opens; and E at a console blips as its room opens (read from the page as it is left). Then Back from the room,
+// the way people come back: the decks as she left them, at the console with its prompt up, no key held, walking at a
+// press and drawing, the room's way back to the decks forgotten, and the sound not left suspended.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(() => {
+    if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: true } }));
+    window.engageHeard = [];
+    addEventListener('pagehide', () => { try { sessionStorage.setItem('heard', JSON.stringify(window.engageHeard)); } catch { /* not kept */ } });
+  });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(0, 32, 13.6, 0)); // the command spine, facing the ready room's door
+  await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => engageHeard.slice()), [], 'a sound played before anything was pressed');
+  await p.keyboard.down('KeyW');
+  await p.waitForFunction(() => engageHeard.includes('door'), null, { timeout: 5000 }).catch(() => {});
+  await p.keyboard.up('KeyW');
+  const walked = await p.evaluate(() => engageHeard.slice());
+  assert.ok(walked[0] === 'hum' && walked.includes('door'), `walking to a door with the sound on played ${JSON.stringify(walked)}, not the hum and then the door`);
+  const eng = await p.evaluate(() => shipDecks.stations(2).find(s => s.id === 'engineering'));
+  await p.evaluate(s => shipDecks.place(2, s.x, s.z + 1.2, 0), eng);
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 });
+  await p.locator('#view').focus();
+  await Promise.all([p.waitForURL(/engineering\.html$/), p.keyboard.press('e')]);
+  await p.waitForFunction(() => window.engineering, null, { timeout: 15000 });
+  assert.ok(await p.evaluate(() => JSON.parse(sessionStorage.getItem('heard') || '[]').includes('blip')), 'E at a console played no blip as its room opened');
+  await p.waitForTimeout(400);
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(() => assert.fail(`Back from main engineering reached ${p.url()}`));
+  await p.waitForFunction(() => shipDecks.near === 'engineering', null, { timeout: 5000 }).catch(() => assert.fail('Back from main engineering didn’t find her at its console'));
+  const back = await p.evaluate(() => ({ room: shipDecks.room?.name, prompt: !document.getElementById('prompt').hidden, from: sessionStorage.getItem('engage.from'), sound: shipDecks.sound.context }));
+  assert.deepEqual({ ...back, sound: back.sound === 'suspended' ? 'suspended' : 'fine' }, { room: 'Main engineering', prompt: true, from: null, sound: 'fine' }, `back from main engineering by Back: ${JSON.stringify(back)}`);
+  const still0 = await p.evaluate(() => [shipDecks.state.x, shipDecks.state.z, shipDecks.animRuns]);
+  await p.waitForTimeout(500);
+  const still1 = await p.evaluate(() => [shipDecks.state.x, shipDecks.state.z, shipDecks.animRuns]);
+  assert.ok(still1[0] === still0[0] && still1[1] === still0[1] && still1[2] > still0[2], `back by Back she moved by herself, or nothing aboard moved: ${JSON.stringify([still0, still1])}`);
+  await p.locator('#view').focus();
+  await p.keyboard.down('KeyS'); await p.waitForTimeout(400); await p.keyboard.up('KeyS');
+  assert.ok(await p.evaluate(z => shipDecks.state.z > z + 0.3, still1[1]), 'back by Back, S didn’t walk her');
+  await c.close();
+}
+
 // The hum rendered as each room's voice sounds (only what the page plays can be checked here, not how it sounds): the
 // ship's carries above 300 Hz, where a phone's or a laptop's speaker plays (99% of it was below), about as loud as it
 // was; the bridge's brighter, the cabins' quieter and main engineering's louder, with its throb.
@@ -2538,6 +2584,50 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await gc.close();
 }
 
+// Files that fail to load (a dropped connection, a blocked request). A module the decks are built from: the loading line
+// says they couldn't be built, rather than charting the stars for ever. The module for Engage's day: the decks work, and
+// the mess hall's board opens the helm in place of the day's order. The Milky Way's picture: the sky has its stars, its
+// sun and the planet below without it. A font: the screens are drawn in the next one along.
+{
+  const run = async (file, then) => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await c.addInitScript(SEED);
+    const p = await c.newPage(), errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(m.text())) errors.push(m.text()); });
+    await p.route(`**/${file}`, r => r.abort('failed'));
+    await p.goto(base + 'ship.html');
+    await then(p);
+    assert.deepEqual(errors, [], `errors with ${file} failing to load`);
+    await c.close();
+  };
+  await run('js/ship-build.js', async p => {
+    await p.waitForFunction(() => document.getElementById('loading').textContent === 'The decks couldn’t be built in this browser. Try reloading.', null, { timeout: 15000 })
+      .catch(async () => assert.fail(`with js/ship-build.js failing, the loading line says "${await p.locator('#loading').innerText()}"`));
+    assert.equal(await p.locator('#loading').isVisible(), true);
+  });
+  await run('js/duty.js', async p => {
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await p.waitForTimeout(500);
+    assert.equal(await p.evaluate(() => shipDecks.day), null);
+    await p.evaluate(() => shipDecks.place(1, 32, 19.9, Math.PI / 2)); // in the mess hall, facing its board
+    await p.waitForFunction(() => shipDecks.near === 'orders', null, { timeout: 5000 });
+    assert.deepEqual(await p.evaluate(() => ['prompt-line', 'prompt-go'].map(id => document.getElementById(id).textContent).concat(document.getElementById('prompt-go').getAttribute('href'))), ['Starfleet’s order of the day.', 'Take the helm', './']);
+    await p.evaluate(() => shipDecks.walk(1, 'KeyS'));
+    assert.ok(await p.evaluate(() => shipDecks.state.x > 32.5), 'without the day’s module, she can’t walk');
+  });
+  await run('img/milkyway.png', async p => {
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await p.waitForFunction(() => shipDecks.planetShown, null, { timeout: 30000 }).catch(() => assert.fail('without the Milky Way’s picture, the planet below never came'));
+    assert.deepEqual(await p.evaluate(() => [shipDecks.milkyWay, shipDecks.skies > 0, shipDecks.suns, document.getElementById('loading').hidden]), [null, true, ['Sol'], true]);
+  });
+  await run('fonts/chakra-petch-600.woff2', async p => {
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready);
+    assert.ok(await p.evaluate(() => shipDecks.stationLight('engineering') > 10), 'without its font, a console’s screen is blank');
+  });
+}
+
 // Opened first, straight from a link, the decks keep Engage's offline copy: with no network and the server down, they
 // open from it and build the ship. (The other checks keep the service worker out, so the copy isn't filled each time.)
 {
@@ -2551,8 +2641,31 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await until(() => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active), 30000, 'the offline copy was never filled');
   down = true;
   await oc.setOffline(true);
+  // Offline, every file the decks ask for comes from the copy: nothing fails, and nothing comes from anywhere else.
+  const asked = [];
+  p.on('requestfailed', r => asked.push({ url: r.url(), failed: r.failure()?.errorText }));
+  p.on('response', r => asked.push({ url: r.url(), status: r.status(), copy: r.fromServiceWorker() }));
   await p.goto(base + 'ship.html').catch(() => {});
   await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(() => assert.fail('the decks did not open offline'));
+  // All of them: the stars and the planet below on them, the Milky Way, and Engage's fonts on the screens.
+  await p.waitForFunction(() => shipDecks.planetShown && shipDecks.milkyWay, null, { timeout: 60000 }).catch(() => assert.fail('offline, the planet below or the Milky Way never came'));
+  await p.evaluate(() => document.fonts.ready);
+  assert.deepEqual(await p.evaluate(() => [document.fonts.check('600 20px "Chakra Petch"'), document.fonts.check('16px "IBM Plex Sans"')]), [true, true], 'offline, the decks’ fonts didn’t come from the copy');
+  // A link with something after a "?" (as a message app adds) opens offline too.
+  await p.goto(base + 'ship.html?fbclid=x').catch(() => {});
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 }).catch(() => assert.fail('the decks with ?fbclid=x did not open offline'));
+  // A console's room opens offline, at where she is (the system view, at Sol and Earth), and Back comes back to her there.
+  const sys = await p.evaluate(() => shipDecks.stations(0).find(s => s.id === 'system'));
+  await p.evaluate(s => shipDecks.place(0, s.x, s.z + 1.2, 0), sys);
+  await p.waitForFunction(() => shipDecks.near === 'system', null, { timeout: 5000 });
+  await p.locator('#view').focus();
+  await Promise.all([p.waitForURL(/system\.html/, { timeout: 10000 }), p.keyboard.press('e')]).catch(() => assert.fail('offline, E at the system view’s console didn’t open it'));
+  await p.waitForFunction(() => window.systemView, null, { timeout: 30000 }).catch(() => assert.fail('the system view didn’t open offline'));
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready && shipDecks.near === 'system', null, { timeout: 30000 }).catch(() => assert.fail('offline, Back from the system view didn’t find her at its console'));
+  const bad = asked.filter(a => a.failed || a.status !== 200 || !a.copy);
+  assert.deepEqual(bad, [], 'offline, a file the decks asked for didn’t come from the copy');
+  assert.ok(asked.length > 30, `offline, only ${asked.length} files were asked for`);
   await oc.setOffline(false);
   down = false;
   await oc.close();
