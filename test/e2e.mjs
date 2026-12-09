@@ -7736,10 +7736,24 @@ release = false;
   // Out of sight a long-haul flight's hum stops, and back in sight it comes back for the rest of the cruise; and it
   // lands on time with no frames drawn, as a tab out of sight draws none.
   await p.evaluate(() => localStorage.setItem('engage.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('engage.prefs') || '{}'), sound: true })));
+  // The sounds' noise, and each source of sound started and how many are still going.
+  await lc.addInitScript(() => {
+    const A = window.AudioContext, heard = window.engageSources = { noise: [], going: 0 };
+    const buffer = A.prototype.createBuffer;
+    A.prototype.createBuffer = function (ch, len, rate) { heard.noise.push(len / rate); return buffer.call(this, ch, len, rate); };
+    for (const m of ['createOscillator', 'createBufferSource']) {
+      const make = A.prototype[m];
+      A.prototype[m] = function () { const n = make.call(this); heard.going++; n.addEventListener('ended', () => heard.going--); return n; };
+    }
+  });
   await bridge();
   await p.evaluate(() => { engage.closeSheets(); engage.speed(10); window.engageHeard = []; });
   await engageTo(p, 'Vega');
   await wait(p, () => engage.trip?.phase === 'cruise' && engage.humming, 'no hum at warp');
+  // Nineteen seconds of hum (three minutes, sped up ten times) is ten seconds of noise over and over, not one buffer as
+  // long as the flight: at its own pace that was 35 MB for Vega, filled as she went to warp.
+  const longest = Math.max(...await p.evaluate(() => window.engageSources.noise));
+  assert.ok(longest <= 10, `a noise buffer of ${longest.toFixed(1)} s`);
   const hide = h => p.evaluate(h => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
@@ -7755,6 +7769,8 @@ release = false;
   await wait(p, () => !engage.trip, 'out of sight, the flight never landed', 40000);
   const there = await saved();
   assert.deepEqual([there.at, there.log[0].id, await p.evaluate(() => engage.humming)], [VEGA, lands.t0 + lands.ms, false]);
+  // Hidden and shown, picked up again, and landed: every sound it started has stopped.
+  await wait(p, () => window.engageSources.going === 0, 'sounds were left going after the flight', 5000);
   await lc.close();
 }
 

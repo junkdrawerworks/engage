@@ -12,12 +12,17 @@ function ensure() {
   return ctx;
 }
 
+// White noise for `seconds`. Past 16 seconds, longer than any quick flight's hum needs (a long-haul flight's runs for
+// minutes), ten seconds of it loop: a buffer minutes long is tens of megabytes, filled sample by sample as she goes to
+// warp.
 function noise(seconds) {
-  const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+  const loop = seconds > 16;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * (loop ? 10 : seconds), ctx.sampleRate);
   const d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const src = ctx.createBufferSource();
   src.buffer = buf;
+  src.loop = loop;
   return src;
 }
 
