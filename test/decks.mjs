@@ -75,6 +75,15 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     assert.ok(off > 0.9 && off < 1.1, `${at} has a picture ${s.picture.map(Math.round).join(' x ')}`);
     assert.ok(s.canvas[1] >= 256 && s.canvas[0] <= 2048, `${at} is drawn in a canvas ${s.canvas.join(' x ')}`);
   }
+  // The ceiling lights are fittings, each panel in a rim 4 cm wide or more (they were flat squares, and on the dark
+  // ceilings read as holes cut in them), its colour softened toward a dark ceiling's; the bridge has a ring of strip
+  // lights round the command area and no grid of squares, and the arboretum six framed skylights where it had one slab.
+  const fittings = await p.evaluate(() => [0, 1, 2].flatMap(d => shipDecks.lights(d)));
+  assert.ok(fittings.length > 60 && fittings.every(l => l.rim >= 0.04), `a ceiling light without its rim: ${JSON.stringify(fittings.find(l => !(l.rim >= 0.04)))}`);
+  assert.deepEqual(fittings.filter(l => l.room === 'Bridge').map(l => l.kind), ['ring'], 'the bridge’s ceiling isn’t lit by a ring round the command area');
+  assert.deepEqual(fittings.filter(l => l.room === 'Arboretum').map(l => l.kind), Array(6).fill('skylight'), 'the arboretum hasn’t six skylights');
+  const comms = fittings.filter(l => l.room === 'Communications');
+  assert.ok(comms.length && comms.every(l => l.color !== '#d8ecff'), 'communications’ dark ceiling has its lights at full white');
   // A first visit starts on the bridge at Earth, behind the captain's chair facing the bow, the helm listed beside it.
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');
@@ -85,6 +94,13 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => shipDecks.jump(0, 1));
   await p.waitForFunction(() => shipDecks.state.pitch === 0, null, { timeout: 5000 });
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z, s.yaw]; }), [0, 37.4, 13.3, firstVisit.yaw], 'the bridge from the plans lands somewhere a first visit doesn’t');
+  // The lamp that rides with her is a metre over her head at a quarter strength, looking ahead or down: at her eye, at
+  // half strength, it lit whatever wall she faced brightest in its middle, like a torch.
+  const lampAt = pitch => p.evaluate(pitch => {
+    shipDecks.place(1, 6.5, 8.6, -Math.PI / 2, pitch); // crew cabin A, facing its wall
+    return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(shipDecks.lamp))));
+  }, pitch);
+  for (const pitch of [0, -1.2]) assert.deepEqual(await lampAt(pitch), { x: 0, y: 1, z: 0, intensity: 0.25 }, `looking at pitch ${pitch}, the lamp isn’t over her head`);
   // The note under the view says what the keys do (the arrows beside W and S turn her; they don't step aside).
   assert.match(await p.locator('#walk-note').innerText(), /^W A S D walk, Shift runs and ← → turn\. Click the view to look with the mouse; Esc frees it\. At a console showing a room, E opens it\.$/);
   // Every arrival stands clear of the furniture by a body's width (0.3 m): a first visit's, and each room's from the

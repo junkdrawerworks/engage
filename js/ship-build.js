@@ -477,22 +477,56 @@ export function buildShip(THREE, scene, kit) {
       const sign = add(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.375), kit.sign(room.no, room.name)), cx + (v ? dr.side * 0.03 : 0), H - 0.36, cz + (v ? 0 : dr.side * 0.03));
       sign.rotation.y = v ? (dr.side < 0 ? -Math.PI / 2 : Math.PI / 2) : (dr.side < 0 ? Math.PI : 0);
     }
-    // Lights, then each room's furniture.
+    // Lights, then each room's furniture. Each ceiling light is a fitting: its panel 1 cm under the ceiling in a rim 4 cm
+    // wide and 4.5 cm deep, a shade of the ceiling's own colour darker, so it reads as a light and not as a hole cut in
+    // the ceiling. On a dark ceiling (the bridge's, communications', astrometrics', main engineering's and the
+    // transporter room's) the panel's colour is softened a fifth of the way toward the ceiling's. The bridge has a ring
+    // of strip lights round the command area in place of a grid of squares, and the arboretum six framed skylights in a
+    // warmer light in place of one slab. Each fitting is kept for a test (`lights`).
+    const lights = [];
     for (const r of rooms) {
-      const t = T[r.type], L = col(t.l), y = Y + H - 0.03;
+      const t = T[r.type], cc = col(t.c), dark = cc.r * 0.2126 + cc.g * 0.7152 + cc.b * 0.0722 < 0.35;
+      const L = col(t.l).lerp(cc, dark ? 0.2 : 0), rimK = cc.clone().multiplyScalar(0.55), y = Y + H - 0.01, yb = Y + H - 0.045;
       RS = t.s;
-      const pan = (x0, z0, x1, z1) => E.q([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], L);
-      if (r.type === 'corr') pan(r.x + 0.6, r.z + r.d / 2 - 0.2, r.x + r.w - 0.6, r.z + r.d / 2 + 0.2);
-      else if (r.type === 'arbor') pan(r.x + 1.5, r.z + 1.5, r.x + r.w - 1.5, r.z + r.d - 1.5);
-      else if (r.type === 'astro') { pan(r.x + 0.3, r.z + 0.3, r.x + r.w - 0.3, r.z + 0.42); pan(r.x + 0.3, r.z + r.d - 0.42, r.x + r.w - 0.3, r.z + r.d - 0.3); }
-      else {
+      const down = [0, -1, 0];
+      // A panel from (x0, z0) to (x1, z1) in its rim (`rw` wide, 4 cm unless said).
+      const pan = (x0, z0, x1, z1, k = L, kind = 'panel', rw = 0.04) => {
+        E.q([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], down, k);
+        A.box(x0 - rw, yb, z0 - rw, x1 + rw, Y + H, z0, rimK); A.box(x0 - rw, yb, z1, x1 + rw, Y + H, z1 + rw, rimK);
+        A.box(x0 - rw, yb, z0, x0, Y + H, z1, rimK); A.box(x1, yb, z0, x1 + rw, Y + H, z1, rimK);
+        lights.push({ room: r.i, kind, rim: rw, color: `#${k.getHexString()}`, at: [x0, z0, x1, z1] });
+      };
+      if (r.type === 'corr') pan(r.x + 0.6, r.z + r.d / 2 - 0.2, r.x + r.w - 0.6, r.z + r.d / 2 + 0.2, L, 'strip');
+      else if (r.type === 'arbor') {
+        // Six skylights, three by two, over the beds and the pond: 0.2 m mullions between them and a frame round them,
+        // where the room had one 9 x 5 m slab of cream.
+        const x0 = r.x + 1.5, z0 = r.z + 1.5, x1 = r.x + r.w - 1.5, z1 = r.z + r.d - 1.5, m = 0.2, sw = (x1 - x0 - 2 * m) / 3, sd = (z1 - z0 - m) / 2;
+        const warm = L.clone().lerp(col('#ffd98a'), 0.3);
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) pan(x0 + i * (sw + m), z0 + j * (sd + m), x0 + i * (sw + m) + sw, z0 + j * (sd + m) + sd, warm, 'skylight', m / 2);
+      } else if (r.type === 'astro') { pan(r.x + 0.3, r.z + 0.3, r.x + r.w - 0.3, r.z + 0.42, L, 'strip'); pan(r.x + 0.3, r.z + r.d - 0.42, r.x + r.w - 0.3, r.z + r.d - 0.3, L, 'strip'); }
+      else if (r.type === 'bridge') {
+        // A ring of strip lights over the command area's disc (2.4 m across its middle, 0.7 m aft of the room's), in a
+        // channel 4 cm wide either side of it, in 48 straight pieces.
+        const cx = r.x + r.w / 2 - 0.7, cz = r.z + r.d / 2, r0 = 2.52, r1 = 2.66, N = 48;
+        const at = (rr, a, h) => [cx + rr * Math.cos(a), h, cz + rr * Math.sin(a)];
+        for (let k = 0; k < N; k++) {
+          const a = k * 2 * Math.PI / N, b = (k + 1) * 2 * Math.PI / N;
+          E.q(at(r0, a, y), at(r1, a, y), at(r1, b, y), at(r0, b, y), down, L);
+          for (const [ra, rb] of [[r0 - 0.04, r0], [r1, r1 + 0.04]]) {
+            A.q(at(ra, a, yb), at(rb, a, yb), at(rb, b, yb), at(ra, b, yb), down, rimK); // the channel's lips
+            const wall = ra < r0 ? rb : ra, nm = ra < r0 ? 1 : -1, n = [nm * Math.cos((a + b) / 2), 0, nm * Math.sin((a + b) / 2)];
+            A.q(at(wall, a, yb), at(wall, b, yb), at(wall, b, Y + H), at(wall, a, Y + H), n, rimK); // and its sides
+          }
+        }
+        lights.push({ room: r.i, kind: 'ring', rim: 0.04, color: `#${L.getHexString()}`, at: [cx, cz, r0, r1] });
+      } else {
         const nx = Math.max(1, Math.round(r.w / 3)), nz = Math.max(1, Math.round(r.d / 3));
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const px = r.x + r.w * (i + 0.5) / nx, pz = r.z + r.d * (j + 0.5) / nz; pan(px - 0.4, pz - 0.4, px + 0.4, pz + 0.4); }
       }
       F[r.type]?.(r);
     }
     grp.add(A.mesh(MAT), E.mesh(GLOW), G.mesh(GLASS));
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights };
   });
   return { decks, anims };
 }

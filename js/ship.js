@@ -372,11 +372,15 @@ scene.background = new THREE.Color('#020409');
 const cam = new THREE.PerspectiveCamera(72, 1, 0.05, 9000);
 cam.rotation.order = 'YXZ';
 scene.add(cam);
-scene.add(new THREE.HemisphereLight('#eef3ff', '#4d525a', 0.55), new THREE.AmbientLight('#ffffff', 0.2));
+// The rooms are lit from above and all round, and by a lamp that rides a metre over her head at a quarter strength: a
+// lamp at her eye, at half strength, lit whatever wall she faced brightest in its middle, like a torch. The light from
+// above was raised to make up for it.
+const LAMP = { above: 1, intensity: 0.25 };
+scene.add(new THREE.HemisphereLight('#eef3ff', '#4d525a', 0.7), new THREE.AmbientLight('#ffffff', 0.2));
 const sunLight = new THREE.DirectionalLight('#fff4e6', 0.25);
 scene.add(sunLight);
-const lamp = new THREE.PointLight('#fff1dc', 0.5, 14, 1.6);
-cam.add(lamp);
+const lamp = new THREE.PointLight('#fff1dc', LAMP.intensity, 14, 1.6);
+scene.add(lamp);
 
 const ship = buildShip(THREE, scene, { screen: screenMat, station: stationMat, sign: signMat, dot, plasma });
 // Where each screen is (its deck, and its meshes), so only the moving ones in view on the deck you're on are redrawn as
@@ -1273,10 +1277,12 @@ let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr
 // The moment the moving screens are drawn at: now, or with Reduce motion a fixed one, so they still show their values.
 const screenT = () => (still.matches ? 0 : t);
 still.addEventListener?.('change', () => { for (const s of SCR.values()) if (MOVING.has(s.kind)) redraw(s, screenT()); });
-// Her eye where she stands, bobbing a little as she walks.
+// Her eye where she stands, bobbing a little as she walks, and the lamp over her head (which doesn't bob, nor tip with
+// her look).
 function placeCam() {
   cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
   cam.rotation.set(P.pitch, P.yaw, 0);
+  lamp.position.set(P.x, -P.d * DECK_STEP + EYE + LAMP.above, P.z);
 }
 // The moving screens at time t, those in view on the deck you're on (all of them on it with `all`).
 const inView = new THREE.Frustum(), viewM = new THREE.Matrix4();
@@ -1371,7 +1377,12 @@ window.shipDecks = {
   get maxDt() { return MAX_DT; },
   get running() { return running(); }, // Shift held, or the pad pushed to its rim
   get eye() { return cam.position.y + P.d * DECK_STEP; }, // her eye's height above the deck, bob and all
+  // The lamp that rides with her: where it is from her eye (m: x and z along the deck, y up) and how strong it is.
+  get lamp() { return { x: +(lamp.position.x - cam.position.x).toFixed(3), y: +(lamp.position.y - (-P.d * DECK_STEP + EYE)).toFixed(3), z: +(lamp.position.z - cam.position.z).toFixed(3), intensity: lamp.intensity }; },
   furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]), // what she can't walk through: boxes [x0, z0, x1, z1]
+  // Each ceiling light on a deck: its room, what kind (panel, strip, ring or skylight), its rim's width (m), its colour,
+  // and where it is ([x0, z0, x1, z1], or a ring's [x, z, r0, r1]).
+  lights: d => ship.decks[d ?? P.d].lights.map(l => ({ ...l, room: PLAN[d ?? P.d].rooms[l.room].name })),
   get fov() { return 2 * halfWide() / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
   get planetShown() { return !!planetMesh; },
