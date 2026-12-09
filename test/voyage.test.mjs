@@ -3,7 +3,7 @@
 process.env.TZ = 'UTC'; // the day headings follow the calendar where the captain is: here, Greenwich
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VOYAGES, HAUL, arrivedAt, autopilotNext, flown, haulSeconds, landsAt, leftSaid, legLine, nextStop, routeLength, sameFlight, setOut, tidyFlight, tidyVoyage, voyageById } from '../js/voyages.js';
+import { VOYAGES, HAUL, arrivedAt, autopilotNext, flown, haulSeconds, landedNote, landsAt, leftSaid, legLine, nextStop, routeLength, sameFlight, setOut, tidyFlight, tidyVoyage, voyageById } from '../js/voyages.js';
 import { DESTINATIONS } from '../js/destinations.js';
 import { LONG_LOG, PAGE, byDay, byStar, clockTime, dayHeading, entryTime, matches, newest, timeline } from '../js/logbook.js';
 
@@ -622,6 +622,12 @@ test('the note of a long-haul flight is read back, or not at all', () => {
   assert.equal(tidyFlight({ ...f, t0: now + 864e5 }, 3, 100, now), null);
   assert.equal(tidyFlight({ ...f, t0: now + 1e15 }, 3, 100, now), null);
   assert.equal(tidyFlight({ ...f, t0: now + 60000 }, 3, 100, now).t0, now + 60000);
+  // Her time up with the bridge not opened since: the rooms that read where she is from the save go by the note.
+  assert.equal(landedNote({ at: 3, flight: f }, landsAt(f) - 1), null);
+  assert.deepEqual(landedNote({ at: 3, flight: f }, landsAt(f)), f);
+  assert.equal(landedNote({ at: 4, flight: f }, landsAt(f)), null);
+  assert.equal(landedNote(null), null);
+  assert.equal(landedNote({ at: 3 }), null);
   assert.ok(sameFlight(f, { ...f, bow: [0, 0] }));
   assert.ok(!sameFlight(f, { ...f, t0: f.t0 + 1 }));
   assert.ok(!sameFlight(f, null));

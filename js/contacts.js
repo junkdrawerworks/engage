@@ -2,6 +2,8 @@
 // first contact's record says were made at each star. First contact reads the bridge's save; the bridge's log and
 // tonight's sky read first contact's record. Nothing here writes to either: each room keeps only its own.
 
+import { landedNote, landsAt } from './voyages.js';
+
 export const CONTACT_KEY = 'engage.contact.v1';
 const BRIDGE_KEY = 'engage.v1';
 
@@ -12,13 +14,17 @@ const read = key => {
 // Where the ship is, from the bridge's save: { star, place, visit }. `star` is the catalogue index (0 is home, and so
 // is no save at all: the bridge starts in Earth orbit); `place` the star's name as the log wrote it, or '' at home or
 // when the log no longer has an entry for it; `visit` the id of the log entry for this stay, so a contact made here
-// is told on that entry and not on every visit to the same star.
-export function shipPlace(bridge) {
-  const at = bridge && typeof bridge === 'object' && Number.isInteger(bridge.at) && bridge.at >= 0 ? bridge.at : 0;
+// is told on that entry and not on every visit to the same star. A long-haul flight whose time is up, with the bridge
+// not opened since to write it (`now`, ms since 1970), has her at the star she was bound for: named as the log named it
+// on an earlier visit, and this stay is the entry the bridge will write, dated when she arrived.
+export function shipPlace(bridge, now = Date.now()) {
+  const landed = landedNote(bridge, now);
+  const at = landed ? landed.to : bridge && typeof bridge === 'object' && Number.isInteger(bridge.at) && bridge.at >= 0 ? bridge.at : 0;
   const log = Array.isArray(bridge?.log) ? bridge.log.filter(e => e && typeof e === 'object') : [];
   // The log keeps the newest entry first, and the newest entry for this star is this stay.
   const e = log.find(x => x.star === at);
   const place = at > 0 && typeof e?.title === 'string' && /^[^<>]{1,60}$/.test(e.title) ? e.title : '';
+  if (landed) return { star: at, place, visit: landsAt(landed) };
   return { star: at, place, visit: Number.isFinite(e?.id) && e === log[0] ? e.id : null };
 }
 export const readShipPlace = () => shipPlace(read(BRIDGE_KEY));

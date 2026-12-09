@@ -162,6 +162,13 @@ export function tidyFlight(f, at, count = Infinity, now = Date.now()) {
 export const sameFlight = (a, b) => !!(a && b && a.t0 === b.t0 && a.to === b.to && a.from === b.from);
 // When a flight arrives, ms since 1970: its log entry is dated then, whenever the bridge comes to write it.
 export const landsAt = f => f.t0 + f.ms;
+// The note of a long-haul flight in a bridge's save (`save`, engage.v1 as kept) whose time is up at `now` though the
+// bridge hasn't been opened since to write the arrival: she is at its `to`, not at the save's `at`. Null otherwise.
+// The rooms that read where she is from the save (first contact, tonight's sky, the system view) go by it.
+export function landedNote(save, now = Date.now()) {
+  const f = save && typeof save === 'object' ? tidyFlight(save.flight, save.at, Infinity, now) : null;
+  return f && now >= landsAt(f) ? f : null;
+}
 // How long a flight has still to go at `now`, as the bridge's readout and the decks say it: "3 min", rounded up, so the
 // last minute says 1 min.
 export const leftSaid = ms => `${Math.max(1, Math.ceil(ms / 60000))} min`;

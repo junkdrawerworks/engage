@@ -19,6 +19,7 @@ import { LIVE, share } from './share.js';
 import { PLACES } from './warp-scale.js';
 import { fileForHome, label as fileLabel } from './classes.js';
 import { linesForStar, readContacts } from './contacts.js';
+import { landedNote } from './voyages.js';
 import { nowLine, variableFor } from './variables.js';
 import { DEEP_SKY, KINDS, sightById, sightDir, sightSize, sightWidthLy, seenIn } from './deepsky.js';
 import { sound } from './audio.js';
@@ -93,10 +94,12 @@ function loadVisits() {
   }
   return seen;
 }
-// Where the bridge's save says the ship is holding: a star's index, or null when it's at home or there's no save.
+// Where the bridge's save says the ship is holding: a star's index, or null when it's at home or there's no save. A
+// long-haul flight whose time is up has her at the star she was bound for, the bridge opened since or not.
 function loadAt() {
-  let at = null;
-  try { at = JSON.parse(localStorage.getItem('engage.v1') || 'null')?.at; } catch { /* no save */ }
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('engage.v1') || 'null'); } catch { /* no save */ }
+  const at = landedNote(s)?.to ?? s?.at;
   return Number.isInteger(at) && at > 0 ? at : null;
 }
 function save() {

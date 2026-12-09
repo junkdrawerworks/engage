@@ -53,7 +53,7 @@ async function bundle(order, patch = (name, src) => src) {
 }
 const pageBody = page => page.slice(page.indexOf('<body') , page.indexOf('</body>')).replace(/^<body[^>]*>/, '').replace(/<script type="module" src="[^"]+"><\/script>/, '');
 
-const ORDER = ['physics', 'destinations', 'charts', 'moons', 'classes', 'quiz', 'ephemeris', 'astro', 'worlds', 'planet-art', 'audio', 'ships', 'lives', 'variables', 'log', 'search', 'computer', 'share', 'store', 'prefs', 'room', 'deepsky', 'catalog', 'sky', 'rooms', 'sheets', 'courses', 'contacts', 'logbook', 'archive', 'contact-sim', 'radio', 'longway', 'myship', 'shipyard-sim', 'voyage', 'duty', 'records', 'voyages', 'wake', 'cartography', 'neighbourhood', 'chart-view', 'app'];
+const ORDER = ['physics', 'destinations', 'charts', 'moons', 'classes', 'quiz', 'ephemeris', 'astro', 'worlds', 'planet-art', 'audio', 'ships', 'lives', 'variables', 'log', 'search', 'computer', 'share', 'store', 'prefs', 'room', 'deepsky', 'catalog', 'sky', 'rooms', 'sheets', 'courses', 'voyages', 'contacts', 'logbook', 'archive', 'contact-sim', 'radio', 'longway', 'myship', 'shipyard-sim', 'voyage', 'duty', 'records', 'wake', 'cartography', 'neighbourhood', 'chart-view', 'app'];
 const js = await bundle(ORDER, async (name, src) => {
   if (name !== 'app') return src;
   for (const [from, to] of [
@@ -174,7 +174,7 @@ console.log(`missions.html: ${(missionsOut.length / 1024).toFixed(0)} KB`);
 
 // Tonight's sky, as its own single file, with the stars inline. Links back to the bridge go to the live site.
 const tonightHtml = await read('tonight.html');
-const tonightJs = await bundle(['audio', 'physics', 'destinations', 'ephemeris', 'astro', 'charts', 'ships', 'lives', 'variables', 'log', 'deepsky', 'catalog', 'wake', 'store', 'prefs', 'room', 'sheets', 'share', 'myship', 'shipyard-sim', 'warp-scale', 'moons', 'classes', 'contacts', 'tonight'], liveBridge('tonight'));
+const tonightJs = await bundle(['audio', 'physics', 'destinations', 'ephemeris', 'astro', 'charts', 'ships', 'lives', 'variables', 'log', 'deepsky', 'catalog', 'wake', 'store', 'prefs', 'room', 'sheets', 'share', 'myship', 'shipyard-sim', 'warp-scale', 'moons', 'classes', 'voyages', 'contacts', 'tonight'], liveBridge('tonight'));
 const tonightOut = `<title>Tonight’s sky</title>
 <meta name="theme-color" content="#05070d">
 <style>
@@ -215,7 +215,7 @@ console.log(`xeno.html: ${(xenoOut.length / 1024).toFixed(0)} KB`);
 // First contact, as its own single file. Links back to the bridge go to the live site.
 const contactHtml = await read('contact.html');
 // Its link to the lab goes to the live site too.
-const contactJs = await bundle(['physics', 'audio', 'store', 'prefs', 'room', 'onscreen', 'share', 'switch', 'archive', 'contacts', 'myship', 'contact-sim', 'contact-art', 'contact'],
+const contactJs = await bundle(['physics', 'audio', 'store', 'prefs', 'room', 'onscreen', 'share', 'switch', 'archive', 'voyages', 'contacts', 'myship', 'contact-sim', 'contact-art', 'contact'],
   (name, src) => (name === 'contact' ? swap(src, "const LAB = 'xeno.html';", `const LAB = '${LIVE}xeno.html';`, 'js/contact.js') : src));
 const contactOut = `<title>First contact</title>
 <meta name="theme-color" content="#05070d">

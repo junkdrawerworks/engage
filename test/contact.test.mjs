@@ -424,6 +424,14 @@ test('the hail comes in where the bridge left the ship, and the log and tonightâ
   // A star the log no longer names (cleared) is somewhere, but the briefing can't say where.
   assert.deepEqual(shipPlace({ at: 12, log: [] }), { star: 12, place: '', visit: null });
   assert.equal(whereWords(shipPlace({ at: 12, log: [] })), '');
+  // A long-haul flight from Sol to Vega whose time is up, the bridge not opened since to write the arrival: she is at
+  // Vega (the decks have her there), named as the log named it last time, and this stay is the entry the bridge will
+  // write, dated when she arrived. Before then she is still Sol's (at warp from there); the hail came in at the star
+  // she left, and was filed there.
+  const flight = { from: 0, to: 12, t0: 1700000500000, ms: 175000, warp: 9, bow: [1, 0.2], offset: [0, 1e-6, -2e-6], yaw: 1, pitch: 0.1 };
+  assert.deepEqual(shipPlace({ at: 0, log: [sol, vega], flight }, flight.t0 + flight.ms), { star: 12, place: 'Vega', visit: flight.t0 + flight.ms });
+  assert.equal(whereWords(shipPlace({ at: 0, log: [sol], flight }, flight.t0 + flight.ms + 5000)), '');
+  assert.deepEqual(shipPlace({ at: 0, log: [sol, vega], flight }, flight.t0 + 60000), { star: 0, place: '', visit: sol.id });
   // Damaged saves are home, and a name that isn't one is no name.
   assert.deepEqual(shipPlace({ at: -3, log: 'x' }), { star: 0, place: '', visit: null });
   assert.equal(shipPlace({ at: 12, log: [{ ...vega, title: '<img src=x>' }] }).place, '');
