@@ -13,7 +13,7 @@ import { DESTINATIONS } from './destinations.js';
 import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
-import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -183,7 +183,7 @@ const sound = {
   },
 };
 
-setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Page\u00a0Up Page\u00a0Down', 'Look up and down (Home levels)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
+setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D', 'Step to the side'], ['← →', 'Turn'], ['Page\u00a0Up Page\u00a0Down', 'Look up and down (Home levels)'], ['Shift', 'Run'], ['E', 'Open the room at the console in front of you, or sit, or stand up'], ['H', 'Take the helm, from the captain’s chair'], ['P', 'Go to the deck plans (Enter takes you to a room)'], ['1 to 3', 'Choose a deck, in a lift']] });
 
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -680,16 +680,28 @@ function addPlanet(map) {
 // facing the bow and a little to starboard, so the chair, the helm and ops are before you with the windows and the
 // planet below beyond them, looking a little down. The plans and a first visit are one view.
 // Coming back, where you stood, settled clear of anything that stands there now (settle in js/ship-plan.js).
+// Seated when she left (the captain's chair, a couch in the lounge: see Seats below), she is seated in it again, where
+// along it she sat.
 const BRIDGE_AT = ABOARD.get('bridge');
 const P = { d: BRIDGE_AT.deck, ...PLAN[BRIDGE_AT.deck].spawn[BRIDGE_AT.room], pitch: -0.1 };
-Object.assign(P, settle(read(KEY), ship.decks.map(dk => dk.cols), RAD));
+const allCols = ship.decks.map(dk => dk.cols);
+let seated = null; // the seat she sits in
+{
+  const kept = read(KEY), num = v => typeof v === 'number' && Number.isFinite(v);
+  const seat = kept && Number.isInteger(kept.d) && ship.decks[kept.d]?.seats.find(s => s.id === kept.seat);
+  if (seat) {
+    const at = sitAt(seat, num(kept.x) ? kept.x : seat.x, num(kept.z) ? kept.z : seat.z);
+    Object.assign(P, { d: kept.d, x: at.x, z: at.z, yaw: num(kept.yaw) ? kept.yaw : at.yaw, pitch: num(kept.pitch) ? Math.max(-1.35, Math.min(1.35, kept.pitch)) : 0 });
+    seated = seat;
+  } else Object.assign(P, settle(kept, allCols, RAD));
+}
 // Where you stand is kept now and then (every 2 s while you move, at every jump or ride, on leaving). When the browser
 // won't keep it, a line under the view says so, in the bridge's words, until it can again.
 let curRoom = -1, moved = false, lastKept = 0, unsaved = '';
 const unsavedEl = Object.assign(document.createElement('p'), { className: 'unsaved', id: 'unsaved', hidden: true });
 $('walk-note').after(unsavedEl);
 const save = () => {
-  const why = keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3), yaw: +P.yaw.toFixed(4), pitch: +P.pitch.toFixed(4) });
+  const why = keep(KEY, { d: P.d, x: +P.x.toFixed(3), z: +P.z.toFixed(3), yaw: +P.yaw.toFixed(4), pitch: +P.pitch.toFixed(4), ...(seated ? { seat: seated.id } : {}) });
   moved = false; lastKept = performance.now();
   if (why === unsaved) return;
   unsaved = why;
@@ -821,8 +833,9 @@ function roomLine() {
   if (r.type === 'lift' && ren) return `${r.name}, deck ${P.d + 1}. ${coarse ? 'Tap a deck.' : 'Press 1, 2 or 3 for a deck.'}`;
   return `${r.name}, deck ${P.d + 1}.${n ? ` ${WORDS[n] || n} ${n === 1 ? 'console' : 'consoles'}: ${listed(r.aboard.map(id => roomById(id).name))}.` : ''}`;
 }
-const consoleLine = st => (st.id === 'bridge' ? `The helm is in front of you: ${coarse ? 'tap Take the helm' : 'E takes it'}.`
-  : `A console showing ${roomById(st.id).name} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`);
+const consoleLine = st => (st.kind === 'seat' ? (st === seated ? sittingLine(st) : `${seatWords(st).said} is in front of you: ${coarse ? 'tap Sit' : 'E sits in it'}.`)
+  : st.id === 'bridge' ? `The helm is in front of you: ${coarse ? 'tap Take the helm' : 'E takes it'}.`
+    : `A console showing ${roomById(st.id).name} is in front of you: ${coarse ? 'tap Open' : 'E opens it'}.`);
 function roomChanged(was, landed) {
   clearTimeout(roomTimer); roomTimer = 0;
   consoleSaid = null;
@@ -918,7 +931,7 @@ function moveDoors(dt, dx, dz) {
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
   sound.shimmer();
-  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
+  transit(() => { unseat(); setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
 }
 // A console picked on the plans (the `k`th of deck d's): you stand in front of it, facing it, its prompt up as the fade
 // clears (standAt in js/ship-plan.js), looking down at its screen as far as a PC's view shows a desk's whole.
@@ -927,7 +940,7 @@ function toConsole(d, k) {
   if (!at) { if (st) jump(d, st.room); return; }
   const pitch = Math.max(-0.3, Math.atan2(st.y - EYE, at.out));
   sound.shimmer();
-  transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
+  transit(() => { unseat(); setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
 }
 // ---------- The lift ----------
 // A ride, with no fade: the lift's doors shut, the lift's sound plays as it goes, and behind the shut doors the decks
@@ -969,8 +982,57 @@ function clearOfDoor(dr) {
   const ax = dr.o === 'v' ? 'x' : 'z', line = dr.o === 'v' ? dr.cx : dr.cz, into = -dr.side; // the lift's side of the line
   if ((P[ax] - line) * into < 0.2) P[ax] = line + into * 0.2;
 }
+// ---------- Seats ----------
+// The captain's chair and the observation lounge's couches (js/ship-build.js keeps them). Walk up to one, from behind or
+// beside it too, and E or Sit sits her in it: she moves into it over GLIDE s, her eye easing down to a seated height
+// (1.2 m in the chair, 1.12 on a couch), facing the way it faces: over the helm and ops through the bow windows, or out
+// of the lounge's big window. With Reduce motion she is seated at once. Seated she looks about as ever and turns with
+// ← and →; a walking key, the pad or E stands her up 0.9 m behind it. In the captain's chair Take the helm, or H, takes
+// the helm, and coming back from the bridge finds her still in it (the seat is kept with where she stands).
+const GLIDE = 0.35;
+let glide = null; // { from, to, t0 }: moving into a seat or out of it
+const SEAT_WORDS = {
+  captain: { name: 'Captain’s chair', said: 'The captain’s chair', line: 'Sit, and look out over her bow.' },
+  lounge: { name: 'A couch by the window', said: 'A couch by the window', line: 'Sit, and look out of the big window.' },
+};
+const seatWords = st => SEAT_WORDS[st.id.startsWith('lounge') ? 'lounge' : st.id];
+const sittingLine = st => (st.helm ? `You sit in the captain’s chair, looking out over her bow. ${coarse ? 'Tap Take the helm, or Stand.' : 'H takes the helm; E or a step stands you up.'}`
+  : `You sit by the window. ${coarse ? 'Tap Stand, or use the pad.' : 'E or a step stands you up.'}`);
+// She moves to `to` ({ x, z, yaw, pitch }) over GLIDE s, turning the shorter way; at once with Reduce motion.
+function moveTo(to) {
+  if (still.matches || !ren) { glide = null; Object.assign(P, to); save(); return; }
+  const from = { x: P.x, z: P.z, yaw: P.yaw, pitch: P.pitch };
+  to = { ...to, yaw: from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw)) };
+  glide = { from, to, t0: t };
+}
+function glideOn() {
+  const k = Math.min(1, (t - glide.t0) / GLIDE), e = k * k * (3 - 2 * k), { from, to } = glide;
+  for (const a of ['x', 'z', 'yaw', 'pitch']) P[a] = from[a] + (to[a] - from[a]) * e;
+  if (k >= 1) { glide = null; save(); }
+}
+function sit(st) {
+  const at = sitAt(st, P.x, P.z);
+  seated = st;
+  keys.delete('KeyW'); keys.delete('KeyS'); keys.delete('KeyA'); keys.delete('KeyD'); keys.delete('ArrowUp'); keys.delete('ArrowDown');
+  moveTo({ ...at, pitch: st.helm ? -0.04 : 0.06 }); // over the helm, or out of the lounge's window
+  showPrompt(st, true);
+  say(sittingLine(st));
+}
+// Up from the seat, 0.9 m behind it, settled clear of the furniture in the same room.
+function stand() {
+  const st = seated;
+  if (!st) return;
+  seated = null;
+  const b = standFrom(st, glide ? glide.to.x : P.x, glide ? glide.to.z : P.z), at = settle({ d: P.d, x: b.x, z: b.z, yaw: P.yaw, pitch: P.pitch }, allCols, RAD) || b;
+  moveTo({ x: at.x, z: at.z, yaw: P.yaw, pitch: P.pitch });
+  showPrompt(null);
+}
+// A jump, a ride or a test placing her takes her out of any seat at once.
+function unseat() { seated = null; glide = null; }
+function takeHelm() { save(); sound.blip(660); go('./'); }
 function step(dt) {
   const k = keys;
+  if (glide) return 0; // moving into a seat or out of it
   if (k.has('ArrowLeft')) P.yaw += dt * 1.9;
   if (k.has('ArrowRight')) P.yaw -= dt * 1.9;
   if (k.has('PageUp')) P.pitch = Math.min(1.35, P.pitch + dt * 1.2); // up and down as far as the mouse looks
@@ -980,6 +1042,7 @@ function step(dt) {
   let mx = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * s, mz = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * s;
   const m = Math.hypot(mx, mz);
   if (m < 0.02) return 0;
+  if (seated) { stand(); return 0; } // a step stands her up first
   const v = (running() ? 6.2 : 3.2) * Math.min(1, m), dist = v * dt;
   mx = mx / m * dist; mz = mz / m * dist;
   // In steps of 0.12 m at most, each pushed out of the walls and the furniture: a single push of about a third of a
@@ -1004,7 +1067,12 @@ function step(dt) {
 // stays offered to the view's very edge.
 let near = null;
 const roomHere = () => PLAN[P.d].cell(Math.floor(P.x), Math.floor(P.z));
-const nearStation = () => consoleAt(ship.decks[P.d].stations, roomHere(), P.x, P.z, P.yaw, { half: halfWide(), keep: near });
+// Seated, it is her seat (to stand up from); else a console, or a seat she can sit in (seatAt in js/ship-plan.js).
+const nearStation = () => {
+  if (seated) return seated;
+  const dk = ship.decks[P.d], room = roomHere();
+  return consoleAt(dk.stations, room, P.x, P.z, P.yaw, { half: halfWide(), keep: near }) || seatAt(dk.seats, room, P.x, P.z, P.yaw);
+};
 // E with no console in front says why, for a moment, in the prompt's place (and to a screen reader by the status line):
 // to walk up to one, or, in a room with none, that the plans take you to one that does. In a lift its decks are there
 // to press instead. Another E says it again, and a console coming into reach, or another room, puts it away.
@@ -1024,8 +1092,21 @@ function unsay() {
   $('said').textContent = '';
   hint();
 }
-function showPrompt(st) {
-  if (st === near) return;
+// What the prompt shows for the thing `st` in front of her: its name and line, the button that acts on it here (`act`:
+// Sit or Stand) and the link it opens (`href`, its words `link` and its name for a screen reader `label`), either or both.
+function useOf(st) {
+  if (st.kind === 'seat') {
+    const w = seatWords(st), on = st === seated;
+    const line = !on ? w.line : coarse ? 'The pad stands you up too.' : st.helm ? 'E or a step stands you up; H takes the helm.' : 'E or a step stands you up.';
+    return { name: w.name, line, act: on ? 'Stand' : 'Sit', href: on && st.helm ? './' : null, link: 'Take the helm', label: 'Take the helm' };
+  }
+  const r = roomById(st.id);
+  // "Open" names its room for a screen reader, the word you see first ("Open Warp scale"); the helm's says what it says,
+  // in its own letters rather than the capitals it is drawn in.
+  return { name: r.name, line: r.line, act: null, href: hrefFor(st.id), link: st.id === 'bridge' ? 'Take the helm' : 'Open', label: st.id === 'bridge' ? 'Take the helm' : `Open ${r.name}` };
+}
+function showPrompt(st, force = false) {
+  if (st === near && !force) return;
   lightStation(near, false); lightStation(st, true);
   near = st;
   view.classList.toggle('aimed', !!st); // the dot in the middle of the view, with the mouse locked, goes amber
@@ -1035,14 +1116,15 @@ function showPrompt(st) {
   $('prompt').hidden = !st || !$('lift-pick').hidden;
   hint();
   if (!st) return;
-  const r = roomById(st.id), go = $('prompt-go');
-  $('prompt-name').textContent = r.name;
-  $('prompt-line').textContent = r.line;
-  go.href = hrefFor(st.id);
-  go.textContent = st.id === 'bridge' ? 'Take the helm' : 'Open';
-  // "Open" names its room for a screen reader, the word you see first ("Open Warp scale"); the helm's says what it says,
-  // in its own letters rather than the capitals it is drawn in.
-  go.setAttribute('aria-label', st.id === 'bridge' ? 'Take the helm' : `Open ${r.name}`);
+  const u = useOf(st), go = $('prompt-go'), act = $('prompt-act');
+  $('prompt-name').textContent = u.name;
+  $('prompt-line').textContent = u.line;
+  act.hidden = !u.act;
+  act.textContent = u.act || '';
+  act.classList.toggle('secondary', !!(u.act && u.href)); act.classList.toggle('primary', !(u.act && u.href));
+  $('prompt').classList.toggle('two', !!(u.act && u.href));
+  go.hidden = !u.href;
+  if (u.href) { go.href = u.href; go.textContent = u.link; go.setAttribute('aria-label', u.label); }
 }
 // The console you stand at, marked in the list beside the view.
 function markConsole() {
@@ -1054,15 +1136,21 @@ function openStation(st) {
   if (!st) return;
   save();
   sound.blip(660);
-  leaving(st.id);
+  leaving(hrefFor(st.id));
   go(hrefFor(st.id));
 }
+// E, or the prompt's button: a console opens its room, and a seat is sat in or stood up from.
+function use(st) {
+  if (st?.kind === 'seat') { if (st === seated) stand(); else sit(st); return; }
+  openStation(st);
+}
 // A room opened from a console here says Decks in its back link, and leads back here (wayBack in js/room.js): the decks
-// leave its page in this tab's session storage as they open it. The helm opens the bridge itself, which needs no way
-// back. Back on the decks, by that link or the browser's Back, it is cleared.
-function leaving(id) {
-  if (id === 'bridge') return;
-  try { sessionStorage.setItem(FROM_DECKS, JSON.stringify({ to: new URL(roomById(id).href, location.href).pathname })); } catch { /* the room says Bridge */ }
+// leave its page (the path of `href`) in this tab's session storage as they open it. The helm opens the bridge itself,
+// which needs no way back. Back on the decks, by that link or the browser's Back, it is cleared.
+function leaving(href) {
+  const to = new URL(href, location.href).pathname;
+  if (to === new URL('./', location.href).pathname || to === new URL('index.html', location.href).pathname) return;
+  try { sessionStorage.setItem(FROM_DECKS, JSON.stringify({ to })); } catch { /* the room says Bridge */ }
 }
 addEventListener('pageshow', () => { try { sessionStorage.removeItem(FROM_DECKS); } catch { /* nothing kept */ } });
 // Leaving for a room. Within a second of a finger on the view or the pad, the edge guard's history entry for a slip is
@@ -1274,7 +1362,7 @@ new ResizeObserver(() => view.style.setProperty('--view-top', `${Math.round(view
 // scroll the page, clicked or not. Walking with W A S D or the arrows hands the view the keyboard, as a click would,
 // and from the plans brings it back on screen if they had scrolled it away.
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
-const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3']);
+const LETTERS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyH', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // The page's own keys don't scroll the page out from under you while the view has the keyboard and is on screen (Space
 // is the first key many press in a first-person view): there Page Up and Page Down look up and down while held, Home
@@ -1304,7 +1392,8 @@ addEventListener('keydown', e => {
   }
   // E in the dark of a move does nothing: the console in front is the one she is leaving, and a line about walking up
   // to one would speak of that room too.
-  if (e.code === 'KeyE') { e.preventDefault(); if (inMove) return; if (near) openStation(near); else sayWhy(); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); if (inMove) return; if (near) use(near); else sayWhy(); return; }
+  if (e.code === 'KeyH') { if (seated?.helm && !inMove) { e.preventDefault(); takeHelm(); } return; }
   if (e.code === 'KeyP') { e.preventDefault(); toPlans(); return; }
   if (/^(Digit|Numpad)[1-3]$/.test(e.code) && !$('lift-pick').hidden) { e.preventDefault(); ride(+e.code.slice(-1) - 1); }
 });
@@ -1359,8 +1448,10 @@ $('lift-pick').addEventListener('click', e => { const b = e.target.closest('butt
 // not on its way back here.
 const plain = e => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 // Open and the room's links blip as E does.
-$('prompt-go').addEventListener('click', e => { save(); sound.blip(660); if (near && plain(e)) leaving(near.id); });
-$('here-aboard').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; save(); sound.blip(660); if (plain(e)) leaving(a.dataset.room); });
+$('prompt-go').addEventListener('click', e => { save(); sound.blip(660); if (near && plain(e)) leaving($('prompt-go').href); });
+$('here-aboard').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; save(); sound.blip(660); if (plain(e)) leaving(a.href); });
+// Sit, Stand: as E.
+$('prompt-act').addEventListener('click', e => { if (!inMove && near) use(near); toView(e); });
 // A tap with a second finger (a thumb resting on the pad, the other tapping a deck in the lift, Open or Deck plans) makes
 // no click in the browser, its pointer not being the primary one. Such a tap on a button or link over the view, one
 // that barely moves and lifts within a moment on what it went down on, is clicked here as a one-finger tap would be; a
@@ -1415,11 +1506,13 @@ resize();
 let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0, animRuns = 0;
 // How far her eye is raised (m): on the transporter's platform by its height, stepping up or down over 0.15 s as she
 // steps on or off it (at once with Reduce motion, and on landing from a jump or a ride).
+// Seated, it is lowered to the seat's eye height, easing down as she sits (and up as she stands) at the same pace.
 let rise = 0;
 const floorAt = (d = P.d, x = P.x, z = P.z) => ship.decks[d].steps.find(s => Math.hypot(x - s.x, z - s.z) <= s.r)?.h || 0;
-const settleEye = () => { rise = floorAt(); };
+const eyeTo = () => (seated ? seated.eye - EYE : floorAt());
+const settleEye = () => { rise = eyeTo(); };
 function easeEye(dt) {
-  const to = floorAt();
+  const to = eyeTo();
   rise = still.matches ? to : rise + Math.sign(to - rise) * Math.min(Math.abs(to - rise), dt * 0.22 / 0.15);
 }
 // The moment the moving screens are drawn at: now, or with Reduce motion a fixed one, so they still show their values.
@@ -1452,6 +1545,7 @@ function loop(now) {
   const dt = Math.min(MAX_DT, (now - last) / 1000);
   last = now; t += dt;
   const x0 = P.x, z0 = P.z;
+  if (glide) glideOn();
   const walked = inMove || cardOpen() ? 0 : step(dt); // keys are only held while the page lets them walk (see keydown)
   bob += walked * 2.3;
   // Her eye bobs as she walks, easing in and out over about 0.15 s so a stop settles; with Reduce motion it doesn't.
@@ -1464,9 +1558,9 @@ function loop(now) {
   if (still.matches !== stillWas) stillChanged();
   if (!still.matches) { for (const a of ship.anims) a(dt, t); animRuns++; }
   if (planetMesh && !still.matches) planetMesh.rotation.y += dt * 0.004;
-  // The new spot's console comes up as the move ends; one coming within reach chirps.
+  // The new spot's console comes up as the move ends; one coming within reach chirps (a seat doesn't).
   const st = inMove ? null : nearStation();
-  if (st && st !== near) sound.chirp();
+  if (st && st !== near && st.kind !== 'seat') sound.chirp();
   showPrompt(st);
   placeCam();
   if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
@@ -1533,7 +1627,9 @@ window.shipDecks = {
   jump, ride,
   // Where a point aboard (x, height above deck 1, z) is on the screen, from her eye now.
   project(x, y, z) { placeCam(); cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
-  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); settleEye(); updateHere(true); },
+  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; unseat(); setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); settleEye(); updateHere(true); },
+  get seated() { return seated?.id || null; }, // the seat she sits in
+  seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },

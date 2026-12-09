@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside, seatAt, sitAt, standFrom } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -252,6 +252,27 @@ test('round things stop you as round', async () => {
   assert.ok(Math.hypot(p.x - 35, p.z - 13) < 2.05 + RAD + 0.02, `walking at the warp core from a corner held her ${Math.hypot(p.x - 35, p.z - 13).toFixed(2)} m from its middle`);
   // The plans draw them round.
   assert.match(planSVG(dk, { fur: cols }), /a2\.05 2\.05 0 1 0 4\.1 0/);
+});
+
+// The captain's chair and the lounge's couches are seats: offered from behind or beside them as well as in front,
+// within 0.9 m of the box each stands in and looked at; she sits in the chair's middle, along a couch where she came to
+// it, facing the way it faces, and stands up 0.9 m behind it, clear of it.
+test('a seat is offered from behind it, and she sits facing its way', async () => {
+  const ship = await built(), seats = ship.decks[0].seats, chair = seats.find(s => s.id === 'captain');
+  assert.deepEqual(seats.map(s => s.id), ['captain', 'lounge-1', 'lounge-2', 'lounge-3']);
+  const bridge = chair.room, bow = yawToward(1, 0);
+  assert.equal(seatAt(seats, bridge, 38.5, 13, bow)?.id, 'captain', 'behind the captain’s chair, facing it');
+  assert.equal(seatAt(seats, bridge, 39.5, 14.1, yawToward(0, -1))?.id, 'captain', 'beside it, facing it');
+  assert.equal(seatAt(seats, bridge, 38.5, 13, -bow), null, 'behind it, facing away');
+  assert.equal(seatAt(seats, bridge, 37.4, 13.3, bow), null, 'where a first visit starts, 1.7 m behind it');
+  assert.equal(seatAt(seats, bridge + 1, 38.5, 13, bow), null, 'from another room');
+  assert.deepEqual(sitAt(chair, 38.5, 13.3), { x: 39.5, z: 13, yaw: bow });
+  const couch = seats[1], at = sitAt(couch, 21.5, 18.4);
+  assert.deepEqual([at.x, at.z], [20.6, 19.5], 'she doesn’t sit along the couch where she came to it, as far as it seats one');
+  const up = standFrom(chair, 39.5, 13), cols = ship.decks[0].cols, segs = wallSegments(PLAN[0]);
+  assert.ok(Math.abs(up.x - 38.6) < 1e-9 && up.z === 13 && clearance(up.x, up.z, segs, cols) >= 0.3, `stood up from the chair at ${JSON.stringify(up)}`);
+  const off = standFrom(couch, at.x, at.z);
+  assert.ok(clearance(off.x, off.z, segs, cols) >= 0.3 && PLAN[0].cell(Math.floor(off.x), Math.floor(off.z)) === couch.room, `stood up from a couch at ${JSON.stringify(off)}`);
 });
 
 // The ship built for real from js/ship-build.js with three.js, no page, once, for the tests that need its furniture.

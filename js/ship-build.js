@@ -101,6 +101,10 @@ export function buildShip(THREE, scene, kit) {
     scene.add(grp);
     const { rooms, cell, doors } = dk;
     const cols = [], stations = [], status = [], steps = []; // steps: raised floors she steps up onto, { x, z, r, h }
+    // The seats she can sit in: the captain's chair and the observation lounge's couches, each kept with where she sits
+    // (its middle, and how far along it either way she may sit), the way it faces, her eye's height seated, the box it
+    // stands in (solid) and its room; the captain's chair with the helm before it.
+    const seats = [];
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
     const SP = { p: [], uv: [], s: [] };
@@ -290,6 +294,7 @@ export function buildShip(THREE, scene, kit) {
         const disc = add(new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), LM('#25365c')), cx - 0.7, 0.012, cz);
         disc.rotation.x = -Math.PI / 2;
         chair(cx - 1, cz, 'E', '#2f4a7a', 1); chair(cx - 1.1, cz - 1.6, 'E'); chair(cx - 1.1, cz + 1.6, 'E');
+        seats.push({ kind: 'seat', id: 'captain', x: cx - 1, z: cz, along: 0, dir: 'E', eye: 1.2, box: [cx - 1.36, cz - 0.36, cx - 0.64, cz + 0.36], room: r.i, helm: true });
         station(x0 + r.w - 1.6, cz - 1.5, 1.7, 'W', 'bridge'); chair(x0 + r.w - 2.45, cz - 1.5, 'E');
         con(x0 + r.w - 1.6, cz + 1.5, 1.7, 'W', 'sys'); chair(x0 + r.w - 2.45, cz + 1.5, 'E');
         // The science console on the port side opens the system view, and the navigation console to starboard, forward of
@@ -376,7 +381,11 @@ export function buildShip(THREE, scene, kit) {
       },
       lounge(r) {
         const z1 = r.z + r.d;
-        for (let k = 0; k < 3; k++) { const xs = r.x + 2.1 + k * 4.1; couch(xs, z1 - 2.95, xs + 3, z1 - 2.2, 'S', '#7a5a48'); cb(xs + 1.5, z1 - 1.45, 1.6, 0.6, 0, 0.4, '#3b2f27'); }
+        for (let k = 0; k < 3; k++) {
+          const xs = r.x + 2.1 + k * 4.1;
+          couch(xs, z1 - 2.95, xs + 3, z1 - 2.2, 'S', '#7a5a48'); cb(xs + 1.5, z1 - 1.45, 1.6, 0.6, 0, 0.4, '#3b2f27');
+          seats.push({ kind: 'seat', id: `lounge-${k + 1}`, x: xs + 1.5, z: z1 - 2.5, along: 1, dir: 'S', eye: 1.12, box: [xs, z1 - 2.95, xs + 3, z1 - 2.2], room: r.i });
+        }
         cb(r.x + r.w - 2.4, r.z + 0.4, 4, 0.7, 0, 1.05, '#5a463a');
         cb(r.x + r.w - 2.4, r.z + 0.4, 4.1, 0.8, 1.05, 1.1, '#d8c9b2', 0);
         glow(r.x + r.w - 2.4, r.z + 0.76, 3.9, 0.02, 0.2, 0.24, RS);
@@ -595,7 +604,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats };
   });
   return { decks, anims, motion };
 }

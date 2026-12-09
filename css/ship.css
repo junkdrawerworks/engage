@@ -97,6 +97,10 @@
 .prompt-text b { font: 600 calc(15 * var(--px))/1.2 var(--display); letter-spacing: 0.03em; }
 .prompt-text span { color: var(--muted); font-size: calc(12 * var(--px)); line-height: 1.3; }
 .prompt-go { display: inline-grid; place-items: center; flex: none; height: 44px; text-decoration: none; }
+.prompt-go[hidden] { display: none; }
+/* In the captain's chair, Stand beside Take the helm: Stand quieter, outlined (js/ship.js makes it .secondary). */
+.prompt-act.secondary { color: var(--amber); }
+.prompt-act + .prompt-go:not([hidden]) { margin-left: -4px; }
 /* E with no console in front: why, in the same place, for a moment */
 .station-prompt.said { margin: 0; padding: 10px 14px; font-size: calc(13 * var(--px)); line-height: 1.35; color: var(--text); pointer-events: none; }
 .station-prompt.said:empty { display: none; }
@@ -141,8 +145,12 @@
    on the view does (js/ship.js never takes a touch there for a tap on a console's screen behind them). */
 .coarse .station-prompt, .coarse .lift-pick { pointer-events: none; }
 .coarse .prompt-go, .coarse .lift-pick button { pointer-events: auto; }
-/* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. */
+/* In a narrow view the prompt keeps to two lines of the console's line, so it covers no more of the view than that. In
+   the captain's chair its two buttons, Stand and Take the helm, share a row under its name. */
 @media (max-width: 480px) {
+  .station-prompt.two { flex-wrap: wrap; row-gap: 6px; }
+  .station-prompt.two .prompt-text { flex: 1 0 100%; }
+  .station-prompt.two .prompt-go { flex: 1 1 0; }
   .prompt-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .station-prompt { gap: 8px; padding-left: 10px; }
   .prompt-go { padding: 0 10px; letter-spacing: 0.04em; } /* Take the helm leaves its line room */

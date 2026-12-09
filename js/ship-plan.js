@@ -173,6 +173,35 @@ export function consoleAt(stations, room, x, z, yaw, { half = Infinity, keep = n
   return best;
 }
 
+// ---------- Seats ----------
+
+// The seat she can sit in from (x, z) looking along yaw, of `seats` (as js/ship-build.js keeps them) in the room she
+// stands in: within `reach` of the box it stands in, from behind it or beside it as well as in front, its nearest point
+// within about 70 degrees of where she looks; of two, the one most nearly ahead. Or null.
+export function seatAt(seats, room, x, z, yaw, reach = 0.9) {
+  const [fx, fz] = facing(yaw);
+  let best = null, most = LOOK;
+  for (const s of seats) {
+    if (s.room !== room) continue;
+    const [x0, z0, x1, z1] = s.box, nx = Math.max(x0, Math.min(x1, x)), nz = Math.max(z0, Math.min(z1, z)), d = Math.hypot(nx - x, nz - z);
+    if (d > reach || d < 1e-3) continue;
+    const look = ((nx - x) * fx + (nz - z) * fz) / d;
+    if (look >= most) { best = s; most = look; }
+  }
+  return best;
+}
+// Where she sits in seat `s`, come to it from (x, z): its middle, or along a couch as far toward her as it seats one
+// (`along`, either way), facing the way it faces. { x, z, yaw }.
+export function sitAt(s, x, z) {
+  const [fx, fz] = FACES[s.dir], ax = -fz, az = fx, u = Math.max(-s.along, Math.min(s.along, (x - s.x) * ax + (z - s.z) * az));
+  return { x: s.x + ax * u, z: s.z + az * u, yaw: yawToward(fx, fz) };
+}
+// Where she stands up to from (x, z) in seat `s`: 0.9 m behind it.
+export function standFrom(s, x, z) {
+  const [fx, fz] = FACES[s.dir];
+  return { x: x - fx * 0.9, z: z - fz * 0.9 };
+}
+
 // Where to stand at a console `st` of a deck `dk` (all of its consoles in `stations`): in front of it, facing the
 // middle of its screen, where a body of radius `rad` fits clear of the walls (`segs`, as wallSegments gives them) and
 // the furniture (`cols`), its chair among it, in the console's own room, and where the console is the one offered

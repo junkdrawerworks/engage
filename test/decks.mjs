@@ -1757,6 +1757,113 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Sit in the captain's chair (every seat aboard was a solid box she stopped short of). Walked up to from behind it, it
+// is offered (Sit), and E sits her in it: she moves into it, her eye easing down to 1.2 m (with Reduce motion, at once),
+// facing the bow over the helm and ops. Seated she still looks with the mouse and turns with the arrows; a step or E
+// stands her up 0.9 m behind it, clear of it, her eye back at 1.62. In the chair Take the helm, or H, opens the bridge,
+// and coming back finds her still in it. The observation lounge's couches face the big window the same way, and she
+// sits along one where she came to it. On a phone, Sit is a button, a drag still looks seated and the pad stands her up.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(LOCK);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const eye = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(+shipDecks.eye.toFixed(3))))));
+  const at = () => p.evaluate(() => { const s = shipDecks.state; return { x: +s.x.toFixed(3), z: +s.z.toFixed(3), yaw: +s.yaw.toFixed(3), seat: shipDecks.seated, room: shipDecks.room.name }; });
+  const prompt = () => p.evaluate(() => { const $ = id => document.getElementById(id); return { up: !$('prompt').hidden, name: $('prompt-name').textContent, act: $('prompt-act').hidden ? null : $('prompt-act').textContent, go: $('prompt-go').hidden ? null : [$('prompt-go').textContent, $('prompt-go').getAttribute('href')] }; });
+  await p.evaluate(() => shipDecks.place(0, 38.5, 13, -Math.PI / 2)); // 0.64 m behind the captain's chair, facing the bow
+  await p.waitForFunction(() => shipDecks.near === 'captain', null, { timeout: 5000 }).catch(() => assert.fail('behind the captain’s chair, it isn’t offered'));
+  assert.deepEqual(await prompt(), { up: true, name: 'Captain’s chair', act: 'Sit', go: null });
+  await p.locator('#ship-view').click();
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => shipDecks.seated === 'captain', null, { timeout: 5000 });
+  const sinking = await eye();
+  await p.waitForTimeout(700);
+  assert.deepEqual(await at(), { x: 39.5, z: 13, yaw: +(-Math.PI / 2).toFixed(3), seat: 'captain', room: 'Bridge' }, 'E didn’t sit her in the captain’s chair, facing the bow');
+  assert.equal(await eye(), 1.2, 'seated, her eye isn’t at a seated height');
+  assert.ok(sinking > 1.2, 'her eye dropped to a seated height in a frame');
+  assert.deepEqual(await prompt(), { up: true, name: 'Captain’s chair', act: 'Stand', go: ['Take the helm', './'] });
+  // Looking about seated: the mouse looks and the arrows turn, and she stays in the chair.
+  await p.mouse.move(640, 400); await p.mouse.move(700, 380);
+  await p.keyboard.down('ArrowLeft'); await p.waitForTimeout(200); await p.keyboard.up('ArrowLeft');
+  const looked = await at();
+  assert.ok(looked.seat === 'captain' && looked.x === 39.5 && looked.yaw !== +(-Math.PI / 2).toFixed(3), `looking about seated moved her, or didn’t turn her: ${JSON.stringify(looked)}`);
+  // Kept: a reload finds her in the chair.
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.equal(await p.evaluate(() => shipDecks.seated), 'captain', 'a reload stood her up out of the captain’s chair');
+  assert.equal(await eye(), 1.2);
+  // A step stands her up behind it, clear of it, and she walks on from there.
+  await p.locator('#ship-view').click();
+  await p.keyboard.down('w'); await p.waitForTimeout(120); await p.keyboard.up('w');
+  await p.waitForFunction(() => shipDecks.seated === null, null, { timeout: 5000 }).catch(() => assert.fail('W didn’t stand her up out of the captain’s chair'));
+  await p.waitForTimeout(700);
+  const up = await at();
+  assert.ok(up.room === 'Bridge' && up.x <= 39.14 - 0.3 + 1e-6 && Math.abs(up.x - 38.6) < 0.05, `stood up, she is at ${JSON.stringify(up)}`);
+  assert.equal(await eye(), 1.62, 'stood up, her eye stayed at a seated height');
+  // E sits her again, and H takes the helm from the chair; Back finds her in it.
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => shipDecks.seated === 'captain', null, { timeout: 5000 });
+  await p.waitForTimeout(500);
+  await Promise.all([p.waitForURL(u => new URL(u).pathname === '/', { timeout: 10000 }), p.keyboard.press('h')]).catch(() => assert.fail('H in the captain’s chair didn’t take the helm'));
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  assert.equal(await p.evaluate(() => shipDecks.seated), 'captain', 'back from the helm, she isn’t in the captain’s chair');
+  // E stands her up as well.
+  await p.locator('#ship-view').click();
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => shipDecks.seated === null, null, { timeout: 5000 }).catch(() => assert.fail('E didn’t stand her up'));
+  // The lounge's couches, along them: from behind the first, 0.4 m along it from its middle, facing the window.
+  await p.evaluate(() => shipDecks.place(0, 20, 18.5, Math.PI));
+  await p.waitForFunction(() => shipDecks.near === 'lounge-1', null, { timeout: 5000 }).catch(() => assert.fail('behind a couch in the lounge, it isn’t offered'));
+  assert.equal((await prompt()).name, 'A couch by the window');
+  await p.keyboard.press('e');
+  await p.waitForTimeout(700);
+  const couch = await at();
+  assert.deepEqual({ ...couch, yaw: Math.abs(couch.yaw) }, { x: 20, z: 19.5, yaw: +Math.PI.toFixed(3), seat: 'lounge-1', room: 'Observation lounge' }, 'E didn’t sit her on the couch, facing the window');
+  assert.equal(await eye(), 1.12);
+  // With Reduce motion she sits at once.
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => shipDecks.seated === null, null, { timeout: 5000 });
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => shipDecks.place(0, 38.5, 13, -Math.PI / 2));
+  await p.waitForFunction(() => shipDecks.near === 'captain', null, { timeout: 5000 });
+  await p.keyboard.press('e');
+  assert.equal(await eye(), 1.2, 'with Reduce motion, she sat down over more than a frame');
+  assert.equal((await at()).x, 39.5);
+  await c.close();
+  // A phone: Sit is a button to tap; a drag looks, seated; the pad stands her up.
+  const q = watch(await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' })).newPage());
+  await q.context().addInitScript(SEED);
+  await q.goto(base + 'ship.html');
+  await q.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await q.locator('#view').scrollIntoViewIfNeeded();
+  await q.evaluate(() => shipDecks.place(0, 38.5, 13, -Math.PI / 2));
+  await q.waitForFunction(() => shipDecks.near === 'captain', null, { timeout: 5000 });
+  const sitB = await q.locator('#prompt-act').boundingBox();
+  assert.ok(sitB && sitB.height >= 44, 'Sit is too small to tap');
+  await q.locator('#prompt-act').tap();
+  await q.waitForFunction(() => shipDecks.seated === 'captain', null, { timeout: 5000 }).catch(() => assert.fail('a tap on Sit didn’t sit her'));
+  assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Stand and Take the helm make the page wider than the phone');
+  const helm = await q.locator('#prompt-go').boundingBox(), stand = await q.locator('#prompt-act').boundingBox();
+  assert.ok(helm.height >= 44 && stand.height >= 44 && helm.x + helm.width <= 390 && stand.x >= 0, 'Stand or Take the helm is cut off or too small');
+  await q.waitForTimeout(600);
+  const cdp = await q.context().newCDPSession(q), v = await q.locator('#view').boundingBox(), yaw0 = await q.evaluate(() => shipDecks.state.yaw);
+  for (const [type, dx] of [['touchStart', 0], ['touchMove', -40], ['touchMove', -80], ['touchEnd', 0]]) {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: v.x + v.width * 0.7 + dx, y: v.y + v.height * 0.6, id: 7 }] });
+    await q.waitForTimeout(80);
+  }
+  assert.ok(await q.evaluate(y => shipDecks.seated === 'captain' && shipDecks.state.yaw !== y, yaw0), 'a drag seated didn’t look, or stood her up');
+  const pb = await q.locator('#pad').boundingBox();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pb.x + pb.width / 2, y: pb.y + pb.height / 2 - 46, id: 8 }] });
+  await q.waitForFunction(() => shipDecks.seated === null, null, { timeout: 5000 }).catch(() => assert.fail('the pad didn’t stand her up'));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await q.context().close();
+}
+
 // In a half-screen window the page is one column and scrolls. The arrows walk and turn her while the view is on screen,
 // clicked or not, and scroll the page once it has scrolled away; P scrolls to the plans, and a room picked there brings
 // the view back on screen. With the view clicked, the page's own keys (Space, the first key many press in a
