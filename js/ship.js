@@ -817,7 +817,10 @@ function buildSky() {
     m.position.copy(at);
     m.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), at, new THREE.Vector3(0, 1, 0))); // facing her, level
     sky.add(m);
-    sightsSaid.push({ id: s.o.id, alpha: +alpha.toFixed(3), across: +(2 * Math.atan(tan[0]) / DEG).toFixed(2), dir: dir.map(v => +v.toFixed(4)) });
+    // What is painted, read back from its square (for the tests): how strongly, how wide it looks from her, the way to its
+    // middle, and how squarely it faces her (1 square on; one turned away wouldn't be drawn at all).
+    const to = m.position.clone().normalize(), faces = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion).dot(to);
+    sightsSaid.push({ id: s.o.id, alpha: +m.material.uniforms.u_alpha.value.toFixed(3), across: +(2 * Math.atan(m.geometry.parameters.width / 2 / m.position.length()) / DEG).toFixed(2), dir: to.toArray().map(v => +v.toFixed(4)), facing: +(-faces).toFixed(3) });
   }
   // The suns, the one she holds at first. The way to that star lights the planet below, and the cabins in its own colour
   // (a red dwarf's redder, Vega's bluer) if it is near enough to be a sun; and the card says where it is.
@@ -2020,7 +2023,7 @@ window.shipDecks = {
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
   // The nebulae and clusters painted outside: each by the bridge's id for it, how strongly (0 to 1), how wide it looks
-  // (degrees) and the way to it in her own space (x to the bow, y up, z to starboard).
+  // (degrees), the way to it in her own space (x to the bow, y up, z to starboard) and how squarely its square faces her.
   get sights() { return sightsSaid.map(s => ({ ...s, dir: s.dir.slice() })); },
   get glares() { return glares.map(g => ({ ...g })); }, // each sun's glare: its glow (degrees) and how bright (0 to 1)
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins

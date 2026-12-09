@@ -2449,6 +2449,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   // about two thirds of a degree across, near the few pixels where the viewscreen lets it fade).
   assert.ok(Math.abs(at('hyades').across - 5.5) < 0.05 && Math.abs(at('pleiades').across - 110 / 60) < 0.05, `from Earth the Hyades and the Pleiades look ${at('hyades').across} and ${at('pleiades').across} degrees across`);
   assert.ok(at('orion').alpha > 0 && at('orion').alpha < 0.5 && at('hyades').alpha === 0.12 && at('pleiades').alpha > 0.5, `from Earth the sights are painted ${JSON.stringify(home)}`);
+  // Each painted on a square facing her (what is reported is read back from the squares themselves).
+  assert.ok(home.every(s => s.facing > 0.999), `from Earth a sight's square doesn't face her: ${JSON.stringify(home)}`);
   // Flown there by the bridge, which leaves her bow toward the star (within the few degrees it frames it off the middle
   // of its view), and as wide as it looks from where the bridge holds, by the bridge's own reckoning (js/sky.js).
   const { buildCatalog } = await import('../js/catalog.js'), { sightsIn, sightFrom } = await import('../js/sky.js');
@@ -2468,7 +2470,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   };
   for (const [name, id] of [['Alcyone', 'pleiades'], ['θ¹ Orionis', 'orion'], ['NGC 6720 central star', 'ring']]) {
     const [seen, save] = await flyTo(name), s = seen.find(x => x.id === id), wide = across(save, id);
-    assert.ok(s && s.dir[0] > 0.95 && s.alpha > 0.5, `at ${name} ${id} isn't painted ahead of her bow: ${JSON.stringify(seen)}`);
+    assert.ok(s && s.dir[0] > 0.95 && s.alpha > 0.5 && s.facing > 0.999, `at ${name} ${id} isn't painted ahead of her bow, facing her: ${JSON.stringify(seen)}`);
     assert.ok(wide > 40 && Math.abs(s.across - wide) < 0.05, `at ${name} ${id} looks ${s.across} degrees across out the windows, not ${wide.toFixed(2)}`);
   }
   const [inside] = await flyTo('Electra');
