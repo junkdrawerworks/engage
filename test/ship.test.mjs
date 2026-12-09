@@ -331,6 +331,13 @@ test('every console is on the plans, with a place to stand in front of it', asyn
   for (const dk of PLAN) for (const st of ship.decks[dk.di].stations) {
     const spot = standAt(st, ship.decks[dk.di].stations, dk, segs[dk.di], ship.decks[dk.di].cols);
     if (!st.wall) assert.ok(same(spot.yaw, yawToward(-FACES[st.dir][0], -FACES[st.dir][1])), `${st.id}'s spot isn't square to it`);
+    // A PC's view (42 degrees each side at 1280 x 800) holds the whole of each desk's screen: main engineering's, 2.6 m
+    // wide, ran off both sides from 1.2 m. (The Prime Directive's briefing table stands 1.05 m in front of its desk.)
+    if (!st.wall && st.id !== 'directive') {
+      const [ax, az] = [-FACES[st.dir][1], FACES[st.dir][0]], ends = [1, -1].map(k => [st.x + ax * k * st.len / 2, st.z + az * k * st.len / 2]);
+      const off = Math.max(...ends.map(([x, z]) => { const a = yawToward(x - spot.x, z - spot.z) - spot.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }));
+      assert.ok(off <= 40.5 * Math.PI / 180, `${st.id}'s screen runs ${(off * 180 / Math.PI).toFixed(1)} degrees off the middle of the view from its spot`);
+    }
   }
   // Behind a chair: subspace radio's chair stands 0.85 m in front of its desk, so she stands beyond it.
   const comms = ship.decks[0].stations.find(s => s.id === 'radio'), at = standAt(comms, ship.decks[0].stations, PLAN[0], segs[0], ship.decks[0].cols);

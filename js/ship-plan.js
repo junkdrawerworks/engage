@@ -177,12 +177,15 @@ export function consoleAt(stations, room, x, z, yaw, { half = Infinity, keep = n
 // middle of its screen, where a body of radius `rad` fits clear of the walls (`segs`, as wallSegments gives them) and
 // the furniture (`cols`), its chair among it, in the console's own room, and where the console is the one offered
 // (consoleAt), on a phone held upright too (`half`, half the view's width: 30 degrees there). As near as fits to 1.2 m
-// out from a desk's middle (0.9 m from its front edge), or 2.2 m from a screen on a wall (where the Kobayashi Maru's,
-// 3.6 m wide, fits a PC's view), tried 5 cm at a time between 0.9 m (1.1 m from a wall) and 0.2 m short of its reach:
+// out from a desk's middle (0.9 m from its front edge), or for a desk over 2 m wide as far out as keeps its screen
+// within 40 degrees of the middle of the view (a PC's shows 42 each side: main engineering's 2.6 m ran off both sides
+// from 1.2 m), or 2.2 m from a screen on a wall (where the Kobayashi Maru's, 3.6 m wide, fits a PC's view), tried 5 cm
+// at a time between 0.9 m (1.1 m from a wall) and 0.2 m short of its reach:
 // square to its middle first (behind its chair, if it has one), then within 0.3 m of it, and only then off to one side
 // along its screen. { x, z, yaw, out }, `out` how far in front of the console's middle; or null where nowhere fits.
 export function standAt(st, stations, dk, segs, cols, rad = 0.3, half = Math.PI / 6) {
-  const [sx, sz] = FACES[st.dir], ax = -sz, az = sx, far = (st.wall ? 3 : 2.3) - 0.2, best = st.wall ? 2.2 : 1.2;
+  const [sx, sz] = FACES[st.dir], ax = -sz, az = sx, far = (st.wall ? 3 : 2.3) - 0.2;
+  const best = st.wall ? 2.2 : Math.max(1.2, st.len / 2 / Math.tan(40 * Math.PI / 180));
   const outs = [];
   for (let i = 0, out = st.wall ? 1.1 : 0.9; out <= far + 1e-9; out = (st.wall ? 1.1 : 0.9) + ++i * 0.05) outs.push(out);
   outs.sort((a, b) => Math.abs(a - best) - Math.abs(b - best) || a - b);
