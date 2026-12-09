@@ -316,9 +316,6 @@ async function built() {
 // A saved spot inside the furniture (a stale save, or any save once a seat or a console moves) walked her through its
 // wall into the next room, or held her fast. On load it is settled: kept where a body fits, else the nearest spot
 // within a metre in the same room where one does, else that room's arrival spot.
-// A door opens for someone coming to it, and stays open while she stands in its doorway: every door opened for anyone
-// within 2.7 m of its middle, so standing in a spine opened the doors on both sides of it, and a door she never walked
-// through opened behind her on every arrival from the plans.
 // Stepping out of a lift you faced a blank wall, and only the room's badge said which deck it was. Across the spine from
 // each lift's doors a plate says, and lists the deck's rooms each way along the spine, from the plan.
 test('a deck plate hangs across from each lift, and lists the deck’s rooms each way', async () => {
@@ -346,6 +343,8 @@ test('a deck plate hangs across from each lift, and lists the deck’s rooms eac
     const dir = directory(dk), listedHere = [...dir.left, ...dir.right].map(r => r.name).sort();
     assert.deepEqual(listedHere, dk.rooms.filter(r => r.type !== 'corr' && r.type !== 'lift').map(r => r.name).sort(), `${at} doesn't list every room once`);
     assert.deepEqual([dir.deck, dir.name], [dk.di + 1, dk.name]);
+    // The plate has room for five rows a side (decks 1 and 2 fill one side): a sixth would be left off it, not squeezed in.
+    assert.ok(dir.left.length <= 5 && dir.right.length <= 5, `${at} lists more rooms on one side than it has rows for`);
   }
   assert.deepEqual(directory(PLAN[0]), {
     deck: 1, name: 'Command',
@@ -380,6 +379,9 @@ test('nothing round aboard reaches through a wall', async () => {
   }
 });
 
+// A door opens for someone coming to it, and stays open while she stands in its doorway: every door opened for anyone
+// within 2.7 m of its middle, so standing in a spine opened the doors on both sides of it, and a door she never walked
+// through opened behind her on every arrival from the plans.
 test('a door opens for someone coming to it', () => {
   const ready = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Ready room'); // on the line z = 11, its middle x = 32
   const bridge = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Bridge'); // on the line x = 36, its middle z = 13

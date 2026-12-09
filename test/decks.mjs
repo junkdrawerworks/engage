@@ -1460,7 +1460,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   for (const phone of [true, false]) {
     const c = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }), serviceWorkers: 'block' });
     await c.addInitScript(SEED);
-    await c.addInitScript(() => { window.drawn = new Set(); const fill = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.drawn.add(String(t)); return fill.call(this, t, ...r); }; });
+    // What each canvas has had written on it: the rooms' names and numbers are on their doors' signs too, so the plate's
+    // words are looked for on the plate's own canvas, the one that says its DECK n and FORWARD.
+    await c.addInitScript(() => { window.drawn = new Map(); const fill = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { if (!drawn.has(this.canvas)) drawn.set(this.canvas, new Set()); drawn.get(this.canvas).add(String(t)); return fill.call(this, t, ...r); }; });
     const p = watch(await c.newPage());
     await p.goto(base + 'ship.html');
     await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
@@ -1480,7 +1482,7 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
       const tall = (box[3].y - box[0].y + box[2].y - box[1].y) / 2, caps = tall * 0.7 * plate.names / 256;
       assert.ok(caps >= 7, `${at}'s room names are ${caps.toFixed(1)} px tall from the lift's doors`);
       const words = [`DECK ${d + 1}`, ['COMMAND', 'HABITAT', 'ENGINEERING'][d], 'FORWARD', 'AFT', ...[...plate.lists.left, ...plate.lists.right].flatMap(r => [r.no, r.name])];
-      assert.deepEqual(await p.evaluate(ws => ws.filter(w => !drawn.has(w)), words), [], `${at} doesn't say all it should`);
+      assert.deepEqual(await p.evaluate(([ws, head]) => { const on = [...drawn.values()].find(s => s.has(head) && s.has('FORWARD')); return on ? ws.filter(w => !on.has(w)) : ['(no plate)']; }, [words, words[0]]), [], `${at} doesn't say all it should`);
     }
     assert.deepEqual((await p.evaluate(() => shipDecks.plate(1))).lists.left.map(r => r.name), ['Crew cabin C', 'Arboretum', 'Medbay', 'Mess hall', 'Gym']);
     await c.close();
