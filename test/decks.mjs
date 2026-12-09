@@ -96,6 +96,17 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(fittings.filter(l => l.room === 'Arboretum').map(l => l.kind), Array(6).fill('skylight'), 'the arboretum hasn’t six skylights');
   const comms = fittings.filter(l => l.room === 'Communications');
   assert.ok(comms.length && comms.every(l => l.color !== '#d8ecff'), 'communications’ dark ceiling has its lights at full white');
+  // Each light's rim shows against its ceiling: a shade darker on a light ceiling, and on the five dark ceilings (the
+  // bridge's ring among them) lighter, like brushed metal, but well short of the light it holds, so it doesn't read as
+  // a second light (a darker rim was lost against a dark ceiling). Dark is by the ceiling's own colour, as the build
+  // decides it.
+  const lum = h => { const n = parseInt(h.slice(1), 16); return ((n >> 16 & 255) * 0.2126 + (n >> 8 & 255) * 0.7152 + (n & 255) * 0.0722) / 255; };
+  const darkRooms = [...new Set(fittings.filter(l => lum(l.ceiling) < 0.35).map(l => l.room))].sort();
+  assert.deepEqual(darkRooms, ['Astrometrics', 'Bridge', 'Communications', 'Main engineering', 'Transporter room'], 'the dark ceilings aren’t the five');
+  for (const l of fittings) {
+    const [rim, ceil, light] = [l.rimColor, l.ceiling, l.color].map(lum), dark = darkRooms.includes(l.room);
+    assert.ok(dark ? rim > ceil * 1.25 && rim < light * 2 / 3 : rim < ceil * 0.8, `${l.room}’s ${l.kind} has a rim ${l.rimColor} on its ceiling ${l.ceiling}, under its light ${l.color}`);
+  }
   // A first visit starts on the bridge at Earth, behind the captain's chair facing the bow, the helm listed beside it.
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z]; }), [0, 37.4, 13.3], 'a first visit starts somewhere else');
   assert.equal(await p.locator('#here-name').innerText(), 'Bridge');

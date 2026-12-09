@@ -664,13 +664,17 @@ export function buildShip(THREE, scene, kit) {
     // Lights, then each room's furniture. Each ceiling light is a fitting: its panel 1 cm under the ceiling in a rim 4 cm
     // wide and 4.5 cm deep, a shade of the ceiling's own colour darker, so it reads as a light and not as a hole cut in
     // the ceiling. On a dark ceiling (the bridge's, communications', astrometrics', main engineering's and the
-    // transporter room's) the panel's colour is softened a fifth of the way toward the ceiling's. The bridge has a ring
-    // of strip lights round the command area in place of a grid of squares, and the arboretum six framed skylights in a
-    // warmer light in place of one slab. Each fitting is kept for a test (`lights`).
-    const lights = [];
+    // transporter room's) a darker rim was lost against it, so there the rim is lighter than the ceiling, like brushed
+    // metal (a third of the way from the ceiling's colour to a metal grey), and the panel's colour is softened a fifth
+    // of the way toward the ceiling's. The bridge has a ring of strip lights round the command area in place of a grid
+    // of squares, and the arboretum six framed skylights in a warmer light in place of one slab. Each fitting is kept
+    // for a test (`lights`).
+    const lights = [], METAL = col('#9aa3ad');
     for (const r of rooms) {
       const t = T[r.type], cc = col(t.c), dark = cc.r * 0.2126 + cc.g * 0.7152 + cc.b * 0.0722 < 0.35;
-      const L = col(t.l).lerp(cc, dark ? 0.2 : 0), rimK = cc.clone().multiplyScalar(0.55), y = Y + H - 0.01, yb = Y + H - 0.045;
+      const L = col(t.l).lerp(cc, dark ? 0.2 : 0), y = Y + H - 0.01, yb = Y + H - 0.045;
+      const rimK = dark ? cc.clone().lerp(METAL, 0.35) : cc.clone().multiplyScalar(0.55);
+      const edge = { rimColor: `#${rimK.getHexString()}`, ceiling: `#${cc.getHexString()}` };
       RS = t.s; here = r.i;
       const down = [0, -1, 0];
       // A panel from (x0, z0) to (x1, z1) in its rim (`rw` wide, 4 cm unless said).
@@ -678,7 +682,7 @@ export function buildShip(THREE, scene, kit) {
         E.q([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], down, k);
         A.box(x0 - rw, yb, z0 - rw, x1 + rw, Y + H, z0, rimK); A.box(x0 - rw, yb, z1, x1 + rw, Y + H, z1 + rw, rimK);
         A.box(x0 - rw, yb, z0, x0, Y + H, z1, rimK); A.box(x1, yb, z0, x1 + rw, Y + H, z1, rimK);
-        lights.push({ room: r.i, kind, rim: rw, color: `#${k.getHexString()}`, at: [x0, z0, x1, z1] });
+        lights.push({ room: r.i, kind, rim: rw, color: `#${k.getHexString()}`, ...edge, at: [x0, z0, x1, z1] });
       };
       if (r.type === 'corr') pan(r.x + 0.6, r.z + r.d / 2 - 0.2, r.x + r.w - 0.6, r.z + r.d / 2 + 0.2, L, 'strip');
       else if (r.type === 'arbor') {
@@ -702,7 +706,7 @@ export function buildShip(THREE, scene, kit) {
             A.q(at(wall, a, yb), at(wall, b, yb), at(wall, b, Y + H), at(wall, a, Y + H), n, rimK); // and its sides
           }
         }
-        lights.push({ room: r.i, kind: 'ring', rim: 0.04, color: `#${L.getHexString()}`, at: [cx, cz, r0, r1] });
+        lights.push({ room: r.i, kind: 'ring', rim: 0.04, color: `#${L.getHexString()}`, ...edge, at: [cx, cz, r0, r1] });
       } else {
         const nx = Math.max(1, Math.round(r.w / 3)), nz = Math.max(1, Math.round(r.d / 3));
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const px = r.x + r.w * (i + 0.5) / nx, pz = r.z + r.d * (j + 0.5) / nz; pan(px - 0.4, pz - 0.4, px + 0.4, pz + 0.4); }

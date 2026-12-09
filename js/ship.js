@@ -2162,7 +2162,7 @@ window.shipDecks = {
   // What she can't walk through: boxes [x0, z0, x1, z1], and round things [x0, z0, x1, z1, r] (the square round one).
   furniture: d => ship.decks[d ?? P.d].cols.map(c => [...c]),
   // Each ceiling light on a deck: its room, what kind (panel, strip, ring or skylight), its rim's width (m), its colour,
-  // and where it is ([x0, z0, x1, z1], or a ring's [x, z, r0, r1]).
+  // its rim's colour and the room's ceiling's, and where it is ([x0, z0, x1, z1], or a ring's [x, z, r0, r1]).
   lights: d => ship.decks[d ?? P.d].lights.map(l => ({ ...l, room: PLAN[d ?? P.d].rooms[l.room].name })),
   get fov() { return 2 * halfWide() / DEG; }, // the view's width, in degrees
   get ready() { return ready; },
