@@ -211,7 +211,7 @@ let outside = bridgeState();
 const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', text: '#e8edf6', muted: '#93a0b8', amber: '#ffb54a', cyan: '#86d8ff', green: '#4fd1a5' };
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-let deckNow = 0;
+let deckNow = 0, plaqueSaid = []; // plaqueSaid: the lines the plaque was last drawn with, for a test
 // Sets the font in steps from `from` px down to `to` px until `text` measures within `max`, and gives the size.
 function fitFont(g, text, max, from, to, font) {
   let px = from;
@@ -350,6 +350,38 @@ const DRAW = {
     });
     const named = day.medals.length ? day.medals.join(', ') : 'None yet';
     g.fillStyle = day.medals.length ? C.amber : C.muted; fitFont(g, named, w - 44, 15, 12, px => `${px}px ${BODY}`); g.fillText(named, 22, 222, w - 44);
+  },
+  // The dedication plaque on the bridge's aft wall, by its door (in Star Trek, the plate naming the ship, her class and
+  // her registry): her name in capitals, her registry, Lodestar class and Starfleet, in the screens' colours inside a
+  // brass rule. A long name steps down from 46 px to 28 and then breaks onto two lines, so the registry always stays.
+  // Unnamed, a Lodestar-class starship. No motto: Engage doesn't quote the shows.
+  plaque(g, w, h) {
+    const BRASS = '#c9a35a', ship = outside.ship, mid = w / 2;
+    g.fillStyle = C.deep; g.fillRect(0, 0, w, h);
+    g.strokeStyle = BRASS; g.lineWidth = 4; g.strokeRect(10, 10, w - 20, h - 20); g.lineWidth = 1.5; g.strokeRect(20, 20, w - 40, h - 40);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const spaced = (text, font, color, y, max = w - 72) => { g.font = font; g.fillStyle = color; g.fillText(text, mid, y, max); plaqueSaid.push(text); };
+    const rule = y => { g.strokeStyle = BRASS; g.lineWidth = 2; g.beginPath(); g.moveTo(mid - 140, y); g.lineTo(mid + 140, y); g.stroke(); };
+    plaqueSaid = [];
+    if (!ship) {
+      const t = 'A LODESTAR-CLASS STARSHIP', px = fitFont(g, t, w - 72, 32, 20, q => `600 ${q}px ${DISPLAY}`);
+      spaced(t, `600 ${px}px ${DISPLAY}`, C.text, 118); rule(144); spaced('STARFLEET', `600 17px ${DISPLAY}`, C.muted, 184);
+      g.textAlign = 'left'; return;
+    }
+    const name = fullName(ship).toUpperCase(), max = w - 72;
+    let px = fitFont(g, name, max, 46, 28, q => `600 ${q}px ${DISPLAY}`), lines = [name];
+    if (g.measureText(name).width > max) {
+      // Two lines, broken at the space nearest the middle, each as large as both fit, up to 34 px.
+      const sp = [...name.matchAll(/ /g)].map(m => m.index), cut = sp.sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
+      lines = cut === undefined ? [name] : [name.slice(0, cut), name.slice(cut + 1)];
+      px = Math.min(...lines.map(l => fitFont(g, l, max, 34, 20, q => `600 ${q}px ${DISPLAY}`)));
+    }
+    const reg = ship.registry, top = (lines.length > 1 ? 70 : 88) + (reg ? 0 : 12);
+    lines.forEach((l, i) => spaced(l, `600 ${px}px ${DISPLAY}`, C.text, top + i * (px + 4)));
+    let y = top + (lines.length - 1) * (px + 4);
+    if (reg) { y += 36; spaced(reg, `600 24px ${DISPLAY}`, C.amber, y); }
+    rule(y + 20); spaced('LODESTAR CLASS', `600 17px ${DISPLAY}`, C.muted, y + 50); spaced('STARFLEET', `600 15px ${DISPLAY}`, C.muted, y + 76);
+    g.textAlign = 'left';
   },
   // A fabrication printer's little upright screen: the job, a bar and how far along.
   print(g, w, h) {
@@ -1745,7 +1777,7 @@ watch(BRIDGE, () => {
   const f = skyFrom, o = outside;
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
   else { block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
-  redrawKind('map');
+  redrawKind('map'); redrawKind('plaque');
   dayNow();
 });
 // The screens' words wait for Engage's own fonts.
@@ -1767,6 +1799,7 @@ window.shipDecks = {
   get beaming() { return !!moving?.beam; }, // beaming down from the transporter's pads
   links: d => ship.decks[d ?? P.d].links.map(({ mesh, ...l }) => l), // the screens that open something, as consoles are kept
   get day() { return day && { ...day, link: orderLink() }; }, // Engage's day: the order of the day, today's rooms, the record
+  get plaque() { return plaqueSaid.slice(); }, // the dedication plaque's lines, as last drawn
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),

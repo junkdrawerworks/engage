@@ -306,6 +306,10 @@ export function buildShip(THREE, scene, kit) {
         station(cx - 1.2, z0 + 1.2, 2.4, 'S', 'system'); con(cx + 1.8, z0 + 1.2, 2, 'S', 'map');
         con(cx - 1.2, z0 + r.d - 1.2, 2.4, 'N', 'nav'); station(cx + 1.8, z0 + r.d - 1.2, 2, 'N', 'warp');
         con(x0 + 0.42, z0 + 2.8, 2.6, 'E', 'sys'); con(x0 + 0.42, z0 + r.d - 2.8, 2.6, 'E', 'sci');
+        // Her dedication plaque on the aft wall, just starboard of the door: a brass plate, its face drawn by the room's
+        // script, clear of the door's pocket (to z 15) and the aft console (from 15.87).
+        box(x0, cz + 2.08, x0 + 0.02, cz + 2.82, 1.405, 1.795, '#a8874a', 0);
+        scr(x0 + 0.03, 1.6, cz + 2.45, 0.7, 0.35, 'E', 'plaque');
         cb(x0 + 1.75, (z0 + 1 + cz - 1.25) / 2, 0.07, cz - 1.25 - z0 - 1, 0, 1, '#8d97a6');
         cb(x0 + 1.75, (cz + 1.25 + z0 + r.d - 1) / 2, 0.07, z0 + r.d - 1 - cz - 1.25, 0, 1, '#8d97a6');
       },

@@ -1758,6 +1758,30 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await c.close();
 }
 
+// Her dedication plaque hangs on the bridge's aft wall beside the door (named in Bridge settings, she was named nowhere on
+// the bridge itself): her name in capitals, her registry, Lodestar class and Starfleet; a long name breaks onto two lines
+// and the registry stays; unnamed, a Lodestar-class starship. A rename in another tab redraws it.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false }, ship: { name: 'Calypso', registry: 'NCC-74210' } })); });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  await p.evaluate(() => document.fonts.ready);
+  assert.deepEqual(await p.evaluate(() => shipDecks.plaque), ['USS CALYPSO', 'NCC-74210', 'LODESTAR CLASS', 'STARFLEET']);
+  const plaque = (await p.evaluate(() => shipDecks.screens())).filter(s => s.shows === 'plaque');
+  assert.ok(plaque.length === 1 && plaque[0].deck === 0 && Math.abs(plaque[0].x - 36.03) < 0.01 && plaque[0].z > 15 && plaque[0].z < 15.9, `the plaque isn’t on the bridge’s aft wall beside its door: ${JSON.stringify(plaque)}`);
+  const rename = ship => p.evaluate(ship => { const v = JSON.parse(localStorage.getItem('engage.v1')); if (ship) v.ship = ship; else delete v.ship; localStorage.setItem('engage.v1', JSON.stringify(v)); dispatchEvent(new StorageEvent('storage', { key: 'engage.v1' })); }, ship);
+  await rename({ name: 'Intrepid Voyager of Deep Space', registry: 'NCC-99021-A' });
+  const long = await p.evaluate(() => shipDecks.plaque);
+  assert.deepEqual(long.slice(-3), ['NCC-99021-A', 'LODESTAR CLASS', 'STARFLEET'], `a long name lost the plaque’s registry: ${JSON.stringify(long)}`);
+  assert.equal(long.length, 5, `a long name didn’t break onto two lines: ${JSON.stringify(long)}`);
+  assert.equal(long.slice(0, 2).join(' '), 'USS INTREPID VOYAGER OF DEEP SPACE');
+  await rename(null);
+  assert.deepEqual(await p.evaluate(() => shipDecks.plaque), ['A LODESTAR-CLASS STARSHIP', 'STARFLEET']);
+  await c.close();
+}
+
 // Engage's day aboard (the habitat deck had nothing to open). The mess hall's board shows Starfleet's order of the day as
 // the bridge gives it, where to carry it out and today's rooms, and E opens where: for a star, the helm with that course
 // laid in; for a room's order, that room (its back link saying Decks); carried out, it says so in green and opens the
