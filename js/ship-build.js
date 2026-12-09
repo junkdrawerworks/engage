@@ -401,7 +401,9 @@ export function buildShip(THREE, scene, kit) {
         const winN = cell(r.x, r.z - 1) < 0, zf = winN ? r.z : r.z + r.d, s = winN ? 1 : -1, zd = winN ? r.z + r.d : r.z;
         bed(r.x + 0.05, zf + s * 0.08, r.x + 1.5, zf + s * 2.2, winN ? 'N' : 'S');
         box(r.x + r.w - 0.7, zf + s * 0.85, r.x + r.w - 0.05, zf + s * 2.15, 0.7, 0.76, '#7a6450');
-        scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', 'cabin');
+        // The desk's screen: the captain's shows the service record; a crew cabin's her name, off duty, and the log's last
+        // stardate.
+        scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', r.who === 'captain' ? 'record' : 'cabin');
         chair(r.x + r.w - 1.1, zf + s * 1.5, 'E', '#5d4f78');
         box(r.x + 0.05, zd - s * 0.05, r.x + 0.65, zd - s * 0.65, 0, 2, '#b9ad9c');
         cb(r.x + r.w / 2 + 0.3, r.z + r.d / 2, 1.8, 1.3, 0, 0.012, '#6a5a8a', 0);
@@ -449,7 +451,11 @@ export function buildShip(THREE, scene, kit) {
         const x0 = r.x, z0 = r.z;
         cb(x0 + r.w - 2.6, z0 + 0.4, 4.6, 0.7, 0, 1, '#cfc6b8'); cb(x0 + r.w - 2.6, z0 + 0.4, 4.7, 0.8, 1, 1.05, '#ece7df', 0);
         glow(x0 + r.w - 2.6, z0 + 0.04, 3.2, 0.04, 1.2, 2.1, '#ffb35a');
-        for (const tx of [x0 + 2.2, x0 + 5.6, x0 + 9.2]) for (const tz of [z0 + 3.6, z0 + 6.2]) { table(tx, tz, 1.15, 1.15, '#7a5b44'); for (const [a, b] of [[-0.9, 0], [0.9, 0], [0, -0.9], [0, 0.9]]) stool(tx + a, tz + b); }
+        // The tables stand a metre east of where they stood, so there is room to read the board on the west wall: Starfleet's
+        // order of the day, which opens where to carry it out.
+        for (const tx of [x0 + 3.2, x0 + 6.4, x0 + 9.6]) for (const tz of [z0 + 3.6, z0 + 6.2]) { table(tx, tz, 1.15, 1.15, '#7a5b44'); for (const [a, b] of [[-0.9, 0], [0.9, 0], [0, -0.9], [0, 0.9]]) stool(tx + a, tz + b); }
+        cb(x0 + 0.03, z0 + 4.9, 0.06, 2.56, 0.97, 2.33, '#151b23', 0);
+        link(scr(x0 + 0.07, 1.65, z0 + 4.9, 2.4, 1.2, 'E', 'orders'), x0 + 0.07, z0 + 4.9, 2.4, 'E', 'orders', 1.65, 'orders');
         cb(x0 + 0.3, z0 + 1.6, 0.45, 0.8, 0, 1.4, '#9aa3ad'); glow(x0 + 0.53, z0 + 1.6, 0.02, 0.5, 0.9, 1.2, RS);
       },
       eng(r) {

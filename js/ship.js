@@ -317,6 +317,40 @@ const DRAW = {
     g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText('Captain’s log, last entry', 22, 122, w - 44);
     g.fillStyle = C.text; g.font = `600 30px ${DISPLAY}`; g.fillText(last ? `Stardate ${last.stardate}` : 'None yet', 22, 162, w - 44);
   },
+  // The mess hall's board: Starfleet's order of the day as the bridge gives it, Carried out in green or where to carry
+  // it out, and beside it today's rooms (Today on the bridge's), each ticked once it is done.
+  orders(g, w, h, t, s) {
+    frame(g, w, h, 'Orders from Starfleet', new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), s?.lit);
+    if (!day) return;
+    const col = Math.round(w * 0.58), o = day.order;
+    g.fillStyle = C.text; g.font = `18px ${BODY}`;
+    const lines = wrap(g, o.says, col - 34).slice(0, 4);
+    lines.forEach((l, i) => g.fillText(l, 22, 102 + i * 25, col - 34));
+    const y = 102 + lines.length * 25 + 14;
+    if (day.done) { g.fillStyle = C.green; g.font = `600 19px ${DISPLAY}`; g.fillText('CARRIED OUT', 22, y); }
+    else { g.fillStyle = C.cyan; g.font = `17px ${BODY}`; g.fillText(`Carry it out: ${o.kind === 'star' ? 'set course from the helm' : o.go || 'the helm'}`, 22, y, col - 34); }
+    g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(col - 6, 84); g.lineTo(col - 6, h - 24); g.stroke();
+    g.fillStyle = C.muted; g.font = `600 13px ${DISPLAY}`; g.fillText('TODAY', col + 10, 96);
+    day.items.slice(0, 7).forEach((x, i) => {
+      const yy = 119 + i * 20;
+      if (x.done) { g.strokeStyle = C.green; g.lineWidth = 2.5; g.beginPath(); g.moveTo(col + 10, yy - 5); g.lineTo(col + 14, yy - 1); g.lineTo(col + 21, yy - 10); g.stroke(); }
+      else { g.strokeStyle = C.muted; g.lineWidth = 1.5; g.beginPath(); g.arc(col + 15, yy - 5, 4.5, 0, 6.3); g.stroke(); }
+      g.fillStyle = x.done ? C.muted : C.text; g.font = `15px ${BODY}`; g.fillText(x.name, col + 30, yy, w - col - 52);
+    });
+  },
+  // The captain's desk: the service record as the bridge keeps it, the rank held, days served, orders of the day
+  // carried out and the commendations earned.
+  record(g, w, h) {
+    frame(g, w, h, 'Service record', day ? day.rank : '…');
+    if (!day) return;
+    [['Days served', day.days], ['Orders carried out', day.orders], ['Commendations', day.medals.length]].forEach(([k, v], i) => {
+      const y = 112 + i * 34;
+      g.fillStyle = C.muted; g.font = `16px ${BODY}`; g.fillText(k, 22, y);
+      g.fillStyle = C.text; g.font = `600 22px ${DISPLAY}`; g.textAlign = 'right'; g.fillText(String(v), w - 22, y); g.textAlign = 'left';
+    });
+    const named = day.medals.length ? day.medals.join(', ') : 'None yet';
+    g.fillStyle = day.medals.length ? C.amber : C.muted; fitFont(g, named, w - 44, 15, 12, px => `${px}px ${BODY}`); g.fillText(named, 22, 222, w - 44);
+  },
   // A fabrication printer's little upright screen: the job, a bar and how far along.
   print(g, w, h) {
     frame(g, w, h, 'Printing', 'Hull bracket');
@@ -391,11 +425,15 @@ const hrefFor = id => {
 // The screens aboard that open a page of Engage that isn't a room off the bridge, as a console's room is shown: its
 // name (`said` in the middle of a sentence), its line, its link and the prompt's words for it, and its picture.
 const LINKS = {
+  // The mess hall's board opens where to carry out today's order (orderLink, below).
+  orders: { name: 'Orders from Starfleet', said: 'Starfleet’s order of the day', line: () => (day ? (day.done ? 'Today’s orders are carried out.' : day.order.says) : 'Starfleet’s order of the day.'), href: () => orderLink().href, go: () => orderLink().go, label: () => orderLink().label,
+    icon: '<path d="M6 21V3.5"/><path d="M6 4h11l-2.5 4L17 12H6"/>' },
   log: { name: 'Captain’s log', said: 'The captain’s log', line: 'Every arrival she has logged, and the chart of where she has been.', href: () => './#log', go: 'Open', label: 'Open the captain’s log',
     icon: '<path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7.5A1.5 1.5 0 0 1 6 18.5z"/><path d="M6 18.5A1.5 1.5 0 0 1 7.5 17h11M9.5 7.5h6M9.5 10.5h6"/>' },
 };
-// Where a console, a screen or a card's link by its id opens.
+// Where a console, a screen or a card's link by its id opens; a link's words, given or worked out.
 const hrefOf = id => (LINKS[id] ? LINKS[id].href() : hrefFor(id));
+const val = v => (typeof v === 'function' ? v() : v);
 // Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
 function drawIcon(g, markup, x, y, size, color) {
   const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml');
@@ -480,6 +518,37 @@ const plasma = (() => {
   for (let y = 0; y < 256; y++) { const v = y / 256, k = Math.max(0, Math.min(1, 0.35 + 0.35 * Math.sin(v * 6.283 * 3) + 0.3 * Math.sin(v * 6.283 * 7 + 1))); g.fillStyle = `rgba(${(90 + 120 * k) | 0},${(160 + 80 * k) | 0},255,${(0.25 + 0.6 * k).toFixed(2)})`; g.fillRect(0, y, 64, 1); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.5); return t;
 })();
+
+// ---------- Engage's day aboard ----------
+// What brings her captain back each day, as the bridge works it out and keeps it (js/duty.js): Starfleet's order of the
+// day on the mess hall's board, whether it is carried out and today's rooms, and on the captain's desk the service
+// record (the rank held, days served, orders carried out and the commendations earned, from the bridge's save). Read
+// only: the decks never write the bridge's record. The modules come once the ship is up (nothing on a first look needs
+// them), and it is all read again when the bridge or a room saves in another tab, when the tab comes back into view,
+// and at midnight.
+let day = null, dayMods = null;
+function dayNow() {
+  if (!dayMods) return;
+  const { dayOf, orderOf, carriedOut, todayItems, tidyDuty, RANKS, COMMENDATIONS } = dayMods.duty;
+  const rec = dayMods.voyage.readRecords(), today = dayOf(Date.now()), order = orderOf(today), duty = tidyDuty(read(BRIDGE)?.duty);
+  const done = duty.orders.includes(today) || carriedOut(order, rec, outside.log, name => cat?.byName.get(name), outside.at).done;
+  const friend = (Array.isArray(rec.contact?.friends) ? rec.contact.friends : []).filter(x => x && !x.again && typeof x.people === 'string').pop()?.people || null;
+  day = { today, order, done, items: todayItems(rec, today, { friend }), rank: RANKS[duty.rank].name, days: duty.days.length, orders: duty.orders.length, medals: COMMENDATIONS.filter(c => duty.medals[c.id]).map(c => c.name) };
+  redrawKind('orders'); redrawKind('record');
+  if (curRoom >= 0) updateHere(true);
+  if (near?.id === 'orders') showPrompt(near, true);
+}
+// Where the board opens, and the prompt's words for it: for a star, the helm with a course laid in for it (the bridge's
+// ?course= link); for a room's order, that room; for any other (a new star, a voyage's leg, 100 light years), the helm;
+// once carried out, the captain's log, where Today on the bridge has the report.
+function orderLink() {
+  const o = day?.order;
+  if (!o) return { href: './', go: 'Take the helm', label: 'Take the helm' };
+  if (day.done) return { href: './#log', go: 'Open the log', label: 'Open the captain’s log' };
+  if (o.kind === 'star') return { href: `./?course=${encodeURIComponent(o.star)}`, go: 'Set course', label: `Set course for ${o.title}` };
+  if (o.href) return { href: o.href, go: 'Open', label: `Open ${o.go}` };
+  return { href: './', go: 'Take the helm', label: 'Take the helm' };
+}
 
 // ---------- The scene ----------
 const view = $('view'), cv = $('ship-view');
@@ -809,6 +878,8 @@ function placeMe() {
 // faces the star on every arrival, and her bow follows the viewscreen, so after a flight the star is off her bow.)
 function describe(r) {
   const o = outsideSaid;
+  // The captain's quarters say her rank, and days served, as the desk's service record does.
+  if (r.who === 'captain' && day) return `${r.desc} Your rank: ${day.rank}, ${day.days.toLocaleString('en-US')} ${day.days === 1 ? 'day' : 'days'} served.`;
   if ((r.type !== 'lounge' && r.type !== 'bridge') || !o) return r.desc;
   const star = o.star === 'Sol' ? 'the Sun' : o.star;
   return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
@@ -834,12 +905,12 @@ function updateHere(force = false, landed = false) {
     // Each console's link is named by its room, its line the description (not a 17-word name); after them, the room's
     // screens that open something.
     const ids = [...r.aboard, ...ship.decks[P.d].links.filter(l => l.room === ri).map(l => l.id)];
-    $('here-aboard').innerHTML = ids.map(id => { const x = LINKS[id] || roomById(id); return `<li><a href="${esc(hrefOf(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(x.line)}</span></a></li>`; }).join('');
+    $('here-aboard').innerHTML = ids.map(id => { const x = LINKS[id] || roomById(id); return `<li><a href="${esc(hrefOf(id))}" data-room="${id}" aria-labelledby="here-n-${id}" aria-describedby="here-l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg><b id="here-n-${id}">${esc(x.name)}</b><span id="here-l-${id}">${esc(val(x.line))}</span></a></li>`; }).join('');
     markConsole();
     $('lift-pick').hidden = !ren || r.type !== 'lift';
     sound.set(r.type); // the hum crossfades to this room's voice
     roomChanged(was, landed);
-  } else for (const a of $('here-aboard').querySelectorAll('a')) a.href = hrefOf(a.dataset.room);
+  } else for (const a of $('here-aboard').querySelectorAll('a')) { a.href = hrefOf(a.dataset.room); if (LINKS[a.dataset.room]) a.querySelector('span').textContent = val(LINKS[a.dataset.room].line); }
   hint();
   markHere();
 }
@@ -1148,7 +1219,7 @@ function unsay() {
 // What the prompt shows for the thing `st` in front of her: its name and line, the button that acts on it here (`act`:
 // Sit or Stand) and the link it opens (`href`, its words `link` and its name for a screen reader `label`), either or both.
 function useOf(st) {
-  if (st.kind === 'link') { const x = LINKS[st.id]; return { name: x.name, line: x.line, act: null, href: x.href(), link: x.go, label: x.label }; }
+  if (st.kind === 'link') { const x = LINKS[st.id]; return { name: x.name, line: val(x.line), act: null, href: x.href(), link: val(x.go), label: val(x.label) }; }
   if (st.kind === 'pad') { const to = beamTo(); return { name: 'Transporter pad', line: to ? `Beam down to ${to}.` : 'Beam down with the away team.', act: 'Energise', href: null }; }
   if (st.kind === 'seat') {
     const w = seatWords(st), on = st === seated;
@@ -1644,10 +1715,17 @@ else {
   view.setAttribute('aria-label', 'Your ship. This browser can’t draw the decks.');
   $('walk-note').textContent = 'Without the view, pick a room on the deck plans to go there, and a console from its list to open that room.';
 }
+Promise.all([import('./duty.js'), import('./voyage.js')]).then(([duty, voyage]) => {
+  dayMods = { duty, voyage };
+  dayNow();
+  for (const key of Object.values(voyage.RECORDS)) watch(key, dayNow);
+  setInterval(() => { if (day && duty.dayOf(Date.now()) !== day.today) dayNow(); }, 60000); // midnight
+}, e => console.error(e));
 loadCatalog().then(c => {
   cat = c;
   outside = bridgeState();
   buildSky();
+  dayNow(); // a star's order can be carried out now the stars are charted
   ready = true;
   if (ren) $('loading').hidden = true;
   hint();
@@ -1668,6 +1746,7 @@ watch(BRIDGE, () => {
   if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
   else { block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
   redrawKind('map');
+  dayNow();
 });
 // The screens' words wait for Engage's own fonts.
 if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, screenT()); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
@@ -1687,6 +1766,7 @@ window.shipDecks = {
   get seated() { return seated?.id || null; }, // the seat she sits in
   get beaming() { return !!moving?.beam; }, // beaming down from the transporter's pads
   links: d => ship.decks[d ?? P.d].links.map(({ mesh, ...l }) => l), // the screens that open something, as consoles are kept
+  get day() { return day && { ...day, link: orderLink() }; }, // Engage's day: the order of the day, today's rooms, the record
   seats: d => ship.decks[d ?? P.d].seats.map(s => ({ ...s, box: [...s.box] })), // the seats she can sit in on a deck
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),

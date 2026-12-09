@@ -1632,8 +1632,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 }
 
 // The screens suit their rooms. Communications' 6.2 m wall listens on subspace, a channel for each of the last stars in
-// the log with how far it is (it showed a spectral scan); each cabin's desk, the captain's too, shows her name, off duty
-// and the log's last stardate (each showed the ship's systems); the medbay's three empty biobeds each show their number,
+// the log with how far it is (it showed a spectral scan); each crew cabin's desk shows her name, off duty and the log's
+// last stardate (each showed the ship's systems), and the captain's the service record; the medbay's three empty biobeds each show their number,
 // ready, over a flat line (one heart beat in step over all three), and the doctor's desk keeps the beat. The moving
 // screens of different shapes each move at a moment of their own (the bridge's systems consoles moved in step). And each
 // door's sign has its room's name as large as fits, not squeezed into it (Observation lounge was 419 px squeezed into 350).
@@ -1654,7 +1654,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const screens = await p.evaluate(() => shipDecks.screens());
   const where = kind => screens.filter(s => s.shows === kind).map(s => [s.deck, +s.w.toFixed(2)]);
   assert.deepEqual(where('comms'), [[0, 6.2]], 'communications’ wall doesn’t listen on subspace');
-  assert.deepEqual(where('cabin'), [[0, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
+  assert.deepEqual(where('cabin'), [[1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
+  assert.deepEqual(where('record'), [[0, 0.6]], 'the captain’s desk doesn’t show the service record');
   assert.deepEqual(['bed1', 'bed2', 'bed3', 'med'].map(where), [[[1, 0.76]], [[1, 0.76]], [[1, 0.76]], [[1, 0.7]]], 'the biobeds and the doctor’s desk show something else');
   const bridgeSys = screens.filter(s => s.shows === 'sys' && s.deck === 0 && s.x > 36);
   assert.equal(bridgeSys.length, 2); // ops, and the one on the aft wall: the starboard side's shows her position now
@@ -1754,6 +1755,66 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.waitForTimeout(200);
   await p.evaluate(() => shipDecks.walk(1.2, 'KeyW'));
   assert.equal(await eye(), 1.84, 'with Reduce motion, her eye rose onto the platform over more than a frame');
+  await c.close();
+}
+
+// Engage's day aboard (the habitat deck had nothing to open). The mess hall's board shows Starfleet's order of the day as
+// the bridge gives it, where to carry it out and today's rooms, and E opens where: for a star, the helm with that course
+// laid in; for a room's order, that room (its back link saying Decks); carried out, it says so in green and opens the
+// captain's log. The captain's desk shows the service record from the bridge's save, and the captain's quarters' card
+// says the rank and the days served. Nothing here writes the bridge's save.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(() => {
+    window.drawn = new Set();
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { window.drawn.add(String(text)); return fill.call(this, text, ...rest); };
+  });
+  const p = watch(await c.newPage());
+  await p.clock.setFixedTime(new Date(2026, 11, 10, 12)); // 10 December 2026: proceed to Procyon
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready && shipDecks.day, null, { timeout: 30000 });
+  await p.evaluate(() => document.fonts.ready);
+  await p.evaluate(() => shipDecks.place(1, 32, 19.9, Math.PI / 2)); // in the mess hall, facing its west wall
+  await p.waitForFunction(() => shipDecks.near === 'orders', null, { timeout: 5000 }).catch(() => assert.fail('at the mess hall’s board, it isn’t offered'));
+  const prompt = () => p.evaluate(() => ['prompt-name', 'prompt-line', 'prompt-go'].map(id => document.getElementById(id).textContent).concat(document.getElementById('prompt-go').getAttribute('href')));
+  assert.deepEqual(await prompt(), ['Orders from Starfleet', 'Proceed to Procyon and report on its planets.', 'Set course', './?course=Procyon']);
+  assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])), [['Orders from Starfleet', './?course=Procyon']]);
+  await p.waitForTimeout(300);
+  for (const t of ['ORDERS FROM STARFLEET', 'Thursday 10 December', 'Carry it out: set course from the helm', 'TODAY', 'Today’s simulation', 'Today’s hail', 'Today’s distress call']) assert.ok(await p.evaluate(t => drawn.has(t), t), `the mess hall’s board doesn’t say ${t}`);
+  // E: the helm, with the course laid in for Procyon.
+  await p.keyboard.press('e');
+  await p.waitForFunction(() => typeof window.engage?.jump === 'function' && engage.state.target != null && !location.search, null, { timeout: 30000 }).catch(() => assert.fail('E at the board didn’t open the helm'));
+  assert.equal(await p.evaluate(() => engage.cat().names[engage.state.target]), 'Procyon', 'the helm opened from the board has no course laid in for Procyon');
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready && shipDecks.day, null, { timeout: 30000 });
+  // Carried out, from the bridge's own record (with the service record on the captain's desk, and the rank in the card).
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('engage.v1')); v.duty = { days: ['2026-12-08', '2026-12-09', '2026-12-10'], orders: ['2026-12-10'], rank: 2, medals: { tour: '2026-12-09' } }; localStorage.setItem('engage.v1', JSON.stringify(v)); window.drawn.clear(); });
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready && shipDecks.day, null, { timeout: 30000 });
+  await p.evaluate(() => document.fonts.ready);
+  await p.evaluate(() => shipDecks.place(1, 32, 19.9, Math.PI / 2));
+  await p.waitForFunction(() => shipDecks.near === 'orders', null, { timeout: 5000 });
+  assert.deepEqual(await prompt(), ['Orders from Starfleet', 'Today’s orders are carried out.', 'Open the log', './#log']);
+  await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => drawn.has('CARRIED OUT')), 'the board doesn’t say the order is carried out');
+  for (const t of ['SERVICE RECORD', 'Lieutenant junior grade', 'Days served', '3', 'Orders carried out', '1', 'A week on duty']) assert.ok(await p.evaluate(t => drawn.has(t), t), `the captain’s desk doesn’t say ${t}`);
+  await p.evaluate(() => shipDecks.place(0, 33, 16.3, 0));
+  assert.match(await p.locator('#here-desc').innerText(), /Your rank: Lieutenant junior grade, 3 days served\.$/);
+  // Another day, a room's order: the board opens that room, which says Decks in its back link.
+  await p.clock.setFixedTime(new Date(2026, 11, 14, 12)); // answer today's hail in first contact
+  await p.reload();
+  await p.waitForFunction(() => window.shipDecks?.ready && shipDecks.day, null, { timeout: 30000 });
+  await p.evaluate(() => shipDecks.place(1, 32, 19.9, Math.PI / 2));
+  await p.waitForFunction(() => shipDecks.near === 'orders', null, { timeout: 5000 });
+  assert.deepEqual((await prompt()).slice(2), ['Open', 'contact.html']);
+  await Promise.all([p.waitForURL(/contact\.html$/, { timeout: 10000 }), p.keyboard.press('e')]);
+  await p.waitForFunction(() => document.querySelector('a.back span')?.textContent === 'Decks', null, { timeout: 10000 }).catch(() => assert.fail('first contact opened from the board doesn’t lead back to the decks'));
+  await p.goBack();
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const saveNow = JSON.parse(await p.evaluate(() => localStorage.getItem('engage.v1')));
+  assert.deepEqual(saveNow.duty, { days: ['2026-12-08', '2026-12-09', '2026-12-10'], orders: ['2026-12-10'], rank: 2, medals: { tour: '2026-12-09' } }, 'the decks wrote the bridge’s record');
   await c.close();
 }
 

@@ -7,7 +7,7 @@
 // 'h' on the line z = Z from x to x + 2. `aboard` lists the rooms off the bridge (js/rooms.js ids) that have a
 // console in that room; 'bridge' is the helm itself. A room may say where you arrive from the plans, `at` [x, z], and
 // what you look at from there, `look` [x, z], where a step inside its door would face a wall, a screen or the back of
-// a chair (the bridge's, whose arrival a first visit starts from too).
+// a chair (the bridge's, whose arrival a first visit starts from too). A cabin says whose it is, by role (`who`).
 
 import { HELD, planetByName, artFor, seedOf, standable } from './worlds.js';
 import { filesForStar, worldByName, grows } from './classes.js';
@@ -26,7 +26,7 @@ export const DECKS = [
       { name: 'Communications', short: 'Comms', type: 'comms', x: 4, z: 5, w: 10, d: 6, desc: 'Subspace radio, hails and distress calls.', aboard: ['radio', 'contact', 'distress'] },
       { name: 'Astrometrics', short: 'Astro', type: 'astro', x: 4, z: 15, w: 12, d: 7, desc: 'The star chart, a dial of years and the real ships far from home.', aboard: ['astrometrics', 'temporal', 'missions'] },
       { name: 'Observation lounge', short: 'Lounge', type: 'lounge', x: 16, z: 15, w: 14, d: 7, desc: 'A full-width window on the starboard side, and a bar.', aboard: ['tonight'] },
-      { name: 'Captain’s quarters', short: 'Captain', type: 'quarters', x: 30, z: 15, w: 6, d: 6, desc: 'A private cabin behind the bridge.' },
+      { name: 'Captain’s quarters', short: 'Captain', type: 'quarters', x: 30, z: 15, w: 6, d: 6, desc: 'A private cabin behind the bridge.', who: 'captain' },
     ],
     doors: [['v', 36, 12], ['h', 31, 11], ['h', 22, 11], ['h', 15, 11], ['h', 8, 11], ['h', 9, 15], ['h', 22, 15], ['h', 32, 15]],
   },
