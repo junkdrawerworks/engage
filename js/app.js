@@ -392,8 +392,9 @@ function courseFromLink() {
   if (name == null) return;
   history.replaceState(null, '', location.pathname + location.hash);
   const i = cat.byName.get(name) ?? named(starIndex(), name, magFromEarth);
-  // In a long-haul flight the helm is put away: the course is laid in once she arrives.
-  if (i !== undefined && trip?.note) { trip.next = i; return; }
+  // In a long-haul flight the helm is put away: the course is laid in once she arrives (kept in the save till then,
+  // so a bridge closed and opened again after she arrives lays it in too).
+  if (i !== undefined && trip?.note) { state.target = trip.next = i; showTarget(); save(); return; }
   if (i !== undefined) {
     setTarget(i);
     // A course for the star the ship is holding at is no course, and the helm would open as if the link had done
@@ -699,6 +700,9 @@ function label(g, text, sub, x, y, color) {
 function setTarget(i, aim = true) {
   if (i === state.at || !(i >= 0 && i < cat.count)) i = null;
   state.target = i;
+  // Chosen in a long-haul flight (the captain's log's Set course, say): laid in once she arrives, and kept in the save
+  // till then, for a bridge opened again after.
+  if (trip?.note) trip.next = i;
   showTarget();
   if (i != null && aim) lookAt(starPos(i));
   save();
@@ -1123,6 +1127,8 @@ function resume() {
   turn = null;
   trip = tripTo(f.to, f.warp, f.ms / 1000);
   trip.note = f;
+  // A course chosen during the flight, kept in the save, is laid in once she arrives.
+  if (state.target != null && state.target !== f.to) trip.next = state.target;
   if (Date.now() >= landsAt(f)) { arrive(); return true; }
   // Past going to warp: on at warp, with no rush, buzz or flash for a moment already gone.
   if ((Date.now() - f.t0) / 1000 >= trip.align + trip.spool) { trip.phase = 'cruise'; trip.flashed = true; humOn(trip); }

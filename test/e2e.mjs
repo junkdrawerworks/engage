@@ -7720,6 +7720,24 @@ release = false;
   assert.equal(await p.evaluate(() => engage.trip?.note?.to), PROCYON, 'the link changed the flight under way');
   await wait(p, () => !engage.trip, 'the flight to Procyon never arrived');
   assert.equal(await p.evaluate(() => engage.state.target), ALTAIR, 'the link’s course wasn’t laid in on arrival');
+  // A course from the captain's log mid-flight (an entry's Set course for a star near it) is laid in on arrival as
+  // well: it was let go as she arrived.
+  await p.evaluate(() => { engage.closeSheets(); engage.speed(20); });
+  await engageTo(p, 'Sirius');
+  await p.evaluate(() => document.getElementById('open-log').click());
+  const pick = await p.$$eval('#log [data-course]', bs => Number(bs.find(b => b.offsetParent).dataset.course));
+  await p.evaluate(i => [...document.querySelectorAll('#log [data-course]')].find(b => b.offsetParent && Number(b.dataset.course) === i).click(), pick);
+  await wait(p, () => !engage.trip, 'the flight to Sirius never arrived');
+  assert.equal(await p.evaluate(() => engage.state.target), pick === SIRIUS ? null : pick, 'a course from the log mid-flight wasn’t laid in on arrival');
+  // A Set course link opened mid-flight, and the bridge closed until after she has arrived: laid in all the same (it
+  // was held in the page, and lost with it).
+  await p.evaluate(() => { engage.closeSheets(); engage.speed(20); });
+  await engageTo(p, 'Procyon');
+  await bridge(p, base + '?course=Altair');
+  await p.goto(base + 'icon.svg');
+  await store({ ...(await saved()), flight: { ...(await saved()).flight, t0: Date.now() - 600000 } });
+  await bridge();
+  assert.deepEqual(await p.evaluate(() => [engage.trip, engage.state.at, engage.state.target]), [null, PROCYON, ALTAIR], 'a link’s course mid-flight was lost with the bridge closed');
   // Two bridges open at once: the second flies the flight the first engaged, and it goes in the log once.
   await p.evaluate(() => { engage.closeSheets(); engage.speed(20); });
   const b2 = await lc.newPage();
