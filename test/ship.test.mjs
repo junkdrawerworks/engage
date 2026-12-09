@@ -302,10 +302,12 @@ test('a saved spot is settled where she fits', async () => {
   assert.equal(room(desk), 'Ready room');
   assert.ok(clear(desk) >= 0.3 - 1e-9 && Math.hypot(desk.x - 28.42, desk.z - 9.4) <= 1, `the desk's spot settled at ${JSON.stringify(desk)}, ${clear(desk).toFixed(3)} m clear`);
   assert.deepEqual([desk.yaw, desk.pitch], [1.2, 0.2]);
-  // The middle of the transporter platform, 2 m in from its edge: the room's arrival spot, facing the pads.
-  const pads = settle({ d: 2, x: 9, z: 6.2, yaw: 0, pitch: 0.3 }, cols);
-  assert.equal(room(pads), 'Transporter room');
-  assert.deepEqual(pads, { d: 2, ...PLAN[2].spawn[2], pitch: 0 });
+  // The middle of astrometrics' round table, 1.3 m in from its edge: the room's arrival spot, facing the table.
+  const table = settle({ d: 0, x: 10, z: 18.5, yaw: 0, pitch: 0.3 }, cols);
+  assert.equal(room(table), 'Astrometrics');
+  assert.deepEqual(table, { d: 0, ...PLAN[0].spawn[6], pitch: 0 });
+  // On the transporter's platform, a raised floor she stands on: kept as it is, so coming back finds her on the pad.
+  assert.deepEqual(settle({ d: 2, x: 9, z: 6.2, yaw: 0, pitch: 0.3 }, cols), { d: 2, x: 9, z: 6.2, yaw: 0, pitch: 0.3 });
   // On a wall line: just inside the room whose square it is in.
   const wall = settle({ d: 0, x: 14, z: 9, yaw: 0, pitch: 0 }, cols);
   assert.equal(room(wall), 'Lift');

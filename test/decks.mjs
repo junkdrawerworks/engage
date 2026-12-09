@@ -1696,11 +1696,11 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
 
 // A spot saved inside the furniture (a stale save, or any save once a seat or a console moves) is settled as the decks
 // open: in the ready room clear of The long way home's desk, where W walked her through its wall into the briefing
-// room, and at the transporter room's arrival spot rather than the middle of its platform, where she was held fast.
+// room, and at astrometrics' arrival spot rather than the middle of its round table, where she was held fast.
 // And when the browser won't keep where she stands, a line under the view says so, until it can again.
 {
   const { PLAN, wallSegments, clearance } = await import('../js/ship-plan.js');
-  for (const [d, x, z, yaw, name] of [[0, 28.42, 9.4, Math.PI / 2, 'Ready room'], [2, 9, 6.2, 0, 'Transporter room']]) {
+  for (const [d, x, z, yaw, name] of [[0, 28.42, 9.4, Math.PI / 2, 'Ready room'], [0, 10, 18.5, 0, 'Astrometrics']]) {
     const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     await c.addInitScript(SEED);
     await c.addInitScript(s => localStorage.setItem('engage.ship', JSON.stringify(s)), { d, x, z, yaw, pitch: 0 });
@@ -1722,6 +1722,39 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     }
     await c.close();
   }
+}
+
+// The transporter's platform is a raised floor she steps up onto, her eye rising 0.22 m with it over a moment (at once
+// with Reduce motion), to stand on a pad with the operator's console facing her across them: it was a solid square she
+// stopped 2.3 m short of. A spot kept on it is kept, so coming back finds her on the pad.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  await c.addInitScript(() => { if (!sessionStorage.getItem('pad')) { sessionStorage.setItem('pad', '1'); localStorage.setItem('engage.ship', JSON.stringify({ d: 2, x: 9, z: 6.2, yaw: 0, pitch: 0 })); } });
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  // Her eye's height a frame or two on (the first frame's callback may come before the decks' own in that frame).
+  const eye = (n = 2) => p.evaluate(n => new Promise(r => { const f = () => (--n ? requestAnimationFrame(f) : r(+shipDecks.eye.toFixed(3))); requestAnimationFrame(f); }), n);
+  assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.d, s.x, s.z, shipDecks.room.name]; }), [2, 9, 6.2, 'Transporter room'], 'a spot kept on the transporter’s pads moved');
+  assert.equal(await eye(), 1.84, 'standing on the transporter’s platform, her eye isn’t raised with it');
+  // Off it to the west, and back on from there: the platform's edge is 2 m from its middle.
+  await p.evaluate(() => { shipDecks.place(2, 9, 6.2, Math.PI / 2); shipDecks.walk(1.2, 'KeyW'); });
+  assert.ok(await p.evaluate(() => shipDecks.state.x) < 6.6, 'she couldn’t step off the platform');
+  await p.waitForTimeout(400);
+  assert.equal(await eye(), 1.62, 'stepped off the platform, her eye stayed raised');
+  const first = await p.evaluate(() => { shipDecks.place(2, 5.2, 6.2, -Math.PI / 2); shipDecks.walk(1.2, 'KeyW'); return new Promise(r => requestAnimationFrame(() => r(+shipDecks.eye.toFixed(3)))); });
+  assert.ok(await p.evaluate(() => shipDecks.state.x) > 8, `walking at the platform she stopped at x ${await p.evaluate(() => shipDecks.state.x.toFixed(2))}`);
+  assert.ok(first < 1.84, 'stepping up, her eye jumped to the platform’s height in a frame');
+  await p.waitForTimeout(400);
+  assert.equal(await eye(), 1.84, 'stepped onto the platform, her eye isn’t raised with it');
+  // With Reduce motion she steps up at once.
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.evaluate(() => { shipDecks.place(2, 5.2, 6.2, -Math.PI / 2); });
+  await p.waitForTimeout(200);
+  await p.evaluate(() => shipDecks.walk(1.2, 'KeyW'));
+  assert.equal(await eye(), 1.84, 'with Reduce motion, her eye rose onto the platform over more than a frame');
+  await c.close();
 }
 
 // In a half-screen window the page is one column and scrolls. The arrows walk and turn her while the view is on screen,

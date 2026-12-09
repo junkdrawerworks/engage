@@ -100,7 +100,7 @@ export function buildShip(THREE, scene, kit) {
     const Y = -dk.di * DECK_STEP, A = new Acc(), E = new Acc(), G = new Acc(), grp = new THREE.Group();
     scene.add(grp);
     const { rooms, cell, doors } = dk;
-    const cols = [], stations = [], status = [];
+    const cols = [], stations = [], status = [], steps = []; // steps: raised floors she steps up onto, { x, z, r, h }
     let liftPanel = null; // the lift's panel of decks, which a tap on a phone rides by
     // The status panels' lit faces, gathered into one mesh for the deck: each a quad with its own seed.
     const SP = { p: [], uv: [], s: [] };
@@ -482,7 +482,9 @@ export function buildShip(THREE, scene, kit) {
       },
       transporter(r) {
         const x0 = r.x, z0 = r.z, cx = x0 + r.w / 2, pz = z0 + 2.2;
-        cyl(cx, pz, 2, 0, 0.22, '#3a4250');
+        // The platform is a raised floor she steps up onto, to stand on a pad (it was a solid square she stopped short of).
+        cyl(cx, pz, 2, 0, 0.22, '#3a4250', 0);
+        steps.push({ x: cx, z: pz, r: 2, h: 0.22 });
         const edge = add(new THREE.Mesh(new THREE.TorusGeometry(2, 0.04, 8, 64), BM('#86d8ff')), cx, 0.23, pz);
         edge.rotation.x = Math.PI / 2;
         const padMat = new THREE.MeshBasicMaterial({ color: '#9fe4ff' });
@@ -593,7 +595,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status };
+    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps };
   });
   return { decks, anims, motion };
 }

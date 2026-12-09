@@ -918,7 +918,7 @@ function moveDoors(dt, dx, dz) {
 function jump(d, ri) {
   const s = PLAN[d].spawn[ri];
   sound.shimmer();
-  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); updateHere(false, true); save(); });
+  transit(() => { setDeck(d); Object.assign(P, { x: s.x, z: s.z, yaw: s.yaw, pitch: 0 }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
 }
 // A console picked on the plans (the `k`th of deck d's): you stand in front of it, facing it, its prompt up as the fade
 // clears (standAt in js/ship-plan.js), looking down at its screen as far as a PC's view shows a desk's whole.
@@ -927,7 +927,7 @@ function toConsole(d, k) {
   if (!at) { if (st) jump(d, st.room); return; }
   const pitch = Math.max(-0.3, Math.atan2(st.y - EYE, at.out));
   sound.shimmer();
-  transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); updateHere(false, true); save(); });
+  transit(() => { setDeck(d); Object.assign(P, { x: at.x, z: at.z, yaw: at.yaw, pitch }); settleDoors(d); settleEye(); updateHere(false, true); save(); });
 }
 // ---------- The lift ----------
 // A ride, with no fade: the lift's doors shut, the lift's sound plays as it goes, and behind the shut doors the decks
@@ -958,7 +958,7 @@ function ride(d) {
 function rideTo(d) {
   const was = liftDoor(P.d);
   if (was) was.shut = false;
-  setDeck(d); settleDoors(d);
+  setDeck(d); settleDoors(d); settleEye();
   const door = liftDoor(d);
   if (door) { door.open = door.tgt = 0; panels(door); door.hold = t + 1.5; }
   updateHere(false, true); save();
@@ -1413,6 +1413,15 @@ new ResizeObserver(resize).observe(view);
 resize();
 
 let ready = false, last = performance.now(), t = 0, bob = 0, bobAmp = 0, lastScr = 0, animRuns = 0;
+// How far her eye is raised (m): on the transporter's platform by its height, stepping up or down over 0.15 s as she
+// steps on or off it (at once with Reduce motion, and on landing from a jump or a ride).
+let rise = 0;
+const floorAt = (d = P.d, x = P.x, z = P.z) => ship.decks[d].steps.find(s => Math.hypot(x - s.x, z - s.z) <= s.r)?.h || 0;
+const settleEye = () => { rise = floorAt(); };
+function easeEye(dt) {
+  const to = floorAt();
+  rise = still.matches ? to : rise + Math.sign(to - rise) * Math.min(Math.abs(to - rise), dt * 0.22 / 0.15);
+}
 // The moment the moving screens are drawn at: now, or with Reduce motion a fixed one, so they still show their values.
 const screenT = () => (still.matches ? 0 : t);
 // Reduce motion turned on or off with the page open: the moving screens are drawn at their moment, and turned on, the
@@ -1426,11 +1435,11 @@ function stillChanged() {
   if (still.matches) for (const a of ship.anims) a(0, t);
 }
 // Her eye where she stands, bobbing a little as she walks, and the lamp over her head (which doesn't bob, nor tip with
-// her look).
+// her look). Both are `rise` higher on a raised floor (the transporter's platform).
 function placeCam() {
-  cam.position.set(P.x, -P.d * DECK_STEP + EYE + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
+  cam.position.set(P.x, -P.d * DECK_STEP + EYE + rise + (bobAmp ? Math.sin(bob * 2.2) * 0.025 * bobAmp : 0), P.z);
   cam.rotation.set(P.pitch, P.yaw, 0);
-  lamp.position.set(P.x, -P.d * DECK_STEP + EYE + LAMP.above, P.z);
+  lamp.position.set(P.x, -P.d * DECK_STEP + EYE + rise + LAMP.above, P.z);
 }
 // The moving screens at time t, those in view on the deck you're on (all of them on it with `all`).
 const inView = new THREE.Frustum(), viewM = new THREE.Matrix4();
@@ -1448,6 +1457,7 @@ function loop(now) {
   // Her eye bobs as she walks, easing in and out over about 0.15 s so a stop settles; with Reduce motion it doesn't.
   bobAmp = still.matches ? 0 : Math.max(0, Math.min(1, bobAmp + (walked ? dt : -dt) / 0.15));
   updateHere();
+  easeEye(dt);
   moveDoors(dt, P.x - x0, P.z - z0);
   // With Reduce motion everything aboard holds still: the hologram, the warp core's pulse and plasma, the pond, the
   // corridors' status lights, the pads, the planet below and the moving screens (drawn once, at a moment's values).
@@ -1472,6 +1482,7 @@ function loop(now) {
 outsideSaid = saidBeforeStars();
 setDeck(P.d);
 settleDoors(P.d);
+settleEye();
 drawPlan(P.d);
 updateHere(true);
 hint();
@@ -1522,7 +1533,7 @@ window.shipDecks = {
   jump, ride,
   // Where a point aboard (x, height above deck 1, z) is on the screen, from her eye now.
   project(x, y, z) { placeCam(); cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
-  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); updateHere(true); },
+  place(d, x, z, yaw = P.yaw, pitch = 0) { pendingRide = null; setDeck(d); Object.assign(P, { x, z, yaw, pitch }); settleDoors(d); settleEye(); updateHere(true); },
   // Each door on a deck: the room it opens into, how far open it is (0 shut, 1 open) and which way it is going.
   doors: d => ship.decks[d ?? P.d].doors.map(dr => ({ room: PLAN[d ?? P.d].rooms[dr.room].name, open: dr.open, target: dr.tgt })),
   walk(seconds, code = 'KeyW', dt = 1 / 60) { keys.add(code); for (let i = 0; i < Math.round(seconds / dt); i++) step(Math.min(dt, MAX_DT)); keys.delete(code); updateHere(); },
