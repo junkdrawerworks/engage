@@ -77,10 +77,13 @@ void main() {
 // The nebulae and clusters the bridge flies to (js/deepsky.js), each a soft painted shape on a square round where
 // it is, as wide on screen as its true width looks from the ship. A nebula's surface stays as bright from any
 // distance (it only grows), so each keeps its own strength, and fades out only when it is down to a few pixels.
+// The decks paint them out of their windows with the same shapes (SIGHT_FS, sightsIn, sightFrom and sightFade below).
 const SIGHT_VS = `
 attribute vec2 a_xy; uniform vec2 u_center; uniform vec2 u_axes; uniform vec2 u_res; varying vec2 v_uv;
 void main() { v_uv = a_xy; gl_Position = vec4((u_center + a_xy * u_axes) / u_res * 2.0 - 1.0, 0.0, 1.0); }`;
-const SIGHT_FS = `
+// The painting itself, on a square from -1 to 1 each way (v_uv), for a shape (u_shape, its place in SIGHT_SHAPES).
+export const SIGHT_SHAPES = ['haze', 'dust', 'glow', 'ring'];
+export const SIGHT_FS = `
 precision highp float;
 varying vec2 v_uv; uniform float u_shape; uniform vec3 u_col; uniform vec3 u_core; uniform float u_alpha; uniform float u_seed;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + u_seed) * 43758.5453); }
@@ -112,6 +115,24 @@ void main() {
   gl_FragColor = vec4(c * u_alpha * edge, 1.0);
 }`;
 
+// The nebulae and clusters to paint, for a catalogue: each centred on the star the bridge flies to for it, as far off as
+// that star is, with half its true width (both in parsecs), and a seed for its wisps.
+export function sightsIn(catalog) {
+  return DEEP_SKY.filter(o => o.paint && catalog.byName.has(o.star)).map((o, k) => {
+    const i = catalog.byName.get(o.star), d = catalog.distanceFrom(i, [0, 0, 0]);
+    return { o, pos: sightDir(o).map(v => v * d), half: sightWidthLy(o, d * LY_PER_PC).map(w => w / 2 / LY_PER_PC), seed: 1.7 + k * 3.1 };
+  });
+}
+// One of them seen from `camAbs` (parsecs from the Sun): the way to it and how far it is ({ d, dist }), or null with the
+// ship inside it.
+export function sightFrom(s, camAbs) {
+  const d = s.pos.map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
+  return dist < s.half[0] * 1.05 ? null : { d, dist };
+}
+// How strongly one is painted, its half-width `px` device pixels across on screen (`dpr` of them to a CSS pixel): in
+// full, fading out as it shrinks to a few pixels.
+export const sightFade = (px, dpr) => Math.min(1, Math.max(0, (px - 3 * dpr) / (9 * dpr)));
+
 const WARP_VS = `
 attribute vec4 a_p; uniform mat4 u_proj; varying float v_a;
 void main() { v_a = a_p.w; gl_Position = u_proj * vec4(a_p.xyz, 1.0); }`;
@@ -142,10 +163,7 @@ export class Sky {
     for (let i = 0; i < STREAKS; i++) this.respawn(i, -Math.random() * 40);
     // The nebulae and clusters to paint: each centred on the star the bridge flies to for it, as far off as that star
     // is, with half its true width (both in parsecs). `drawn` keeps where each went in the last frame, for the tests.
-    this.sights = DEEP_SKY.filter(o => o.paint && catalog.byName.has(o.star)).map((o, k) => {
-      const i = catalog.byName.get(o.star), d = catalog.distanceFrom(i, [0, 0, 0]);
-      return { o, pos: sightDir(o).map(v => v * d), half: sightWidthLy(o, d * LY_PER_PC).map(w => w / 2 / LY_PER_PC), seed: 1.7 + k * 3.1 };
-    });
+    this.sights = sightsIn(catalog);
     this.drawn = [];
 
     // If the graphics driver resets (a hang, a sleeping laptop), the browser takes the context away.
@@ -402,13 +420,14 @@ export class Sky {
     const { gl } = this;
     this.drawn = [];
     for (const s of this.sights) {
-      const d = s.pos.map((v, k) => v - camAbs[k]), dist = Math.hypot(...d);
-      if (dist < s.half[0] * 1.05) continue;
+      const seen = sightFrom(s, camAbs);
+      if (!seen) continue;
+      const { d, dist } = seen;
       const p = this.project({ dir: d });
       if (!p || p.behind) continue;
-      const shape = ['haze', 'dust', 'glow', 'ring'].indexOf(s.o.paint.shape);
+      const shape = SIGHT_SHAPES.indexOf(s.o.paint.shape);
       const [a, b] = s.half.map(h => h / dist * this.last.focal); // device pixels: the tangent of its half-width's angle
-      const fade = Math.min(1, Math.max(0, (a - 3 * this.dpr) / (9 * this.dpr)));
+      const fade = sightFade(a, this.dpr);
       if (fade <= 0) continue;
       this.drawn.push({ id: s.o.id, x: p.x, y: p.y, r: a / this.dpr });
       gl.useProgram(this.sightProg.p);

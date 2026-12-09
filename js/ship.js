@@ -14,7 +14,8 @@ import { tidyVoyage, voyageById } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { chartOf, chartEdge, chartRadius, galactic } from './cartography.js';
-import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
+import { SIGHT_FS, SIGHT_SHAPES, sightsIn, sightFrom, sightFade } from './sky.js';
+import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, VS_FOCAL, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -749,6 +750,7 @@ function dropPlanet() {
 // catalogue's names for the suns outside.
 let planetMesh = null, planetKey = null, paintJob = 0, paints = 0, skies = 0, skyFrom = null, sunNow = [-1, 0, 0], planetAt = null, suns = [], glares = [];
 let below = null; // what is below her (belowHer in js/ship-plan.js), once the stars are charted
+let sights = null, sightsSaid = []; // the nebulae and clusters the bridge paints (js/sky.js), and those out there now
 function buildSky() {
   if (!cat) return;
   skies++;
@@ -792,6 +794,30 @@ function buildSky() {
       fragmentShader: 'uniform sampler2D tex; uniform vec3 f; uniform vec3 u; uniform vec3 r; varying vec3 vD; void main(){ vec3 s = normalize(vD); vec3 d = f * s.x + u * s.y + r * s.z; vec2 uv = vec2(atan(d.y, d.x) / 6.2831853 + 0.5, 0.5 + asin(clamp(d.z, -1.0, 1.0)) / 3.1415927); float g = texture2D(tex, uv).r; gl_FragColor = vec4(vec3(0.55, 0.62, 0.8) * g * 0.42, 1.0); }',
       side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
     })));
+  }
+  // The nebulae and clusters the bridge flies to, painted as its viewscreen paints them, by its own shader (js/sky.js):
+  // each on a square facing her among the stars, as wide as it really looks from where she is, its long way level with
+  // her deck. As on the viewscreen, none while she is inside one, and each fades out as it shrinks to a few pixels across
+  // (at the viewscreen's usual 60 degrees, as the suns' glare is drawn: VS_FOCAL in js/ship-plan.js). From Earth, the
+  // Hyades' haze round Aldebaran, the Pleiades and the Orion Nebula's patch on the sword; the Ring is too small to show.
+  sights ||= sightsIn(cat);
+  sightsSaid = [];
+  for (const s of sights) {
+    const seen = sightFrom(s, camAbs);
+    if (!seen) continue;
+    const tan = s.half.map(h => h / seen.dist), fade = sightFade(tan[0] * VS_FOCAL, 1), alpha = s.o.paint.alpha * fade;
+    if (fade <= 0) continue;
+    const dir = toShip(axes, seen.d.map(v => v / seen.dist)), D = SKY * 0.95, at = new THREE.Vector3(...dir).multiplyScalar(D);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * D * tan[0], 2 * D * tan[1]), new THREE.ShaderMaterial({
+      uniforms: { u_shape: { value: SIGHT_SHAPES.indexOf(s.o.paint.shape) }, u_col: { value: new THREE.Vector3(...s.o.paint.color) }, u_core: { value: new THREE.Vector3(...(s.o.paint.core || s.o.paint.color)) }, u_alpha: { value: alpha }, u_seed: { value: s.seed } },
+      vertexShader: 'varying vec2 v_uv; void main(){ v_uv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: SIGHT_FS,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    }));
+    m.position.copy(at);
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), at, new THREE.Vector3(0, 1, 0))); // facing her, level
+    sky.add(m);
+    sightsSaid.push({ id: s.o.id, alpha: +alpha.toFixed(3), across: +(2 * Math.atan(tan[0]) / DEG).toFixed(2), dir: dir.map(v => +v.toFixed(4)) });
   }
   // The suns, the one she holds at first. The way to that star lights the planet below, and the cabins in its own colour
   // (a red dwarf's redder, Vega's bluer) if it is near enough to be a sun; and the card says where it is.
@@ -1993,6 +2019,9 @@ window.shipDecks = {
   },
   get below() { return below && { name: below.name, art: below.art, seed: below.seed }; }, // the planet below, and how it's painted
   get suns() { return suns.slice(); }, // the catalogue's names for the suns outside, the one she holds at first
+  // The nebulae and clusters painted outside: each by the bridge's id for it, how strongly (0 to 1), how wide it looks
+  // (degrees) and the way to it in her own space (x to the bow, y up, z to starboard).
+  get sights() { return sightsSaid.map(s => ({ ...s, dir: s.dir.slice() })); },
   get glares() { return glares.map(g => ({ ...g })); }, // each sun's glare: its glow (degrees) and how bright (0 to 1)
   get sunlight() { return { intensity: sunLight.intensity, color: sunLight.color.toArray().map(v => +v.toFixed(3)) }; }, // her star's light in the cabins
   // How the Milky Way's map is drawn (null until it has loaded): from mipmaps or not, and smoothed both ways.

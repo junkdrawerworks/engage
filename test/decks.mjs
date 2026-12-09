@@ -2382,6 +2382,52 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await rc.close();
 }
 
+// The nebulae and clusters the bridge flies to are painted out the windows as its viewscreen paints them, by its own
+// shader (the windows showed a single star where the viewscreen painted the cluster or the cloud). From Earth: the
+// Hyades' haze round Aldebaran, the Pleiades, and the Orion Nebula's faint patch on the sword, but not the Ring, too small
+// to see. At each as the bridge leaves her (flown there by the bridge itself, holding light years out with it ahead), it
+// is ahead of her bow, as wide as it really looks from there; and from inside one (at Electra, in the Pleiades) that one
+// isn't painted, as on the viewscreen.
+{
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await c.addInitScript(SEED);
+  const p = watch(await c.newPage());
+  await p.goto(base + 'ship.html');
+  await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+  const home = await p.evaluate(() => shipDecks.sights);
+  assert.deepEqual(home.map(s => s.id).sort(), ['hyades', 'orion', 'pleiades'], `from Earth the windows show ${JSON.stringify(home)}`);
+  const at = id => home.find(s => s.id === id);
+  // As wide as they look from Earth (the Hyades 5.5 degrees, the Pleiades 1.8), the Orion Nebula's patch faint (it is
+  // about two thirds of a degree across, near the few pixels where the viewscreen lets it fade).
+  assert.ok(Math.abs(at('hyades').across - 5.5) < 0.05 && Math.abs(at('pleiades').across - 110 / 60) < 0.05, `from Earth the Hyades and the Pleiades look ${at('hyades').across} and ${at('pleiades').across} degrees across`);
+  assert.ok(at('orion').alpha > 0 && at('orion').alpha < 0.5 && at('hyades').alpha === 0.12 && at('pleiades').alpha > 0.5, `from Earth the sights are painted ${JSON.stringify(home)}`);
+  // Flown there by the bridge, which leaves her bow toward the star (within the few degrees it frames it off the middle
+  // of its view), and as wide as it looks from where the bridge holds, by the bridge's own reckoning (js/sky.js).
+  const { buildCatalog } = await import('../js/catalog.js'), { sightsIn, sightFrom } = await import('../js/sky.js');
+  const cat = buildCatalog((await readFile(join(root, 'data/stars.bin'))).buffer, JSON.parse(await readFile(join(root, 'data/stars.json'), 'utf8')));
+  const across = (save, id) => {
+    const s = sightsIn(cat).find(x => x.o.id === id), seen = sightFrom(s, [0, 1, 2].map(k => cat.pos[save.at * 3 + k] + save.offset[k]));
+    return 2 * Math.atan(s.half[0] / seen.dist) * 180 / Math.PI;
+  };
+  const flyTo = async name => {
+    await p.goto(base);
+    await p.waitForFunction(() => typeof window.engage?.jump === 'function' && engage.cat(), null, { timeout: 30000 });
+    const i = await p.evaluate(name => { engage.jump(name); return engage.cat().byName.get(name); }, name);
+    await p.waitForFunction(i => JSON.parse(localStorage.getItem('engage.v1')).at === i, i, { timeout: 10000 });
+    await p.goto(base + 'ship.html');
+    await p.waitForFunction(() => window.shipDecks?.ready, null, { timeout: 30000 });
+    return [await p.evaluate(() => shipDecks.sights), await p.evaluate(() => JSON.parse(localStorage.getItem('engage.v1')))];
+  };
+  for (const [name, id] of [['Alcyone', 'pleiades'], ['θ¹ Orionis', 'orion'], ['NGC 6720 central star', 'ring']]) {
+    const [seen, save] = await flyTo(name), s = seen.find(x => x.id === id), wide = across(save, id);
+    assert.ok(s && s.dir[0] > 0.95 && s.alpha > 0.5, `at ${name} ${id} isn't painted ahead of her bow: ${JSON.stringify(seen)}`);
+    assert.ok(wide > 40 && Math.abs(s.across - wide) < 0.05, `at ${name} ${id} looks ${s.across} degrees across out the windows, not ${wide.toFixed(2)}`);
+  }
+  const [inside] = await flyTo('Electra');
+  assert.ok(!inside.some(s => s.id === 'pleiades'), `inside the Pleiades, at Electra, the cluster is painted round her: ${JSON.stringify(inside)}`);
+  await c.close();
+}
+
 // While the stars outside are charted, the ship is already there to walk: a small line under the room's badge says so,
 // the hint to look shows, and the bridge's card says nothing yet of what's out there (at Proxima Centauri, not that the
 // Sun is close by). On a phone the line gives way to the lift's decks, which go in its place. If the stars can't be
