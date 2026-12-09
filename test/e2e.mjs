@@ -7772,6 +7772,35 @@ release = false;
   // Hidden and shown, picked up again, and landed: every sound it started has stopped.
   await wait(p, () => window.engageSources.going === 0, 'sounds were left going after the flight', 5000);
   await lc.close();
+
+  // The computer's clock put back a minute mid-flight: she waits where she had got to, at warp, until it catches up,
+  // and lands at the note's time by it (the view spun through billions of turns, and going to warp came round again).
+  const cc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await cc.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, longHaul: true, opts: { sound: false } })); });
+  const q = await cc.newPage();
+  q.on('pageerror', e => problems.push(e.message));
+  await q.clock.install({ time: new Date('2026-12-09T15:00:00Z') });
+  await bridge(q);
+  await engageTo(q, 'Vega');
+  await wait(q, () => engage.trip?.phase === 'cruise', 'the flight never reached warp');
+  await q.clock.runFor(1000);
+  const view = () => q.evaluate(() => [engage.trip?.phase, +engage.state.yaw.toFixed(4), +engage.state.pitch.toFixed(4), +engage.state.fov.toFixed(4)]);
+  const cruising = await view(), flight = await q.evaluate(() => engage.state.flight);
+  await q.clock.setSystemTime(await q.evaluate(() => Date.now() - 60000));
+  await q.clock.runFor(1000);
+  assert.deepEqual(await view(), cruising, 'the clock put back sent the flight back to its start');
+  await q.clock.setSystemTime(flight.t0 + flight.ms + 1000);
+  await q.clock.runFor(1000);
+  assert.deepEqual(await q.evaluate(() => [engage.trip, engage.state.at, engage.state.log[0].id]), [null, VEGA, flight.t0 + flight.ms]);
+  // A note that starts a day from now, or lasts longer than the longest flight, is no note: she isn't held at warp
+  // for a day, and the helm is hers.
+  const now = await q.evaluate(() => Date.now());
+  for (const bad of [{ t0: now + 864e5 }, { t0: now, ms: 3000e3 }]) {
+    await q.evaluate(f => { const s = JSON.parse(localStorage.getItem('engage.v1')); s.flight = { ...s.flight, ...f }; localStorage.setItem('engage.v1', JSON.stringify(s)); }, { ...flight, from: VEGA, to: SIRIUS, ...bad });
+    await bridge(q);
+    assert.deepEqual(await q.evaluate(() => [engage.trip, engage.state.at, engage.state.flight, document.getElementById('console').classList.contains('away')]), [null, VEGA, null, false], `held at warp by ${JSON.stringify(bad)}`);
+  }
+  await cc.close();
 }
 
 assert.deepEqual(problems.filter(p => !p.startsWith('failed:')), [], 'problems while using it');

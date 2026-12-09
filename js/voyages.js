@@ -144,13 +144,16 @@ export const haulSeconds = ly => Math.min(HAUL.most, HAUL.base + HAUL.per * Math
 // 1970) and how long the flight takes (`ms`); her warp factor; the way her bow faces in flight (`bow`, the viewscreen's
 // yaw and pitch, toward the star); and where she will hold once there (`offset`, parsecs from the star) and how she
 // will face (`yaw`, `pitch`), as the save keeps them. The note as a save holds it, or null when what is there isn't
-// one, or is one from a star other than `at`, the one the save has her at (`count`: the catalogue's size).
-export function tidyFlight(f, at, count = Infinity) {
+// one, or is one from a star other than `at`, the one the save has her at (`count`: the catalogue's size). A flight
+// longer than the longest there is, or engaged further ahead of the clock at `now` than that (a clock put back by
+// more than a flight, or a note from nowhere), is no note: she can't be held at warp for longer than a flight takes.
+export function tidyFlight(f, at, count = Infinity, now = Date.now()) {
   const num = x => typeof x === 'number' && Number.isFinite(x);
   const star = i => Number.isInteger(i) && i >= 0 && i < count;
   if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
   if (!star(f.from) || !star(f.to) || f.from !== at || f.to === f.from) return null;
-  if (!num(f.t0) || !num(f.ms) || f.ms <= 0 || f.ms > 3600e3 || !num(f.warp) || !num(f.yaw) || !num(f.pitch)) return null;
+  if (!num(f.t0) || !num(f.ms) || f.ms <= 0 || f.ms > HAUL.most * 1000 || f.t0 > now + HAUL.most * 1000) return null;
+  if (!num(f.warp) || !num(f.yaw) || !num(f.pitch)) return null;
   const three = a => Array.isArray(a) && a.length === 3 && a.every(num);
   if (!three(f.offset) || !(Array.isArray(f.bow) && f.bow.length === 2 && f.bow.every(num))) return null;
   return { from: f.from, to: f.to, t0: f.t0, ms: f.ms, warp: f.warp, bow: [...f.bow], offset: [...f.offset], yaw: f.yaw, pitch: f.pitch };

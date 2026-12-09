@@ -613,6 +613,15 @@ test('the note of a long-haul flight is read back, or not at all', () => {
   for (const bad of [null, 'x', [], { ...f, t0: 'now' }, { ...f, ms: 0 }, { ...f, ms: -5 }, { ...f, ms: 4e6 }, { ...f, bow: [1] }, { ...f, offset: [0, 0] }, { ...f, yaw: NaN }, { ...f, warp: undefined }]) {
     assert.equal(tidyFlight(bad, 3, 100), null, JSON.stringify(bad));
   }
+  // Nothing can hold her at warp for longer than the longest flight: not a note longer than that (it took 50 minutes,
+  // and an hour would do), nor one engaged further ahead of the clock than that (the clock put back, or a note from
+  // nowhere: one a day ahead held her at warp for a day). A clock put back by less keeps it.
+  const now = f.t0 + 1000;
+  assert.equal(tidyFlight({ ...f, ms: HAUL.most * 1000 }, 3, 100, now).ms, 360000);
+  assert.equal(tidyFlight({ ...f, ms: 3000e3 }, 3, 100, now), null);
+  assert.equal(tidyFlight({ ...f, t0: now + 864e5 }, 3, 100, now), null);
+  assert.equal(tidyFlight({ ...f, t0: now + 1e15 }, 3, 100, now), null);
+  assert.equal(tidyFlight({ ...f, t0: now + 60000 }, 3, 100, now).t0, now + 60000);
   assert.ok(sameFlight(f, { ...f, bow: [0, 0] }));
   assert.ok(!sameFlight(f, { ...f, t0: f.t0 + 1 }));
   assert.ok(!sameFlight(f, null));

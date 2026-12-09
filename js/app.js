@@ -949,8 +949,10 @@ function along(t, T) {
 // The readout counts the trip all the same, so it still reads as a trip.
 function fly(now) {
   const T = trip;
-  // A long-haul flight goes by the note's clock, which the decks and a bridge opened later go by too.
-  const s = T.frozen ?? (T.note ? (Date.now() - T.note.t0) / 1000 : (now - T.t0) / 1000);
+  // A long-haul flight goes by the note's clock, which the decks and a bridge opened later go by too. It never goes
+  // back: with the computer's clock put back mid-flight she waits where she had got to (the view spun, and going to warp
+  // came round again) until the clock catches up, as the decks wait with her.
+  const s = T.frozen ?? (T.note ? (T.s = Math.max(T.s ?? 0, (Date.now() - T.note.t0) / 1000)) : (now - T.t0) / 1000);
   const ease = x => x * x * (3 - 2 * x);
   const calm = still.matches;
   let dist = 0, lit = 1; // how far along the ship is drawn, and how much of the sky's light shows
@@ -1138,7 +1140,8 @@ function landSoon() {
   clearTimeout(landTimer);
   const T = trip;
   if (!T?.note) return;
-  landTimer = setTimeout(() => { if (trip === T && document.hidden) arrive(); }, Math.max(0, landsAt(T.note) - Date.now()) + 50);
+  // (The clock put back meanwhile, it isn't time yet by the note: it waits on.)
+  landTimer = setTimeout(() => { if (trip === T && document.hidden) { if (Date.now() >= landsAt(T.note)) arrive(); else landSoon(); } }, Math.max(0, landsAt(T.note) - Date.now()) + 50);
 }
 
 // The warp's hum for the rest of the cruise, with no rush of going to warp: a long-haul flight picked up again (the
