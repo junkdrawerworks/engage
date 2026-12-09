@@ -1122,6 +1122,9 @@ function transit(fn, ms = 260) {
 }
 function setDeck(d) {
   P.d = d; deckNow = d;
+  // The deck she's on is drawn whole; of the other two only their shells (js/ship-build.js), all a window shows of them.
+  // A ride changes it behind the lift's shut doors, a jump in the dark of its fade.
+  ship.decks.forEach((dk, i) => { for (const c of dk.grp.children) c.visible = i === d || dk.shell.includes(c); });
   redrawKind('lift'); redrawKind('map');
   for (const b of $('lift-pick').querySelectorAll('button')) b.setAttribute('aria-current', String(+b.dataset.deck === d));
   if (sheet !== d) drawPlan(d);
@@ -1996,6 +1999,9 @@ window.shipDecks = {
   status: d => ship.decks[d ?? P.d].status.map(s => ({ ...s })), // each status panel on a deck's spine: x, z, the way it faces
   // What three.js holds on the graphics card: geometries, textures and shader programs.
   get gl() { if (!ren) return null; const m = ren.info.memory; return { geometries: m.geometries, textures: m.textures, programs: ren.info.programs.length }; },
+  get calls() { return ren ? ren.info.render.calls : 0; }, // draw calls in the last frame
+  // Of each deck, how many of its objects are drawn, and how many make its shell (all of it but for the deck she's on).
+  shown: d => { const dk = ship.decks[d]; return { drawn: dk.grp.children.filter(c => c.visible).length, of: dk.grp.children.length, shell: dk.shell.length }; },
 };
 
 // Opened first, straight from a link, the decks keep Engage's offline copy too.

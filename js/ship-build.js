@@ -703,7 +703,11 @@ export function buildShip(THREE, scene, kit) {
       }
       F[r.type]?.(r);
     }
-    grp.add(A.mesh(MAT), E.mesh(GLOW), G.mesh(GLASS));
+    // The deck's walls, floors, hull and boxed furniture in one mesh, its lit strips in another and its glass in a third:
+    // all that shows of it from another deck, through a window. The decks' script draws only these of the decks she
+    // isn't on, not their screens, doors, signs, status lights, cylinders, plants and the rest, each drawn on its own.
+    const shell = [A.mesh(MAT), E.mesh(GLOW), G.mesh(GLASS)];
+    grp.add(...shell);
     if (SP.p.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(SP.p, 3));
@@ -711,7 +715,7 @@ export function buildShip(THREE, scene, kit) {
       g.setAttribute('seed', new THREE.Float32BufferAttribute(SP.s, 1));
       grp.add(new THREE.Mesh(g, STATUS));
     }
-    return { Y, grp, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo, props };
+    return { Y, grp, shell, cols, segs: wallSegments(dk), doors, stations, liftPanel, lights, status, steps, seats, links, holo, props };
   });
   return { decks, anims, motion };
 }

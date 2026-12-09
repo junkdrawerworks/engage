@@ -142,6 +142,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   await p.evaluate(() => shipDecks.jump(2, 2));
   await p.waitForFunction(() => shipDecks.room?.name === 'Transporter room', null, { timeout: 5000 });
   assert.deepEqual(await p.evaluate(() => { const s = shipDecks.state; return [s.x, s.z]; }), [12.5, 9.8], 'the plans’ transporter room lands you somewhere else');
+  // Only the deck she's on is drawn whole; of the other two, only their shells (walls, floors, hull, strips and glass, all
+  // that shows of them through a window), not their screens, doors and fittings: a jump from the plans swaps them.
+  const drawn = () => p.evaluate(() => [0, 1, 2].map(d => { const s = shipDecks.shown(d); return s.drawn === s.of ? 'whole' : s.drawn === s.shell ? 'shell' : `${s.drawn} of ${s.of}`; }));
+  assert.deepEqual(await drawn(), ['shell', 'shell', 'whole'], 'after a jump to deck 3, the decks aren’t drawn as deck 3 whole and the others’ shells');
   await p.evaluate(() => shipDecks.place(0, 37.4, 13.3, 0));
   assert.match(await p.locator('#here-desc').innerText(), /Out there now: Earth below, the Sun astern\.$/);
   assert.deepEqual(await p.locator('#here-aboard a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['./', 'warp.html', 'system.html#star=Sol&planet=Earth']);
@@ -1422,7 +1426,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
     const out = [], fade = document.getElementById('fade');
     const f = () => {
       const d = shipDecks.state.d, door = shipDecks.doors(d).find(x => x.room === 'Lift').open;
-      out.push({ d, fade: +getComputedStyle(fade).opacity, door });
+      const whole = [0, 1, 2].filter(k => { const s = shipDecks.shown(k); return s.drawn === s.of; }), shells = [0, 1, 2].filter(k => { const s = shipDecks.shown(k); return s.drawn === s.shell; });
+      out.push({ d, fade: +getComputedStyle(fade).opacity, door, whole, shells });
       if (out.length < 300 && !(d === to && door === 1)) requestAnimationFrame(f); else done(out);
     };
     shipDecks.ride(to); requestAnimationFrame(f);
@@ -1435,6 +1440,10 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.ok(seen.slice(0, on1).some(s => s.door > 0.2 && s.door < 0.99), 'the lift’s doors didn’t slide shut before the ride');
   assert.ok(seen[on1].door < 0.5 && seen.at(-1).door === 1, `the doors didn’t slide open on deck 2: ${JSON.stringify(seen.slice(on1).map(s => s.door))}`);
   assert.deepEqual(await p.evaluate(() => [shipDecks.room?.name, +shipDecks.state.x.toFixed(2), +shipDecks.state.z.toFixed(2)]), ['Lift', 16, 10.8], 'she didn’t ride in the lift, clear of its doors');
+  // In every frame of the ride the deck she's on is drawn whole and the other two as their shells: they swap as the
+  // decks change behind the shut doors, never with a deck half drawn.
+  const swapped = seen.filter(s => s.whole.join() !== String(s.d) || s.shells.length !== 2);
+  assert.deepEqual(swapped, [], 'in a frame of a ride, a deck she isn’t on was drawn whole, or hers wasn’t');
   // From inside it, its doors already shut, the same: shut throughout until they open on deck 3.
   await p.waitForTimeout(400);
   await p.evaluate(() => shipDecks.place(1, 16, 9.2, Math.PI));
