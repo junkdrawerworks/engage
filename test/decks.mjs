@@ -2000,6 +2000,19 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await p.evaluate(() => [shipDecks.beaming, document.getElementById('view').classList.contains('beaming')]), [false, false], 'brought back whole, the beam went on');
   await p.keyboard.press('e');
   await p.waitForFunction(() => !shipDecks.beaming && !document.getElementById('view').classList.contains('beaming'), null, { timeout: 9000 }).catch(() => assert.fail('the beam went on with the browser still on the decks'));
+  // A room picked on the plans while the view sparkles takes the beam's place, and puts its sparkle out: it stayed over
+  // the view for good, wherever she went.
+  await p.evaluate(() => shipDecks.place(2, 9.4, 6.6, Math.PI));
+  await p.waitForFunction(() => shipDecks.near === 'pad', null, { timeout: 5000 });
+  await p.keyboard.press('e');
+  assert.ok(await p.evaluate(() => {
+    const was = shipDecks.beaming && document.getElementById('view').classList.contains('beaming');
+    document.querySelector('#plan .rm[data-deck="2"][data-room="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    return was;
+  }), 'E on the pads didn’t start the beam');
+  await p.waitForFunction(() => shipDecks.room.name !== 'Transporter room' && !shipDecks.beaming, null, { timeout: 5000 }).catch(() => assert.fail('a room picked on the plans mid-beam didn’t take its place'));
+  await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => document.getElementById('view').classList.contains('beaming')), false, 'a room picked on the plans mid-beam left the beam’s sparkle over the view');
   await p.unroute(/away\.html/);
   // With the sound off, nothing plays; with Reduce motion the view fades plainly, and she still beams down.
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('engage.v1')); v.opts.sound = false; localStorage.setItem('engage.v1', JSON.stringify(v)); });

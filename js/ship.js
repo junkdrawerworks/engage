@@ -1075,11 +1075,11 @@ const fadeEl = $('fade');
 // fade clearing, the lift's decks showing at its darkest, or a ride's doors opening) waits for it to end (pendingRide).
 // Any other move first forgets it.
 let moving = null, pendingRide = null;
-// A move begun (`how` says what it is, kept with it): any other under way is called off, and the lift's doors it held
-// shut let go.
+// A move begun (`how` says what it is, kept with it): any other under way is called off, the lift's doors it held
+// shut let go, and a beam's sparkle over the view put out (a room picked on the plans mid-beam left it there for good).
 function begin(how = {}) {
   pendingRide = null;
-  if (moving) { clearTimeout(moving.t); if (moving.door) moving.door.shut = false; }
+  if (moving) { clearTimeout(moving.t); if (moving.door) moving.door.shut = false; if (moving.beam) view.classList.remove('beaming'); }
   inMove = true; showPrompt(null); hint();
   return (moving = { landed: false, t: 0, ...how });
 }
