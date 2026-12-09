@@ -47,6 +47,9 @@
   font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); pointer-events: none; }
 .where-on span { color: var(--amber); margin-left: 8px; white-space: nowrap; }
 .where-on:empty { display: none; }
+/* In a long-haul flight, where she is bound and when she arrives, on a line of its own under the room (or for a few
+   seconds once she has). */
+.where-on .under-way { display: block; margin: 3px 0 0; font-size: calc(11 * var(--px)); white-space: normal; }
 .plans-chip { display: none; }
 .coarse .plans-chip { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 44px; margin: calc(var(--bh) / 2 - 22px) 0 calc(var(--bh) / 2 - 22px) auto;
   padding: 0 11px; border: 0; background: none; color: var(--text); pointer-events: auto; font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }

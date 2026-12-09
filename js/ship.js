@@ -10,12 +10,12 @@ import { readShip, withRegistry, fullName } from './myship.js';
 import { ROOMS } from './rooms.js';
 import { loadCatalog } from './catalog.js';
 import { DESTINATIONS } from './destinations.js';
-import { tidyVoyage, voyageById } from './voyages.js';
+import { tidyVoyage, voyageById, tidyFlight, landsAt, leftSaid } from './voyages.js';
 import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { chartOf, chartEdge, chartRadius, galactic } from './cartography.js';
 import { SIGHT_FS, SIGHT_SHAPES, sightsIn, sightFrom, sightFade } from './sky.js';
-import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, VS_FOCAL, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
+import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, underWay, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, VS_FOCAL, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -172,6 +172,8 @@ const sound = {
     } catch { /* not now */ }
   },
   door() { this.rush(900, 320, 0.38, 0.2, 'door'); },
+  // Dropping out of warp at the end of a long-haul flight, heard aboard: the bridge's falling whoosh, softer.
+  drop() { this.rush(2200, 140, 1.3, 0.2, 'drop'); },
   // The transporter: a shimmer rising over 1.3 s (noise in a narrow band climbing from 400 to 2,400 Hz as it swells),
   // with three soft notes rising through it.
   beam() {
@@ -213,16 +215,31 @@ setUpRoom({ sound, keys: [['W S', 'Walk forward and back (↑ ↓ too)'], ['A D'
 // ---------- Where the bridge left her ----------
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 // By the bridge's rules (js/ship-plan.js), and asked again once the catalogue is in, to drop a star it hasn't got; with
-// the voyage under way, if one is, as the bridge keeps it (js/voyages.js).
-const bridgeState = () => { const s = read(BRIDGE); return { ...outsideFrom(s, cat?.count), voyage: tidyVoyage(s?.voyage), ship: readShip() }; };
+// the voyage under way, if one is, as the bridge keeps it (js/voyages.js), and the note of a long-haul flight under way.
+const bridgeState = () => {
+  const s = read(BRIDGE), o = outsideFrom(s, cat?.count);
+  return { ...o, voyage: tidyVoyage(s?.voyage), ship: readShip(), note: tidyFlight(s?.flight, o.at, cat?.count ?? Infinity) };
+};
 let cat = null;
-let outside = bridgeState();
+// What the bridge's save says (`saved`), and where she is now by it and the clock (`outside`, underWay in
+// js/ship-plan.js): at warp during a long-haul flight, and at her new star once its time is up, bridge open or not.
+let saved = bridgeState(), outside = nowOutside();
+function nowOutside() { return underWay(saved, saved.note, Date.now(), midway(saved)); }
+// Halfway along a long-haul flight, in parsecs from the star she left (null until the stars are charted): out there the
+// windows show the sky between the two stars, neither of them near.
+function midway(o) {
+  const f = o.note;
+  if (!f || !cat) return null;
+  const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]], a = P(o.at), b = P(f.to);
+  const home = o.offset || (o.at === 0 ? shipAxes(o.yaw, o.pitch).f.map(v => v / AU_PER_PC) : a.map(v => -v / Math.hypot(...a) * 1e-5));
+  return home.map((v, k) => (v + b[k] - a[k]) / 2);
+}
 
 // ---------- Screens, signs and consoles, drawn in Engage's colours ----------
 const C = { bg: '#0b1222', deep: '#05070d', line: 'rgba(140, 180, 255, 0.32)', text: '#e8edf6', muted: '#93a0b8', amber: '#ffb54a', cyan: '#86d8ff', green: '#4fd1a5' };
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif', BODY = '"IBM Plex Sans", system-ui, sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-let deckNow = 0, plaqueSaid = []; // plaqueSaid: the lines the plaque was last drawn with, for a test
+let deckNow = 0, plaqueSaid = [], navSaid = null; // the lines the plaque and the Position screen at warp were last drawn with, for tests
 const platePx = []; // the size each deck's plate last wrote its rooms' names at (px of its 256 tall), for a test
 // The lift's row for the deck she's on, answering as it is asked for: { d, t0, k, still }, k how pale it is (1 to 0).
 let rowLit = null;
@@ -249,10 +266,23 @@ const ROW = { top: 58, step: 64, h: 52, x: 18 };
 // Each kind of screen, drawn in a space 256 tall and `w` wide, the screen's own shape: a long console has room to spare.
 const DRAW = {
   // Where she is: the stardate as the bridge writes it, her star with the planet below circling it where there is one
-  // (at Sol, Earth, before the stars are charted), and where she holds, her bow and the log.
+  // (at Sol, Earth, before the stars are charted), and where she holds, her bow and the log. At warp in a long-haul
+  // flight, the way from the star she left to the one she is bound for, in amber, with her mark along it as far as the
+  // flight's time has gone, and where she is bound, when she arrives and her bow.
   nav(g, w, h, t) {
     frame(g, w, h, 'Position', `Stardate ${stardate()}`);
     const rx = w - 212, cx = rx / 2, cy = 160, a = t * 0.4, R = Math.min(118, cx - 30), r = R * 60 / 118;
+    const f = outside.flight, ws = warpSaid();
+    navSaid = f ? [['At warp, bound for', ws.to], ['Arriving in', ws.left], ['Bow toward', bowSaid()]] : null;
+    if (f) {
+      const x0 = 40, x1 = rx - 30, k = Math.min(1, Math.max(0, 1 - f.left / f.ms));
+      g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.lineWidth = 2; g.setLineDash([7, 7]); g.beginPath(); g.moveTo(x0, cy); g.lineTo(x1, cy); g.stroke(); g.setLineDash([]);
+      g.fillStyle = C.muted; g.beginPath(); g.arc(x0, cy, 7, 0, 6.3); g.fill();
+      g.fillStyle = C.amber; g.beginPath(); g.arc(x1, cy, 12, 0, 6.3); g.fill();
+      g.fillStyle = C.cyan; g.beginPath(); g.moveTo(x0 + (x1 - x0) * k + 11, cy); g.lineTo(x0 + (x1 - x0) * k - 7, cy - 8); g.lineTo(x0 + (x1 - x0) * k - 7, cy + 8); g.closePath(); g.fill();
+      navSaid.forEach(([k, v], i) => { g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText(k, rx, 100 + i * 46); g.fillStyle = i ? C.text : C.amber; g.font = `600 19px ${DISPLAY}`; g.fillText(v, rx, 122 + i * 46, w - 22 - rx); });
+      return;
+    }
     g.fillStyle = C.amber; g.beginPath(); g.arc(cx, cy, 14, 0, 6.3); g.fill();
     if (cat ? below : outside.at === 0) {
       g.lineWidth = 2; g.strokeStyle = 'rgba(134, 216, 255, 0.45)'; g.beginPath(); g.ellipse(cx, cy, R, r, -0.15, 0, 6.3); g.stroke();
@@ -413,14 +443,15 @@ const DRAW = {
     for (let x = 16; x < w; x += 32) { g.moveTo(x, 0); g.lineTo(x, h); }
     for (let y = 16; y < h; y += 32) { g.moveTo(0, y); g.lineTo(w, y); }
     g.stroke();
-    const cx = w * 0.3, cy = h * 0.58, at = outside.at, rgb = cat ? [0, 1, 2].map(k => Math.round(255 * Math.min(1, cat.color[at * 3 + k]))) : [255, 181, 74];
+    // At warp, the star she is bound for.
+    const bound = outside.flight, cx = w * 0.3, cy = h * 0.58, at = bound ? bound.to : outside.at, rgb = cat ? [0, 1, 2].map(k => Math.round(255 * Math.min(1, cat.color[at * 3 + k]))) : [255, 181, 74];
     g.strokeStyle = 'rgba(134, 216, 255, 0.35)'; g.lineWidth = 1.5;
     for (const r of [40, 64, 92]) { g.beginPath(); g.ellipse(cx, cy, r, r * 0.42, -0.2, 0, 6.3); g.stroke(); }
     const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 26);
     gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, `rgb(${rgb})`); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 26, 0, 6.3); g.fill();
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    g.fillStyle = C.muted; g.font = `600 13px ${DISPLAY}`; g.fillText('WHERE SHE HOLDS', 22, 36);
+    g.fillStyle = C.muted; g.font = `600 13px ${DISPLAY}`; g.fillText(bound ? 'BOUND FOR' : 'WHERE SHE HOLDS', 22, 36);
     const name = starTitle(at), x = w * 0.6, max = w - x - 18;
     g.fillStyle = C.text; fitFont(g, name, max, 26, 15, px => `600 ${px}px ${DISPLAY}`); g.fillText(name, x, 112, max);
     // A star with no measured distance is filed 1,000 parsecs out: the bridge's words for it, not 3,262 light years.
@@ -712,6 +743,16 @@ const NOTES = new Map(DESTINATIONS.map(d => [d.star, d]));
 function starTitle(i) { return cat ? NOTES.get(cat.names[i])?.title || cat.names[i] || 'an unnamed star' : i === 0 ? 'Sol' : '…'; }
 function starInText(i) { return (cat && NOTES.get(cat.names[i])?.inText) || starTitle(i); }
 function whereSaid() { return outside.at === 0 ? 'Earth orbit' : `Holding at ${starInText(outside.at)}`; }
+// A long-haul flight under way, as the decks say it: in a line ("At warp, bound for Vega, arriving in 3 min"), short
+// for the badge over the view ("At warp · Vega in 3 min"), and its parts; or null.
+function warpSaid() {
+  const f = outside.flight;
+  if (!f) return null;
+  const left = leftSaid(landsAt(f) - Date.now());
+  return { line: `At warp, bound for ${starInText(f.to)}, arriving in ${left}`, short: `At warp · ${starTitle(f.to)} in ${left}`, to: starTitle(f.to), left };
+}
+// Dropped out of warp, the moment she arrives with the decks open: the badge says so for a few seconds.
+let dropSaid = '', dropTimer = 0;
 function bowSaid() {
   if (!cat?.constellationToward) return '…';
   const { f } = shipAxes(outside.yaw, outside.pitch);
@@ -754,7 +795,7 @@ let sights = null, sightsSaid = []; // the nebulae and clusters the bridge paint
 function buildSky() {
   if (!cat) return;
   skies++;
-  skyFrom = { at: outside.at, offset: outside.offset, yaw: outside.yaw, pitch: outside.pitch };
+  skyFrom = { at: outside.at, offset: outside.offset, yaw: outside.yaw, pitch: outside.pitch, warp: !!outside.flight };
   clearSky();
   const axes = shipAxes(outside.yaw, outside.pitch);
   const P = i => [cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]];
@@ -837,8 +878,8 @@ function buildSky() {
   // Below her, the planet whose orbit the bridge holds in (Earth at Sol, Proxima b at Proxima Centauri), painted as the
   // viewscreen and the system view paint it: once for each world, and kept (only moved and its light turned) while she
   // holds at the same star, so a turn of her bow doesn't blank it. It sits on her side away from the star, where the
-  // bridge's side windows show it at least half lit (planetSpot). At any other star nothing is below her.
-  below = belowHer(cat.names[outside.at], { lum: cat.lum[outside.at], temp: cat.temp[outside.at] });
+  // bridge's side windows show it at least half lit (planetSpot). At any other star nothing is below her, nor at warp.
+  below = outside.flight ? null : belowHer(cat.names[outside.at], { lum: cat.lum[outside.at], temp: cat.temp[outside.at] });
   planetAt = planetSpot(sunDir);
   outsideSaid = { star: starInText(outside.at), planet: below?.name || null, sun: sunDir };
   const key = below ? `${below.art} ${below.name} ${below.seed}` : null;
@@ -909,6 +950,52 @@ function addPlanet(map) {
   m.rotation.z = 0.35;
   sky.add(m);
   planetMesh = m;
+}
+
+// ---------- At warp ----------
+// In a long-haul flight dust streaks past her windows as it streaks past the viewscreen (drawWarp in js/sky.js), her bow
+// the line of travel: motes in a tube along it, each `s` ahead of her (−40 to 40), `r` out from the line and at angle
+// `a` round it, rushing aft at a pace of its own (`w`), drawn from where it is to where it was a moment before. Each is
+// drawn on the sky's sphere, by the way to it, so only the windows show them, from anywhere aboard. They come up over
+// the flight's first three seconds (or the first second the decks show it) and go over its last two. None with Reduce
+// motion: the words still say she is at warp. Made the first time she goes to warp, and kept for the next.
+const STREAKS = 800, STREAK_SPEED = 90, STREAK_LEN = 0.05 + STREAK_SPEED * 0.012;
+let warpFx = null;
+function streaksFor() {
+  const on = !!outside.flight && !still.matches && !!ren;
+  if (!on) { if (warpFx) warpFx.mesh.visible = false; return; }
+  if (!warpFx) {
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(STREAKS * 6), col = new Float32Array(STREAKS * 6);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+    const mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    mesh.frustumCulled = false; mesh.visible = false;
+    scene.add(mesh);
+    warpFx = { mesh, motes: new Float32Array(STREAKS * 4), since: 0, amount: 0 };
+    for (let i = 0; i < STREAKS; i++) respawn(i, 40 - Math.random() * 80);
+  }
+  if (!warpFx.mesh.visible) { warpFx.since = performance.now(); warpFx.mesh.visible = true; }
+}
+function respawn(i, s) {
+  const a = Math.random() * Math.PI * 2, r = 0.25 + Math.pow(Math.random(), 0.6) * 3.2;
+  warpFx.motes.set([s, r, a, 0.4 + Math.random() * 0.6], i * 4);
+}
+function moveStreaks(dt) {
+  const f = outside.flight, x = warpFx, D = SKY * 0.85, now = Date.now();
+  if (!f) return;
+  x.amount = Math.min(1, (now - f.t0) / 3000, (landsAt(f) - now) / 2000, (performance.now() - x.since) / 1000);
+  x.amount = Math.max(0, x.amount);
+  const pos = x.mesh.geometry.attributes.position, col = x.mesh.geometry.attributes.color, m = x.motes;
+  for (let i = 0; i < STREAKS; i++) {
+    const k = i * 4;
+    m[k] -= STREAK_SPEED * dt * m[k + 3];
+    if (m[k] < -40) respawn(i, 40 - Math.random() * 4);
+    const [sx, r, a, w] = m.subarray(k, k + 4), y = r * Math.cos(a), z = r * Math.sin(a), t = sx + STREAK_LEN * w;
+    const h = D / Math.hypot(sx, r), e = D / Math.hypot(t, r), fade = Math.min(1, (40 - sx) / 8, (sx + 40) / 8) * w * x.amount;
+    pos.array.set([sx * h, y * h, z * h, t * e, y * e, z * e], i * 6);
+    col.array.set([0.62 * fade, 0.78 * fade, fade, 0, 0, 0], i * 6);
+  }
+  pos.needsUpdate = true; col.needsUpdate = true;
 }
 
 // ---------- Astrometrics' star chart ----------
@@ -1033,7 +1120,7 @@ function block() {
   const v = voyageSaid(), rows = [
     ['Class', 'Lodestar'],
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
-    ['Outside', whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
+    ['Outside', warpSaid()?.line || whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
     // Between the legs of a voyage, which, and where she is bound ("The neighbours, leg 3 of 7: bound for Barnard's Star").
     ...(v ? [['Voyage', `${v.name}, leg ${v.leg} of ${v.of}: bound for ${v.bound}`]] : []),
   ];
@@ -1044,6 +1131,14 @@ function block() {
   $('block').innerHTML = `<dt>Vessel</dt><dd>${vessel}</dd>` + rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// The badge at the top of the view: the room you're in, its number under its name where both don't fit, and under them
+// in a long-haul flight where she is bound and when she arrives (or for a moment that she has).
+function badge() {
+  const r = PLAN[P.d].rooms[curRoom];
+  if (!r) return;
+  const line = warpSaid()?.short || dropSaid;
+  $('where-on').innerHTML = `${esc(r.name)}<wbr><span>${r.no}</span>${line ? `<span class="under-way">${esc(line)}</span>` : ''}`;
+}
 // The room you're in, marked on the plans for the eye and for a screen reader.
 function markHere() {
   for (const g of $('plan').querySelectorAll('.rm')) {
@@ -1073,7 +1168,10 @@ function describe(r) {
   if (r.who === 'captain' && day) return `${r.desc} Your rank: ${day.rank}, ${day.days.toLocaleString('en-US')} ${day.days === 1 ? 'day' : 'days'} served.`;
   // Astrometrics says what its chart shows, and with an empty log where to start.
   if (r.type === 'astro' && holoSaid) return `${r.desc} ${holoSaid.stars ? 'The chart over the table marks the stars in her log, and her route from Sol.' : 'Nothing is marked on the chart over the table yet: set course from the helm, and each star she reaches is.'}`;
-  if ((r.type !== 'lounge' && r.type !== 'bridge') || !o) return r.desc;
+  if (r.type !== 'lounge' && r.type !== 'bridge') return r.desc;
+  const w = warpSaid();
+  if (w) return `${r.desc} Out there now: ${w.line.replace(/^At/, 'at')}.`;
+  if (!o) return r.desc;
   const star = o.star === 'Sol' ? 'the Sun' : o.star;
   return `${r.desc} Out there now: ${o.planet ? `${o.planet} below, ` : ''}${star} ${bearingOf(o.sun)}.`;
 }
@@ -1091,7 +1189,7 @@ function updateHere(force = false, landed = false) {
     unsay();
     $('here-deck').textContent = `Deck ${P.d + 1}, ${dk.name} · ${r.no}`;
     $('here-name').textContent = r.name;
-    $('where-on').innerHTML = `${esc(r.name)}<wbr><span>${r.no}</span>`; // the number under the name where both don't fit
+    badge();
     // The tab names where you stand, as the other rooms name what is on screen; a lift says its deck (the spines' names
     // say theirs). ship.html's own title is there for the first moment.
     document.title = `${r.type === 'lift' ? `Lift, deck ${P.d + 1}` : r.name} · The decks · Engage`;
@@ -1871,6 +1969,7 @@ const screenT = () => (still.matches ? 0 : t);
 let stillWas = still.matches;
 function stillChanged() {
   stillWas = still.matches;
+  streaksFor(); // none with Reduce motion, the words still up
   for (const s of SCR.values()) if (MOVING.has(s.kind)) redraw(s, screenT());
   if (still.matches) for (const a of ship.anims) a(0, t);
 }
@@ -1914,6 +2013,9 @@ function loop(now) {
   placeCam();
   if (!still.matches && t - lastScr > 0.15) { lastScr = t; redrawMoving(t); }
   sky.position.copy(cam.position);
+  // A long-haul flight arriving this frame, and its streaks while it goes.
+  if (outside.flight && Date.now() >= landsAt(outside.flight)) follow();
+  if (warpFx?.mesh.visible) { moveStreaks(dt); warpFx.mesh.position.copy(cam.position); }
   placeMe();
   if (moved && now - lastKept > 2000) save();
   // Not with the graphics lost: three.js hears of it a moment later, and meanwhile can't make anything new ready to draw.
@@ -1945,8 +2047,12 @@ Promise.all([import('./duty.js'), import('./voyage.js')]).then(([duty, voyage]) 
 }, e => console.error(e));
 loadCatalog().then(c => {
   cat = c;
-  outside = bridgeState();
+  saved = bridgeState();
+  outside = nowOutside();
+  warpLine = warpSaid()?.short || '';
   buildSky();
+  badge(); // the star she is bound for, by name
+  streaksFor();
   dayNow(); // a star's order can be carried out now the stars are charted
   ready = true;
   if (ren) $('loading').hidden = true;
@@ -1962,14 +2068,52 @@ loadCatalog().then(c => {
 // again only when she has moved or turned; a save that does neither (the warp slider, a setting, a log entry, or this
 // tab coming back into view) leaves it as it is, and only the words follow.
 watch(BRIDGE, () => {
-  outside = bridgeState();
-  if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
-  const f = skyFrom, o = outside;
-  if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
-  else { fillHolo(); updateHere(true); block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
+  follow(true);
   redrawKind('map'); redrawKind('plaque');
   dayNow();
 });
+// Where she is, worked out again: from the bridge's save read afresh (`read`), or by the clock alone in a long-haul
+// flight (see tick). Going to warp, arriving and a turn of her bow make the sky again; anything else changes only words.
+function follow(read = false) {
+  const was = outside;
+  if (read) saved = bridgeState();
+  outside = nowOutside();
+  warpLine = warpSaid()?.short || '';
+  navAt = outside.flight ? 1 - outside.flight.left / outside.flight.ms : 0;
+  if (!cat) { outsideSaid = saidBeforeStars(); updateHere(true); }
+  const f = skyFrom, o = outside;
+  if (cat && !(f && f.at === o.at && f.yaw === o.yaw && f.pitch === o.pitch && f.warp === !!o.flight && JSON.stringify(f.offset) === JSON.stringify(o.offset))) buildSky();
+  else if (read) { fillHolo(); updateHere(true); block(); redrawKind('nav'); redrawKind('log'); redrawKind('cabin'); redrawKind('comms', screenT()); }
+  else { updateHere(true); block(); redrawKind('nav'); }
+  badge();
+  streaksFor();
+  news(was);
+}
+// A long-haul flight, by the decks' own clock (the bridge needn't be open, or may be out of sight): the minutes left said
+// afresh as they change, her mark moved along the Position screen's line, and the moment the flight's time is up, the
+// sky at her new star. Every second, and every frame for the moment she arrives.
+let warpLine = '', navAt = 0;
+function tick() {
+  const f = outside.flight;
+  if (!f) return;
+  if (Date.now() >= landsAt(f) || (warpSaid()?.short || '') !== warpLine) { follow(); return; }
+  const k = 1 - (landsAt(f) - Date.now()) / f.ms;
+  if (k - navAt >= 0.02) { navAt = k; redrawKind('nav'); }
+}
+setInterval(tick, 1000);
+// Going to warp and dropping out of it, while the decks are open (not as they open, mid-flight or after): said to a
+// screen reader, and on arrival in the badge for a few seconds, with the bridge's falling whoosh, softer.
+function news(was) {
+  if (!was.flight && outside.flight) say(`${warpSaid().line}.`);
+  else if (was.flight && !outside.flight && outside.at === was.flight.to && Date.now() >= landsAt(was.flight) - 5000) {
+    dropSaid = outside.at === 0 ? 'Dropped out of warp in Earth orbit' : `Dropped out of warp at ${starInText(outside.at)}`;
+    say(`${dropSaid}.`);
+    if (!document.hidden) sound.drop();
+    clearTimeout(dropTimer);
+    dropTimer = setTimeout(() => { dropSaid = ''; badge(); }, 8000);
+    badge();
+  }
+}
 // The screens' words wait for Engage's own fonts.
 if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, screenT()); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
 
@@ -1979,6 +2123,16 @@ window.shipDecks = {
   get room() { return PLAN[P.d].rooms[curRoom] || null; },
   get near() { return near?.id || null; },
   get outside() { return { star: outsideSaid?.star ?? null, planet: outsideSaid?.planet ?? null, at: outside.at }; },
+  // A long-haul flight under way: the star she is bound for, the ms still to go, its words in the title block's Outside
+  // row and the badge, the Position screen's rows as last drawn, and the streaks out the windows (whether they show, how
+  // strongly, 0 to 1); null between flights. `landed`: the note of a flight whose time is up that the bridge hasn't
+  // written into its save yet.
+  get flight() {
+    const f = outside.flight;
+    return f && { to: starTitle(f.to), left: landsAt(f) - Date.now(), line: warpSaid().line, badge: $('where-on').querySelector('.under-way')?.textContent ?? null, nav: navSaid && navSaid.map(r => [...r]), streaks: !!warpFx?.mesh.visible, amount: warpFx?.amount ?? 0 };
+  },
+  get landed() { return outside.landed ? starTitle(outside.landed.to) : null; },
+  get badge() { return $('where-on').textContent; }, // the badge over the view, as it reads
   stations: d => ship.decks[d ?? P.d].stations.map(({ mesh, ...s }) => s),
   aboard: id => ABOARD.get(id) || null,
   jump, ride,

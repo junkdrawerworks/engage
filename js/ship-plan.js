@@ -607,3 +607,17 @@ export function outsideFrom(save, count = Infinity) {
   const log = Array.isArray(s.log) ? s.log.filter(e => e && star(e.star) && Array.isArray(e.sections) && e.sections.every(Array.isArray)) : [];
   return { at, offset, yaw: num(s.yaw) ? s.yaw : START_YAW, pitch: num(s.pitch) ? s.pitch : START_PITCH, log };
 }
+
+// Where she is at `now` (ms since 1970), from what the decks take of the bridge's save (`o`, outsideFrom) and its note of
+// a long-haul flight under way (`f`, tidyFlight in js/voyages.js), with the bridge open or not. Until the note's time is
+// up she is at warp: her bow the way the viewscreen faced as she went (toward the star), and her place halfway between
+// the two stars (`mid`, parsecs from the star she left, once the stars are charted; till then, where she left), with
+// `flight` the note and `left`, the ms still to go. From then on she is at the star she was bound for, holding where the
+// note says the bridge holds her and facing as it will have her, with `landed` the note until the bridge, opened, writes
+// the arrival into its save.
+export function underWay(o, f, now, mid = null) {
+  if (!f) return { ...o, flight: null, landed: null };
+  const left = f.t0 + f.ms - now;
+  if (left > 0) return { ...o, offset: mid || o.offset, yaw: f.bow[0], pitch: f.bow[1], flight: { ...f, left }, landed: null };
+  return { ...o, at: f.to, offset: f.offset.slice(), yaw: f.yaw, pitch: f.pitch, flight: null, landed: f };
+}

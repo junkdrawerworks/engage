@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside, seatAt, sitAt, standFrom, plateAt, directory } from '../js/ship-plan.js';
+import { DECKS, PLAN, ABOARD, GRID_W, GRID_D, DOOR, planSVG, labelFor, emWidth, listed, roomSaid, readingOrder, pushOut, wallSegments, shipAxes, toShip, markerAt, facing, outsideFrom, underWay, START_YAW, START_PITCH, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, belowHer, filedAt, PLANET_ACROSS, PLANET_DROP, FIRST_SPOT, PLANET_ARC, planetSpot, litFrom, roomLink, atConsole, consoleAt, settle, clearance, doorFor, standAt, FACES, yawToward, inside, seatAt, sitAt, standFrom, plateAt, directory } from '../js/ship-plan.js';
 import { ROOMS } from '../js/rooms.js';
 import { holdDistanceAU, SUN_RADIUS_AU } from '../js/physics.js';
 import { HELD, planetByName, artFor, seedOf } from '../js/worlds.js';
@@ -524,6 +524,24 @@ test('the decks read the bridge’s save by the bridge’s rules', () => {
   const bad = outsideFrom({ at: 7, offset: [0, 'x', 0], yaw: 'north', pitch: Infinity }, 100);
   assert.deepEqual([bad.offset, bad.yaw, bad.pitch], [null, START_YAW, START_PITCH]);
   assert.equal(outsideFrom({ at: 7, offset: [0, 0] }, 100).offset, null);
+});
+
+// A long-haul flight (Bridge settings) takes minutes, and the decks may be open while the bridge isn't: where she is
+// comes from the bridge's note of the flight and the clock.
+test('the decks have her at warp while a long-haul flight goes on, and at her new star once its time is up', () => {
+  const o = { at: 0, offset: [0.1, 0, 0], yaw: 1, pitch: 0.2, log: [] };
+  const f = { from: 0, to: 7, t0: 1000, ms: 180000, warp: 9, bow: [2.5, -0.3], offset: [0, 0, -4e-6], yaw: 2.4, pitch: -0.1 };
+  // No flight: as the save has her.
+  assert.deepEqual(underWay(o, null, 5000), { ...o, flight: null, landed: null });
+  // Under way: still from her star, her bow toward the one she is bound for, halfway between them once charted.
+  const going = underWay(o, f, 61000, [1, 2, 3]);
+  assert.deepEqual([going.at, going.offset, going.yaw, going.pitch, going.flight.left, going.landed], [0, [1, 2, 3], 2.5, -0.3, 120000, null]);
+  assert.deepEqual(underWay(o, f, 61000).offset, [0.1, 0, 0], 'before the stars are charted, where she left');
+  // A moment before the end, still at warp; at the end, holding at the star as the note says the bridge holds her.
+  assert.ok(underWay(o, f, 180999).flight);
+  const there = underWay(o, f, 181000, [1, 2, 3]);
+  assert.deepEqual([there.at, there.offset, there.yaw, there.pitch, there.flight, there.landed], [7, [0, 0, -4e-6], 2.4, -0.1, null, f]);
+  assert.notEqual(there.offset, f.offset, 'the note’s own offset was handed out');
 });
 
 test('where her star is, in words', () => {

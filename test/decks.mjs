@@ -2632,6 +2632,90 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   });
 }
 
+// The decks know when she is under way. With Long-haul flights on (Bridge settings) a flight takes a few real minutes,
+// and the bridge keeps a note of it in its save. The decks read the note as they open, as the bridge saves in another
+// tab and by their own clock, so with the bridge open or not they show her at warp (streaks past the windows, and where
+// she is bound and when she arrives) and, when the time is up, at her new star.
+{
+  const lc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await lc.addInitScript(SEED);
+  const p = watch(await lc.newPage());
+  const bridge = async (pg = p) => { await pg.goto(base); await pg.waitForFunction(() => typeof window.engage?.jump === 'function', null, { timeout: 30000 }); };
+  const decks = async (pg = p) => { await pg.goto(base + 'ship.html'); await pg.waitForFunction(() => window.shipDecks?.ready && shipDecks.skies > 0, null, { timeout: 30000 }); };
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('engage.v1')));
+  const wait = (pg, fn, what, ms = 30000) => pg.waitForFunction(fn, null, { timeout: ms, polling: 100 }).catch(() => assert.fail(what));
+  // A page of the site with nothing on it, standing in for the clock: it moves the note's start back, so a flight minutes
+  // long is a moment from its end, and an open decks page hears that as it hears the bridge saving.
+  const clock = await lc.newPage();
+  await clock.goto(base + 'icon.svg');
+  const endIn = ms => clock.evaluate(ms => { const s = JSON.parse(localStorage.getItem('engage.v1')); s.flight.t0 = Date.now() - s.flight.ms + ms; localStorage.setItem('engage.v1', JSON.stringify(s)); return s.flight; }, ms);
+  await bridge();
+  const VEGA = await p.evaluate(() => engage.find('Vega'));
+  await p.click('#open-settings');
+  await p.check('#opt-long');
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { engage.target('Vega'); document.getElementById('engage').click(); });
+  assert.equal((await saved()).flight?.to, VEGA, 'the bridge kept no note of the flight');
+
+  // The decks in the same tab, the bridge closed: at warp, bound for Vega, 25 light years from Earth (2 min 55 s). Streaks
+  // pass the windows, and the badge over the view says where she is bound and when she arrives, as do the plans' title
+  // block, the bridge's card and its Position screen; Earth is no longer below her, and no sun is near.
+  await decks();
+  await wait(p, () => shipDecks.flight?.amount > 0.9, 'the streaks never came up');
+  const f = await p.evaluate(() => shipDecks.flight);
+  assert.deepEqual([f.to, f.line, f.badge, f.streaks], ['Vega', 'At warp, bound for Vega, arriving in 3 min', 'At warp · Vega in 3 min', true]);
+  assert.deepEqual(f.nav, [['At warp, bound for', 'Vega'], ['Arriving in', '3 min'], ['Bow toward', 'Lyra']], 'the Position screen at warp');
+  assert.match(await p.locator('#block').innerText(), /Outside\s+At warp, bound for Vega, arriving in 3 min/i);
+  assert.match(await p.locator('#here-desc').innerText(), /Out there now: at warp, bound for Vega, arriving in 3 min\.$/);
+  assert.deepEqual(await p.evaluate(() => [shipDecks.planetShown, shipDecks.suns, shipDecks.outside.at]), [false, [], 0]);
+  // With Reduce motion, the words and no streaks.
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await wait(p, () => shipDecks.flight && !shipDecks.flight.streaks, 'with Reduce motion the streaks stayed');
+  assert.equal(await p.evaluate(() => shipDecks.flight.badge), 'At warp · Vega in 3 min');
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await wait(p, () => shipDecks.flight?.streaks, 'the streaks didn’t come back with Reduce motion off');
+  // The helm from the captain's chair, mid-flight: the bridge flies on, and back on the decks she is still at warp.
+  await bridge();
+  assert.deepEqual(await p.evaluate(() => [!!engage.trip?.note, engage.state.at]), [true, 0], 'the bridge opened mid-flight didn’t fly on');
+  await decks();
+  assert.equal(await p.evaluate(() => shipDecks.flight?.to), 'Vega');
+
+  // Two seconds from the end, she arrives by the decks' own clock with the bridge closed: Vega's sky, the badge saying
+  // for a few seconds that she has dropped out of warp, and a screen reader told so; the streaks gone; the log left to
+  // the bridge.
+  const logged = (await saved()).log.length;
+  const moved = await endIn(2500);
+  await wait(p, () => shipDecks.landed === 'Vega', 'the decks never had her arrive');
+  assert.deepEqual(await p.evaluate(() => [shipDecks.flight, shipDecks.outside.at, shipDecks.suns[0], shipDecks.badge, document.getElementById('say').textContent]),
+    [null, VEGA, 'Vega', 'Bridge1-02Dropped out of warp at Vega', 'Dropped out of warp at Vega.']);
+  assert.match(await p.locator('#block').innerText(), /Outside\s+Holding at Vega/i);
+  assert.equal((await saved()).log.length, logged, 'the decks wrote in the log');
+  await wait(p, () => shipDecks.badge === 'Bridge1-02', 'the badge kept saying she had dropped out of warp', 12000);
+  // The bridge, opened, writes the arrival as if it had been open (test/e2e.mjs has more). A decks page open in another
+  // tab follows it without making its sky again: it had her there already.
+  const d2 = watch(await lc.newPage());
+  await decks(d2);
+  const skies = await d2.evaluate(() => shipDecks.skies);
+  assert.equal(await d2.evaluate(() => shipDecks.landed), 'Vega');
+  await bridge();
+  const after = await saved();
+  assert.deepEqual([after.at, after.flight, after.log.length, after.log[0].id], [VEGA, undefined, logged + 1, moved.t0 + moved.ms]);
+  await wait(d2, () => shipDecks.landed === null, 'the other decks page didn’t hear the bridge');
+  assert.deepEqual(await d2.evaluate(() => [shipDecks.skies, shipDecks.outside.at, shipDecks.flight]), [skies, VEGA, null], 'the decks made the sky again when the bridge wrote the arrival');
+
+  // With the decks open in another tab: she goes to warp (a screen reader is told), and the log cleared mid-flight ends
+  // the flight at Earth, the decks having her there without dropping out of warp anywhere.
+  await p.evaluate(() => { engage.closeSheets(); engage.target('Sirius'); document.getElementById('engage').click(); });
+  await wait(d2, () => shipDecks.flight?.to === 'Sirius', 'the decks in another tab didn’t see her go to warp');
+  assert.match(await d2.evaluate(() => document.getElementById('say').textContent), /^At warp, bound for Sirius, arriving in [34] min\.$/);
+  await p.click('#open-settings');
+  await p.click('#clear-log');
+  await p.click('#clear-log');
+  await wait(d2, () => !shipDecks.flight && shipDecks.outside.at === 0, 'the decks didn’t follow the log cleared mid-flight');
+  assert.doesNotMatch(await d2.evaluate(() => shipDecks.badge + document.getElementById('say').textContent), /dropped out/i);
+  await lc.close();
+}
+
 // Opened first, straight from a link, the decks keep Engage's offline copy: with no network and the server down, they
 // open from it and build the ship. (The other checks keep the service worker out, so the copy isn't filled each time.)
 {
