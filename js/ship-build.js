@@ -534,9 +534,11 @@ export function buildShip(THREE, scene, kit) {
           cb(bx, bz, 3.2, 1.5, 0, 0.55, '#7a5a3c'); cb(bx, bz, 3, 1.3, 0.55, 0.6, '#3e2c1f', 0);
           for (let i = 0; i < 3; i++) { const m = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.32 + rnd() * 0.2, 0), LM(['#4f8a3c', '#6aa84f', '#3d7a4a'][i])), bx - 1 + i, 0.85 + rnd() * 0.15, bz + (rnd() - 0.5) * 0.4); m.rotation.set(rnd() * 3, rnd() * 3, 0); }
         }
+        // Three trees, each crown kept a little inside the room's walls over its trunk: the one by the spine's wall reached
+        // 5 cm through it into the spine, and the one by the starboard windows 30 cm out through them.
         for (const [tx, tz] of [[x0 + 1, z0 + 0.9], [x0 + r.w - 1, z0 + 0.9], [cx, z0 + r.d - 0.6]]) {
           cyl(tx, tz, 0.13, 0, 1.6, '#6b4a2e');
-          const c = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), LM('#3f7f3a')), tx, 2, tz);
+          const c = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), LM('#3f7f3a')), tx, 2, Math.min(Math.max(tz, z0 + 1), z0 + r.d - 1));
           c.rotation.y = rnd() * 3;
         }
         cb(cx, z0 + 4.5, 2.6, 2, 0, 0.28, '#5f6c70'); cb(cx, z0 + 6.4, 2.2, 0.45, 0, 0.45, '#8a6a48');

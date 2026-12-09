@@ -319,6 +319,25 @@ async function built() {
 // A door opens for someone coming to it, and stays open while she stands in its doorway: every door opened for anyone
 // within 2.7 m of its middle, so standing in a spine opened the doors on both sides of it, and a door she never walked
 // through opened behind her on every arrival from the plans.
+// The arboretum's trees reached through its walls, one 5 cm into the spine (through the deck plate there), one 30 cm out
+// through the starboard windows. Every round thing aboard (a pot, a tree's crown, a pillar, a ring) stays in its room:
+// each corner of it, at its widest, in the room its middle is in. (Screens, signs and the doors' panels, flat or boxed,
+// sit on the walls or slide into them by design.)
+test('nothing round aboard reaches through a wall', async () => {
+  const ship = await built();
+  for (const dk of PLAN) {
+    for (const o of ship.decks[dk.di].grp.children) {
+      if (!o.isMesh || ['BufferGeometry', 'PlaneGeometry', 'BoxGeometry'].includes(o.geometry.type)) continue;
+      o.updateMatrixWorld(true);
+      const pa = o.geometry.attributes.position, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], v = o.position.clone();
+      for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); lo[0] = Math.min(lo[0], v.x); lo[1] = Math.min(lo[1], v.z); hi[0] = Math.max(hi[0], v.x); hi[1] = Math.max(hi[1], v.z); }
+      const mx = (lo[0] + hi[0]) / 2, mz = (lo[1] + hi[1]) / 2, room = dk.cell(Math.floor(mx), Math.floor(mz));
+      const out = [[lo[0], lo[1]], [hi[0], lo[1]], [lo[0], hi[1]], [hi[0], hi[1]], [mx, lo[1]], [mx, hi[1]], [lo[0], mz], [hi[0], mz]].filter(([x, z]) => dk.cell(Math.floor(x), Math.floor(z)) !== room);
+      assert.deepEqual(out, [], `deck ${dk.di + 1}: something round (${o.geometry.type}) in ${dk.rooms[room]?.name} at ${mx.toFixed(2)}, ${mz.toFixed(2)} reaches through a wall`);
+    }
+  }
+});
+
 test('a door opens for someone coming to it', () => {
   const ready = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Ready room'); // on the line z = 11, its middle x = 32
   const bridge = PLAN[0].doors.find(d => PLAN[0].rooms[d.room].name === 'Bridge'); // on the line x = 36, its middle z = 13
