@@ -445,7 +445,7 @@ body.red .today .weekly.is-done .bar span { background: var(--text); }
 .secondary { border: var(--bw) solid rgba(255, 210, 122, 0.45); color: var(--sun); background: transparent; }
 
 .toggle { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: var(--bw) solid var(--line); cursor: pointer; flex: none; }
-.toggle input { width: 20px; height: 20px; accent-color: var(--amber); margin: 0; }
+.toggle input { flex: none; width: 20px; height: 20px; accent-color: var(--amber); margin: 0; } /* never squeezed by a long line beside it */
 .toggle small { display: block; font-size: calc(12 * var(--px)); color: var(--muted); }
 /* Text size, in Bridge settings: three sizes for every room. */
 .text-size { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 2px 12px; border-bottom: var(--bw) solid var(--line); }

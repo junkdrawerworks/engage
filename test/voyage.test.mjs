@@ -3,7 +3,7 @@
 process.env.TZ = 'UTC'; // the day headings follow the calendar where the captain is: here, Greenwich
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VOYAGES, arrivedAt, autopilotNext, flown, legLine, nextStop, routeLength, setOut, tidyVoyage, voyageById } from '../js/voyages.js';
+import { VOYAGES, HAUL, arrivedAt, autopilotNext, flown, haulSeconds, landsAt, leftSaid, legLine, nextStop, routeLength, sameFlight, setOut, tidyFlight, tidyVoyage, voyageById } from '../js/voyages.js';
 import { DESTINATIONS } from '../js/destinations.js';
 import { LONG_LOG, PAGE, byDay, byStar, clockTime, dayHeading, entryTime, matches, newest, timeline } from '../js/logbook.js';
 
@@ -591,4 +591,32 @@ test('after first contact made, the log quotes the people’s toast: their new p
     'Supplemental: answered a hail from the Lirr. First contact, 5 of 11 phrases decoded.',
     'Supplemental: answered a hail from the Osk. First contact, 5 of 11 phrases decoded.',
   ]);
+});
+
+// Long-haul flights (Bridge settings): a few real minutes each, by distance, so the decks can be walked on the way.
+test('a long-haul flight takes a minute and a half, and a minute more for each tenfold of the distance, up to 6', () => {
+  const min = ly => +(haulSeconds(ly) / 60).toFixed(2);
+  assert.deepEqual([0, 4.24, 25, 498, 3262, 6500].map(min), [1.5, 2.22, 2.91, 4.2, 5.01, 5.31]); // Proxima, Vega, Betelgeuse, the farthest from Sol, two far stars apart
+  assert.equal(haulSeconds(1e9), HAUL.most);
+  assert.equal(haulSeconds(-3), 90);
+  assert.equal(haulSeconds(NaN), 90);
+});
+
+test('the note of a long-haul flight is read back, or not at all', () => {
+  const f = { from: 3, to: 7, t0: 1.79e12, ms: 175000, warp: 9, bow: [1, 0.2], offset: [0, 1e-6, -2e-6], yaw: 1, pitch: 0.1 };
+  assert.deepEqual(tidyFlight(f, 3, 100), f);
+  assert.notEqual(tidyFlight(f, 3, 100).bow, f.bow);
+  // From a star other than where the save has her (an old note, or another save's), or to a star there isn't.
+  assert.equal(tidyFlight(f, 4, 100), null);
+  assert.equal(tidyFlight({ ...f, to: 100 }, 3, 100), null);
+  assert.equal(tidyFlight({ ...f, to: 3 }, 3, 100), null);
+  for (const bad of [null, 'x', [], { ...f, t0: 'now' }, { ...f, ms: 0 }, { ...f, ms: -5 }, { ...f, ms: 4e6 }, { ...f, bow: [1] }, { ...f, offset: [0, 0] }, { ...f, yaw: NaN }, { ...f, warp: undefined }]) {
+    assert.equal(tidyFlight(bad, 3, 100), null, JSON.stringify(bad));
+  }
+  assert.ok(sameFlight(f, { ...f, bow: [0, 0] }));
+  assert.ok(!sameFlight(f, { ...f, t0: f.t0 + 1 }));
+  assert.ok(!sameFlight(f, null));
+  assert.equal(landsAt(f), 1.79e12 + 175000);
+  // The time left, in whole minutes rounded up: never 0 min.
+  assert.deepEqual([175000, 120000, 60001, 60000, 1].map(leftSaid), ['3 min', '2 min', '2 min', '1 min', '1 min']);
 });

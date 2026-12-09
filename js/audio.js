@@ -109,8 +109,60 @@ export const sound = {
     o2.connect(lp);
     lp.connect(og).connect(master);
     for (const x of [o, o2]) { x.start(t); x.stop(t + seconds + 1.3); }
-    hum = { o, o2, og, ng };
+    hum = { o, o2, og, ng, src: [n, o, o2] };
   },
+
+  // The hum of a trip at warp, picked up partway through for its last `seconds` (a long-haul flight on the bridge
+  // opened again, or back in sight): the jump's settled hum, coming up over a second, with no rush before it.
+  cruise(seconds) {
+    if (!this.on || !ensure()) return;
+    ctx.resume();
+    this.fade(0.05);
+    heard('cruise');
+    const t = ctx.currentTime;
+    seconds = Math.max(seconds, 1.2);
+    const n = noise(seconds + 1.5), bp = ctx.createBiquadFilter(), ng = ctx.createGain();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.2;
+    bp.frequency.value = 520;
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.09, t + 1);
+    ng.gain.setValueAtTime(0.09, t + seconds);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 1.4);
+    n.connect(bp).connect(ng).connect(master);
+    n.start(t);
+    n.stop(t + seconds + 1.5);
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), og = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o.type = 'sawtooth';
+    o2.type = 'sine';
+    o.frequency.value = 66;
+    o2.frequency.value = 132;
+    lp.type = 'lowpass';
+    lp.frequency.value = 260;
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.1, t + 1);
+    og.gain.setValueAtTime(0.1, t + seconds);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 1.2);
+    o.connect(lp);
+    o2.connect(lp);
+    lp.connect(og).connect(master);
+    for (const x of [o, o2]) { x.start(t); x.stop(t + seconds + 1.3); }
+    hum = { o, o2, og, ng, src: [n, o, o2] };
+  },
+
+  // The trip's hum faded out over `seconds` and stopped, wherever it had got to: a long-haul flight's tab out of sight,
+  // or its drop out of warp, when the hum's own end, minutes off, may have drifted from the flight's (the sound's clock
+  // stands still while a laptop sleeps).
+  fade(seconds = 0.4) {
+    if (!hum || !ctx) return;
+    const t = ctx.currentTime;
+    for (const g of [hum.og, hum.ng]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), t); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); }
+    for (const x of hum.src || []) { try { x.stop(t + seconds + 0.05); } catch { /* stopped already */ } }
+    hum = null;
+  },
+
+  // Whether a trip's hum is playing (with the sound off, never).
+  get humming() { return !!hum; },
 
   // Going to warp and away at once, for the Kobayashi Maru: the jump's rising rush and low swell with no trip to hum
   // through. It rises for the 0.7 seconds the ship takes to streak off the screen and is gone half a second later.
@@ -348,6 +400,7 @@ export const sound = {
     if (hum && ctx) {
       const t = ctx.currentTime;
       for (const g of [hum.og, hum.ng]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001, t); }
+      for (const x of hum.src || []) { try { x.stop(t + 0.05); } catch { /* stopped already */ } } // not left running silent
       hum = null;
     }
     if (ctx) master.gain.setValueAtTime(this.on ? 0.5 : 0, ctx.currentTime);

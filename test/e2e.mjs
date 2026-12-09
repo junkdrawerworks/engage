@@ -7623,6 +7623,141 @@ release = false;
   await shared.close();
 }
 
+// Long-haul flights, a switch in Bridge settings: each flight takes a few real minutes, by its distance, so the decks can
+// be walked while she travels. As she engages the bridge keeps a note of the flight in its save; opened again, it flies
+// on from where the flight has got to, or, with its time up, finishes it as if it had been open all along, the log
+// entry dated when she arrived. Off, as it starts, a flight is the quick one, as ever, and leaves no note.
+{
+  const lc = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await lc.addInitScript(() => { if (!localStorage.getItem('engage.v1')) localStorage.setItem('engage.v1', JSON.stringify({ seenIntro: true, opts: { sound: false } })); });
+  const p = await lc.newPage();
+  p.on('pageerror', e => problems.push(e.message));
+  const bridge = async (pg = p, url = base) => { await pg.goto(url); await bridgeReady(pg); };
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('engage.v1')));
+  const store = s => p.evaluate(s => localStorage.setItem('engage.v1', JSON.stringify(s)), s);
+  const wait = (pg, fn, what, ms = 30000) => pg.waitForFunction(fn, null, { timeout: ms, polling: 100 }).catch(() => assert.fail(what));
+  const engageTo = (pg, name) => pg.evaluate(name => { engage.target(name); document.getElementById('engage').click(); }, name);
+  const settings = async on => { await p.click('#open-settings'); await (on ? p.check('#opt-long') : p.uncheck('#opt-long')); await p.keyboard.press('Escape'); };
+  await bridge();
+  const find = name => p.evaluate(n => engage.find(n), name);
+  const [VEGA, SIRIUS, PROCYON, ALTAIR] = [await find('Vega'), await find('Sirius'), await find('Procyon'), await find('Altair')];
+  assert.equal(await p.locator('#opt-long').isChecked(), false, 'Long-haul flights starts on');
+  await p.evaluate(() => engage.speed(10));
+  await engageTo(p, 'Sirius');
+  assert.deepEqual([await p.evaluate(() => engage.trip.note), (await saved()).flight], [undefined, undefined], 'a quick flight left a note');
+  await wait(p, () => !engage.trip, 'the quick flight never arrived');
+  await p.evaluate(() => engage.closeSheets());
+  // On, it is kept in the save. Autopilot's flights stay quick: its stops are a show of their own.
+  await settings(true);
+  assert.equal((await saved()).longHaul, true, 'Long-haul flights wasn’t kept');
+  // On a phone its box is as big as the others' beside its three lines of words (a long line squeezed a box beside it).
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.click('#open-settings');
+  assert.deepEqual([...new Set(await p.$$eval('#settings .toggle input', els => els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().width))))], [20], 'a switch’s box was squeezed');
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.evaluate(() => engage.autopilot(true));
+  await wait(p, () => engage.trip, 'autopilot didn’t set off');
+  assert.deepEqual([await p.evaluate(() => engage.trip.note), (await saved()).flight], [undefined, undefined], 'autopilot flew a long-haul flight');
+  await p.evaluate(() => engage.autopilot(false));
+  await wait(p, () => !engage.trip, 'autopilot’s flight never arrived');
+  // A voyage under way, bound for Vega next: Starfleet's atlas, leg 4 of 6.
+  await store({ ...(await saved()), voyage: { id: 'atlas', leg: 3 } });
+  await bridge();
+  // Engaged for Vega: a flight of about three minutes (by haulSeconds in js/voyages.js), its note in the save at once,
+  // and the readout says when she arrives.
+  const t0 = Date.now(), from = (await saved()).at;
+  await engageTo(p, 'Vega');
+  const note = (await saved()).flight, ly = await p.evaluate(() => engage.trip.ly);
+  const { haulSeconds } = await import('../js/voyages.js');
+  assert.deepEqual([note.from, note.to, note.ms], [from, VEGA, Math.round(haulSeconds(ly) * 1000)], `a flight of ${ly.toFixed(1)} ly`);
+  assert.ok(Math.abs(note.t0 - t0) < 2000 && note.ms > 120000 && note.ms < 330000, `a flight to Vega takes ${note.ms} ms, from ${note.t0 - t0} ms off`);
+  await wait(p, () => /^Arriving in [3-5] min$/.test(document.getElementById('readout-eta').textContent), 'the readout doesn’t say when she arrives');
+  // Opened again mid-flight, it flies on from where the flight has got to: the helm away and the readout up.
+  await bridge();
+  assert.deepEqual(await p.evaluate(() => [engage.trip?.note?.t0, engage.state.at, document.getElementById('console').classList.contains('away')]), [note.t0, from, true]);
+  await wait(p, () => !document.getElementById('readout').hidden && /^Arriving in/.test(document.getElementById('readout-eta').textContent), 'the bridge opened mid-flight has no readout');
+  // Opened after her time was up (the bridge closed meanwhile): the flight is finished as if it had been open. The
+  // entry is dated when she arrived, she holds where the note said and faces as it said, the voyage's leg is flown,
+  // the note is gone and the arrival's entry is up.
+  await p.goto(base + 'icon.svg');
+  const due = { ...note, t0: Date.now() - note.ms - 60000 };
+  await store({ ...(await saved()), flight: due });
+  await bridge();
+  const done = await saved();
+  assert.deepEqual([done.at, done.flight, done.log[0].star, done.log[0].id, done.offset, done.yaw, done.pitch], [VEGA, undefined, VEGA, due.t0 + due.ms, due.offset, due.yaw, due.pitch]);
+  assert.deepEqual([done.log[0].voyage, done.voyage], [{ id: 'atlas', leg: 4, of: 6 }, { id: 'atlas', leg: 4 }], 'the voyage’s leg wasn’t flown');
+  assert.equal(done.log[0].stardate, await p.evaluate(t => { const d = new Date(t), y = d.getUTCFullYear(), a = Date.UTC(y, 0, 1); return (y + (t - a) / (Date.UTC(y + 1, 0, 1) - a)).toFixed(3); }, due.t0 + due.ms));
+  assert.deepEqual(await p.evaluate(() => [!document.getElementById('arrival').hidden, document.getElementById('console').classList.contains('away'), engage.trip]), [true, false, null]);
+  await p.evaluate(() => engage.closeSheets());
+
+  // The log cleared mid-flight ends the flight at Earth, as it ends a quick one, and the note goes with it. The setting
+  // stays, as the others do.
+  await engageTo(p, 'Sirius');
+  await p.click('#open-settings');
+  await p.click('#clear-log');
+  await p.click('#clear-log');
+  const cleared = await saved();
+  assert.deepEqual([await p.evaluate(() => engage.trip), cleared.at, cleared.flight, cleared.longHaul], [null, 0, undefined, true]);
+  await p.keyboard.press('Escape');
+  // Switched off mid-flight, a flight keeps the pace it set out at (as it keeps its warp factor); the next is quick.
+  await p.evaluate(() => engage.speed(20));
+  await engageTo(p, 'Vega');
+  const kept = (await saved()).flight;
+  await settings(false);
+  assert.deepEqual([(await saved()).longHaul, (await saved()).flight?.t0], [undefined, kept.t0], 'switched off, the flight under way lost its note');
+  await wait(p, () => !engage.trip, 'the flight under way never arrived');
+  assert.equal((await saved()).log[0].id, kept.t0 + kept.ms);
+  await p.evaluate(() => engage.closeSheets());
+  await engageTo(p, 'Sirius');
+  assert.equal((await saved()).flight, undefined, 'a flight engaged with it off left a note');
+  await wait(p, () => !engage.trip, 'the quick flight never arrived');
+  await p.evaluate(() => engage.closeSheets());
+  // A Set course link opened mid-flight: the flight flies on, and the course is laid in once she arrives.
+  await settings(true);
+  await engageTo(p, 'Procyon');
+  await bridge(p, base + '?course=Altair');
+  assert.equal(await p.evaluate(() => engage.trip?.note?.to), PROCYON, 'the link changed the flight under way');
+  await wait(p, () => !engage.trip, 'the flight to Procyon never arrived');
+  assert.equal(await p.evaluate(() => engage.state.target), ALTAIR, 'the link’s course wasn’t laid in on arrival');
+  // Two bridges open at once: the second flies the flight the first engaged, and it goes in the log once.
+  await p.evaluate(() => { engage.closeSheets(); engage.speed(20); });
+  const b2 = await lc.newPage();
+  b2.on('pageerror', e => problems.push(e.message));
+  await bridge(b2);
+  await engageTo(p, 'Altair');
+  await wait(b2, () => engage.trip?.note, 'the second bridge didn’t fly the flight the first engaged');
+  await wait(p, () => !engage.trip, 'the flight to Altair never arrived');
+  await wait(b2, () => !engage.trip, 'the second bridge never arrived');
+  const both = await saved();
+  assert.equal(both.log.filter(e => e.star === ALTAIR).length, 1, 'two bridges wrote the arrival twice');
+  assert.deepEqual(await b2.evaluate(() => [engage.state.at, engage.state.log.length, !document.getElementById('arrival').hidden]), [ALTAIR, both.log.length, true]);
+  await b2.close();
+  // Out of sight a long-haul flight's hum stops, and back in sight it comes back for the rest of the cruise; and it
+  // lands on time with no frames drawn, as a tab out of sight draws none.
+  await p.evaluate(() => localStorage.setItem('engage.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('engage.prefs') || '{}'), sound: true })));
+  await bridge();
+  await p.evaluate(() => { engage.closeSheets(); engage.speed(10); window.engageHeard = []; });
+  await engageTo(p, 'Vega');
+  await wait(p, () => engage.trip?.phase === 'cruise' && engage.humming, 'no hum at warp');
+  const hide = h => p.evaluate(h => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, h);
+  await hide(true);
+  assert.equal(await p.evaluate(() => engage.humming), false, 'the hum went on out of sight');
+  await hide(false);
+  assert.deepEqual(await p.evaluate(() => [engage.humming, window.engageHeard.includes('cruise')]), [true, true], 'the hum didn’t come back in sight');
+  await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); // no frames, as out of sight
+  await hide(true);
+  const lands = (await saved()).flight;
+  await wait(p, () => !engage.trip, 'out of sight, the flight never landed', 40000);
+  const there = await saved();
+  assert.deepEqual([there.at, there.log[0].id, await p.evaluate(() => engage.humming)], [VEGA, lands.t0 + lands.ms, false]);
+  await lc.close();
+}
+
 assert.deepEqual(problems.filter(p => !p.startsWith('failed:')), [], 'problems while using it');
 await browser.close();
 server.close();

@@ -23,7 +23,7 @@ import { ENTRY_CARD, LONG_LOG, PAGE, byDay, byStar, clockTime, dayHeading, entry
 import { cleanName, cleanRegistry, fullName, shipOf, withRegistry } from './myship.js';
 import { carried, contents, fileName, fromRaw, jarsLeft, pack, plan, rawOf, unpack } from './records.js';
 import { hold as wakeHold, release as wakeRelease } from './wake.js';
-import { VOYAGES, arrivedAt, autopilotNext, flown, legLine, nextStop, routeLength, setOut, tidyVoyage, voyageById } from './voyages.js';
+import { VOYAGES, arrivedAt, autopilotNext, flown, haulSeconds, landsAt, leftSaid, legLine, nextStop, routeLength, sameFlight, setOut, tidyFlight, tidyVoyage, voyageById } from './voyages.js';
 import { clockNow, clockSaid, missionSaid, missionTally, missions, readRecords, serviceRecord, shipTimeSaid, starHails, story, supplementals } from './voyage.js';
 import { linkable, namedHere, neighbourhood, progress as hoodProgress, recordLine as hoodLine, recordNone as hoodNone } from './neighbourhood.js';
 import { answersDue, assignedStars, carriedOut, dayOf, weeklyLines, weeklySaid, orderLine, orderLineDue, orderOf, reportOf, roomsOnRecord, tidyDuty, todayItems, update as updateDuty } from './duty.js';
@@ -79,6 +79,9 @@ function defaults() {
     sunHello: false, // whether the Sun has said hello, once, from far out (see lookHome)
     duty: null, // days served, orders carried out, rank and commendations, as js/duty.js keeps them (see dutyNow)
     ordersSeen: null, // the day the bridge's line for the order of the day was last closed or followed (see ordersNews)
+    longHaul: false, // Long-haul flights, from Bridge settings: each flight takes a few real minutes (see engage)
+    flight: null, // the note of a long-haul flight under way (tidyFlight in js/voyages.js), kept so the decks and a
+    // bridge opened again later know where she is
   };
 }
 
@@ -89,7 +92,8 @@ function homeOffset() {
 
 function load() {
   const saved = stored();
-  if (saved) Object.assign(state, saved, { opts: { ...state.opts, ...saved.opts } });
+  // A setting or a flight the save no longer has (switched off, or arrived, in another tab) is gone here too.
+  if (saved) Object.assign(state, { longHaul: false, flight: null }, saved, { opts: { ...state.opts, ...saved.opts } });
   tidy();
 }
 
@@ -124,6 +128,8 @@ function tidy() {
   state.sunHello = state.sunHello === true;
   state.duty = state.duty ? tidyDuty(state.duty) : null;
   if (!(typeof state.ordersSeen === 'string' && /^\d{4}-\d\d-\d\d$/.test(state.ordersSeen))) state.ordersSeen = null;
+  state.longHaul = state.longHaul === true;
+  state.flight = tidyFlight(state.flight, state.at, cat.count);
 }
 
 // Keeps the ship's position, the log and the settings. Returns whether it worked. When it doesn't, `unsaved` says why:
@@ -133,8 +139,8 @@ function tidy() {
 let unsaved = null;
 function save() {
   viewMoved = false;
-  const { at, offset, yaw, pitch, fov, target, warp, log, ly, opts, seenIntro, ship, voyage, rooms, greeted, sunHello, duty, ordersSeen } = state;
-  unsaved = keep(KEY, { at, offset, yaw, pitch, fov, target, warp, log, ly, opts, seenIntro, ...(ship ? { ship } : {}), ...(voyage ? { voyage } : {}), ...(rooms ? { rooms } : {}), ...(greeted ? { greeted } : {}), ...(sunHello ? { sunHello } : {}), ...(duty ? { duty } : {}), ...(ordersSeen ? { ordersSeen } : {}) }) || null;
+  const { at, offset, yaw, pitch, fov, target, warp, log, ly, opts, seenIntro, ship, voyage, rooms, greeted, sunHello, duty, ordersSeen, longHaul, flight } = state;
+  unsaved = keep(KEY, { at, offset, yaw, pitch, fov, target, warp, log, ly, opts, seenIntro, ...(ship ? { ship } : {}), ...(voyage ? { voyage } : {}), ...(rooms ? { rooms } : {}), ...(greeted ? { greeted } : {}), ...(sunHello ? { sunHello } : {}), ...(duty ? { duty } : {}), ...(ordersSeen ? { ordersSeen } : {}), ...(longHaul ? { longHaul } : {}), ...(flight ? { flight } : {}) }) || null;
   return !unsaved;
 }
 
@@ -145,7 +151,13 @@ function save() {
 // tabs would answer each other for ever. In flight it waits: arrive() reads the log again and adds to that.
 let stale = false;
 function adopt() {
-  if (trip) { stale = true; return; }
+  if (trip) {
+    // A long-haul flight goes on here while the save still has it. Arrived in the other tab, or ended there (the log
+    // cleared), it ends here too, as that tab left her.
+    if (trip.note && !unsaved && !sameFlight(trip.note, savedFlight())) { endedElsewhere(); return; }
+    stale = true;
+    return;
+  }
   if (unsaved) return; // this tab holds what the store had no room for: it keeps that
   const { at, yaw, pitch, fov } = state;
   load();
@@ -161,13 +173,19 @@ function adopt() {
   $('log-pin').setAttribute('aria-pressed', String(!!state.opts.pinLog));
   $('log-pin').textContent = state.opts.pinLog ? 'Pinned' : 'Pin open';
   if (!state.opts.pinLog && isDocked()) undock(true); else dock();
+  // A long-haul flight engaged in the other tab is flown here too, from where it has got to.
+  if (state.flight) resume();
   dirty = true;
 }
+
+// The note of a long-haul flight as the browser keeps it now, read again (another tab may have arrived).
+const savedFlight = () => (trip?.note ? tidyFlight(stored()?.flight, trip.note.from, cat.count) : null);
 
 function showSettings() {
   $('opt-lines').checked = state.opts.lines;
   $('opt-labels').checked = state.opts.labels;
   $('opt-clock').checked = state.opts.clock;
+  $('opt-long').checked = state.longHaul;
   // Her name, unless it is being typed in this tab just now.
   if (document.activeElement !== $('ship-name')) $('ship-name').value = state.ship?.name ?? '';
   if (document.activeElement !== $('ship-registry')) $('ship-registry').value = state.ship?.registry ?? '';
@@ -254,6 +272,7 @@ async function start() {
     $('opt-contrast').checked = p.contrast;
     for (const b of $('text-size').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.text === p.text));
     dirty = true; // the names on the viewscreen are drawn at the text size
+    if (p.sound && trip?.note && !sound.humming) humOn(trip); // turned on in a long-haul flight: its hum comes back
   });
   $('opt-buzz-row').hidden = !canBuzz(); // iPhones and computers can't vibrate: no setting for it there
   const img = new Image();
@@ -282,10 +301,13 @@ async function start() {
   for (const id of ['intro-rooms', 'settings-rooms']) $(id).innerHTML = roomList(ROOM_BASE, AWAY);
   showSettings();
   setTarget(state.target, false);
+  // A long-haul flight left under way: flown on, or arrived, its log entry up, which the way back to the log a room
+  // was opened from gives way to.
+  const landed = resume();
   const coursed = new URLSearchParams(location.search).has('course');
   courseFromLink();
   updateHud();
-  returnTo(coursed);
+  returnTo(coursed || landed);
   // Take the helm takes focus without being scrolled to: on a small phone, or one on its side, the card is taller than
   // the screen, and it should open at the top.
   if (!state.seenIntro) {
@@ -370,6 +392,8 @@ function courseFromLink() {
   if (name == null) return;
   history.replaceState(null, '', location.pathname + location.hash);
   const i = cat.byName.get(name) ?? named(starIndex(), name, magFromEarth);
+  // In a long-haul flight the helm is put away: the course is laid in once she arrives.
+  if (i !== undefined && trip?.note) { trip.next = i; return; }
   if (i !== undefined) {
     setTarget(i);
     // A course for the star the ship is holding at is no course, and the helm would open as if the link had done
@@ -845,9 +869,10 @@ const warpSaid = w => w.toFixed(1).replace(/\.0$/, '');
 
 // ---------- Flight ----------
 
-function engage() {
-  const i = state.target;
-  if (i == null || trip) return;
+// The flight to star `i` from where she is now, at warp factor `warp`: the way there, where she stops, and how long
+// each part of it takes on screen (s). A quick flight's cruise grows with the distance; a long-haul one lasts `total`
+// seconds in all, its turn, spool and drop as a quick one's (or less, in a flight sped up for a test).
+function tripTo(i, warp, total = null) {
   const from = camAbs();
   const S = starPos(i);
   const to = S.map((v, k) => v - from[k]);
@@ -858,22 +883,49 @@ function engage() {
   const ly = dStar * LY_PER_PC;
   const a0 = Math.max(cat.distanceFrom(state.at, from), 1e-7);
   const heading = headingOf(dir);
-  const cruise = (3.6 + 1.7 * Math.log10(1 + ly)) / speedUp;
-  turn = null;
-  trip = {
+  let align = (still.matches ? 0.4 : 1.5) / speedUp, spool = 1.5 / speedUp, drop = 1.6 / speedUp;
+  let cruise = (3.6 + 1.7 * Math.log10(1 + ly)) / speedUp;
+  if (total != null) {
+    const k = Math.min(1, total / 2 / (align + spool + drop));
+    align *= k; spool *= k; drop *= k;
+    cruise = total - align - spool - drop;
+  }
+  return {
     i, from, S, dir, hold, D, ly, a0, cam: from.slice(),
     fromTitle: state.at === 0 ? 'Sol' : inTextFor(cat, state.at), nominal: nominal(i),
     yaw0: state.yaw, pitch0: state.pitch, yaw1: nearestYaw(state.yaw, heading.yaw), pitch1: heading.pitch, fov0: state.fov,
-    t0: performance.now(), align: (still.matches ? 0.4 : 1.5) / speedUp, spool: 1.5 / speedUp, cruise, drop: 1.6 / speedUp,
-    years: tripYears(ly, state.warp), warpFactor: state.warp, warp: 0, streak: 0, phase: 'align', rebased: false,
+    t0: performance.now(), align, spool, cruise, drop,
+    years: tripYears(ly, warp), warpFactor: warp, warp: 0, streak: 0, phase: 'align', rebased: false,
     clock0: clockNow(state.log), elapsed: 0, // the mission clock as the trip began, and the ship time since
   };
+}
+
+function engage() {
+  const i = state.target;
+  if (i == null || trip) return;
+  turn = null;
+  // With Long-haul flights on (Bridge settings) the flight takes a few real minutes, by its distance (haulSeconds in
+  // js/voyages.js), and its note goes into the save at once: the decks show her at warp and arriving, and a bridge
+  // closed and opened again finishes it on time. Autopilot's flights stay quick: its stops are a show of their own.
+  const long = state.longHaul && !auto;
+  const ms = long ? Math.round(haulSeconds(cat.distanceFrom(i, camAbs()) * LY_PER_PC) * 1000 / speedUp) : 0;
+  trip = tripTo(i, state.warp, long ? ms / 1000 : null);
+  const ly = trip.ly;
+  if (long) {
+    const h = headingOf(trip.dir);
+    trip.note = state.flight = {
+      from: state.at, to: i, t0: Date.now(), ms, warp: state.warp, bow: [trip.yaw1, trip.pitch1],
+      offset: trip.dir.map(v => -v * trip.hold), yaw: h.yaw, pitch: clampPitch(h.pitch - lift()),
+    };
+    save();
+    landSoon();
+  }
   helmAway(true);
   $('engage').disabled = true;
   closeSheets();
   sound.blip(660);
   updateHud();
-  say(`Course laid in for ${inTextFor(cat, i)}, warp ${warpSaid(state.warp)}. ${trip.nominal ? 'Distance not measured.' : `${lySaid(ly)}, about ${formatDuration(trip.years)}.`}`);
+  say(`Course laid in for ${inTextFor(cat, i)}, warp ${warpSaid(state.warp)}. ${trip.nominal ? 'Distance not measured.' : `${lySaid(ly)}, about ${formatDuration(trip.years)}.`}${long ? ` Arriving in ${leftSaid(ms)}.` : ''}`);
   // Engage has just been switched off and the helm put away: the keyboard's place goes to the header, which now
   // says where the ship is bound, and not to nowhere.
   $('where').focus({ preventScroll: true });
@@ -897,7 +949,8 @@ function along(t, T) {
 // The readout counts the trip all the same, so it still reads as a trip.
 function fly(now) {
   const T = trip;
-  const s = T.frozen ?? (now - T.t0) / 1000;
+  // A long-haul flight goes by the note's clock, which the decks and a bridge opened later go by too.
+  const s = T.frozen ?? (T.note ? (Date.now() - T.note.t0) / 1000 : (now - T.t0) / 1000);
   const ease = x => x * x * (3 - 2 * x);
   const calm = still.matches;
   let dist = 0, lit = 1; // how far along the ship is drawn, and how much of the sky's light shows
@@ -944,7 +997,10 @@ function fly(now) {
       if (!T.rebased) { T.rebased = true; sky.setOrigin(T.S); }
       flash(0.7);
       if (DESTINATIONS.some(d => d.quiet && cat.byName.get(d.star) === T.i)) sound.hush(); // Wolf 359 falls quiet
-      else sound.arrive();
+      else {
+        if (T.note) sound.fade(1.2); // minutes of hum, ended now whatever the sound's own clock has made of them
+        sound.arrive();
+      }
       if (!auto) buzz(90); // a phone left on autopilot overnight isn't buzzing on the nightstand every few minutes
       tell('drop');
       updateHud();
@@ -984,20 +1040,30 @@ function readout(dist) {
   $('readout-left').textContent = `${formatLy(Math.max(T.D + T.hold - dist, T.hold) * LY_PER_PC)} to go`;
   T.elapsed = T.years * (T.D > 0 ? dist / T.D : 1);
   $('readout-time').textContent = `${formatDuration(T.elapsed)} elapsed`;
+  // A long-haul flight says when she arrives, in real minutes.
+  const eta = $('readout-eta');
+  eta.hidden = !T.note;
+  const said = T.note ? `Arriving in ${leftSaid(landsAt(T.note) - Date.now())}` : '';
+  if (eta.textContent !== said) eta.textContent = said;
   updateHud();
 }
 
 function arrive() {
   const T = trip;
+  // A long-haul flight another tab has arrived from already, or ended (the log cleared there): as that tab left her.
+  if (T.note && !unsaved && !sameFlight(T.note, savedFlight())) { endedElsewhere(); return; }
   trip = null;
+  clearTimeout(landTimer);
+  if (T.note) sound.fade(0.3); // the hum ends here, as late as its own clock may have it (a laptop asleep in flight)
   light(1);
   state.at = T.i;
-  state.offset = T.dir.map(v => -v * T.hold);
+  state.offset = T.note ? T.note.offset.slice() : T.dir.map(v => -v * T.hold);
   state.target = null;
-  // Face the star, sitting above the log on a phone.
+  // Face the star, sitting above the log on a phone. A long-haul flight faces as its note says, as the decks have her.
   const h = headingOf(T.dir);
-  state.yaw = h.yaw;
-  state.pitch = clampPitch(h.pitch - lift());
+  state.yaw = T.note ? T.note.yaw : h.yaw;
+  state.pitch = T.note ? T.note.pitch : clampPitch(h.pitch - lift());
+  state.flight = null;
   sky.setOrigin(T.S);
   // Another tab saved while this one was in flight: the log is as that tab left it, and this arrival goes on top.
   if (stale && !unsaved) {
@@ -1005,10 +1071,12 @@ function arrive() {
     if (theirs) { Object.assign(state, { log: theirs.log, ly: theirs.ly }, theirs.opts && typeof theirs.opts === 'object' ? { opts: { ...state.opts, ...theirs.opts } } : {}); tidy(); }
   }
   stale = false;
-  const entry = composeEntry(cat, T.i, { cam: camAbs(), holdAU: T.hold * AU_PER_PC, warp: T.warpFactor, fromTitle: T.fromTitle, tripLy: T.ly, nominal: T.nominal });
+  // A long-haul flight is written as of the moment she got there, whenever the bridge comes to write it.
+  const when = T.note ? landsAt(T.note) : Date.now();
+  const entry = composeEntry(cat, T.i, { cam: camAbs(), holdAU: T.hold * AU_PER_PC, warp: T.warpFactor, fromTitle: T.fromTitle, tripLy: T.ly, nominal: T.nominal, ...(T.note ? { date: new Date(when) } : {}) });
   if (entry.ly > 0) entry.warp = T.warpFactor; // the trip's ship time, for the five-year mission's clock
   // Each entry carries the moment of arrival, in milliseconds: a date of its own, and a name no other entry has.
-  entry.id = Date.now();
+  entry.id = when;
   while (state.log.some(e => e.id === entry.id)) entry.id++;
   // The stop a voyage was bound for: the entry says which leg this was, and the voyage goes on to the next one, or
   // is flown. Anywhere else is a detour, and the voyage waits.
@@ -1033,12 +1101,76 @@ function arrive() {
   if (save() && !repeat) askToKeep(); // once ever: the first entry kept is worth keeping
   $('readout').hidden = true;
   if (!auto) helmAway(false);
-  setTarget(null, false);
+  setTarget(T.next ?? null, false); // a course a link laid in during a long-haul flight, or none
   updateHud();
   say(T.i === 0 ? 'Dropped out of warp in Earth orbit.' : `Dropped out of warp at ${inTextFor(cat, T.i)}.`);
   if (auto) holdHere(entry); else showArrival(entry);
   if (isDocked() && !$('log').hidden) { renderLog(); showNewest(); } // a pinned log takes the new entry at its head, in sight
   if (!$('orders-line').hidden) ordersNews(); // an arrival can carry out the order
+  dirty = true;
+}
+
+// ---------- Long-haul flights ----------
+
+// A long-haul flight in the save (state.flight) with none under way here: the bridge opened again mid-flight, or
+// another tab engaged it. It is flown on from where it has got to; with its time up already, she arrives as if the
+// bridge had been open all along, the log entry dated when she got there. Returns whether she has arrived.
+function resume() {
+  const f = state.flight;
+  if (!f || trip) return false;
+  turn = null;
+  trip = tripTo(f.to, f.warp, f.ms / 1000);
+  trip.note = f;
+  if (Date.now() >= landsAt(f)) { arrive(); return true; }
+  // Past going to warp: on at warp, with no rush, buzz or flash for a moment already gone.
+  if ((Date.now() - f.t0) / 1000 >= trip.align + trip.spool) { trip.phase = 'cruise'; trip.flashed = true; humOn(trip); }
+  helmAway(true);
+  $('engage').disabled = true;
+  updateHud();
+  landSoon();
+  dirty = true;
+  return false;
+}
+
+// A long-haul flight lands on time in a tab out of sight, which draws no frames: by the clock, with no drop to see.
+let landTimer = 0;
+function landSoon() {
+  clearTimeout(landTimer);
+  const T = trip;
+  if (!T?.note) return;
+  landTimer = setTimeout(() => { if (trip === T && document.hidden) arrive(); }, Math.max(0, landsAt(T.note) - Date.now()) + 50);
+}
+
+// The warp's hum for the rest of the cruise, with no rush of going to warp: a long-haul flight picked up again (the
+// bridge opened mid-flight, the tab back in sight, or the sound turned on). Going to warp has its own sound.
+function humOn(T) {
+  if (!T?.note || T.phase === 'align' || document.hidden) return;
+  const s = (Date.now() - T.note.t0) / 1000, end = T.align + T.spool + T.cruise;
+  if (s < end - 1) sound.cruise(end - s);
+}
+
+// A long-haul flight under way here that another tab has arrived from (or ended: the log cleared there). This tab
+// takes the ship as that tab left her, and the arrival's log entry, if it wrote one, comes up here as it did there.
+function endedElsewhere() {
+  const T = trip;
+  trip = null;
+  clearTimeout(landTimer);
+  stale = false;
+  sound.fade();
+  light(1);
+  $('readout').hidden = true;
+  if (!auto) helmAway(false);
+  const { fov } = state;
+  load();
+  state.fov = fov;
+  turn = null;
+  sky.setOrigin(starPos(state.at));
+  showSettings();
+  showTarget();
+  updateHud();
+  const e = state.log[0];
+  if (e && e.star === T.i && Math.abs(e.id - landsAt(T.note)) < 1000) { if (auto) holdHere(e); else showArrival(e); }
+  if (state.flight) resume(); // and on already, on the next one
   dirty = true;
 }
 
@@ -2559,6 +2691,11 @@ function bind() {
     });
   }
   $('opt-night').addEventListener('change', e => setNight(e.target.checked));
+  // From the next course on: a flight under way keeps the pace it set out at, as it keeps its warp factor.
+  $('opt-long').addEventListener('change', e => { state.longHaul = e.target.checked; save(); });
+  // A long-haul flight hums for minutes: out of sight the hum stops, and back in sight it picks up for the rest of the
+  // cruise.
+  document.addEventListener('visibilitychange', () => { if (!trip?.note) return; if (document.hidden) sound.fade(); else humOn(trip); });
   // Sound is every room's setting, not only the bridge's: the speaker in any room's header changes it too.
   $('opt-sound').addEventListener('change', e => setPref('sound', e.target.checked));
   $('report').addEventListener('click', () => setReporting(!reporting));
@@ -2593,6 +2730,7 @@ function bind() {
     b.textContent = 'Clear the log and return to Earth';
     if (trip) { // a flight under way ends here too, back at Earth
       trip = null;
+      clearTimeout(landTimer);
       stale = false;
       light(1);
       $('readout').hidden = true;
@@ -2600,7 +2738,7 @@ function bind() {
       sound.stop();
     }
     turn = null;
-    const keep = { opts: state.opts, seenIntro: true, warp: state.warp, ship: state.ship }; // a new log, the same ship
+    const keep = { opts: state.opts, seenIntro: true, warp: state.warp, ship: state.ship, longHaul: state.longHaul }; // a new log, the same ship
     Object.assign(state, defaults(), keep);
     sky.setOrigin(starPos(0));
     setTarget(null, false);
@@ -2830,6 +2968,7 @@ function hooks() {
     get planet() { return planet?.at && heldPlanet() ? { name: planet.name, ...planet.at, theta: planet.theta / DEG, dir: planet.dir } : null; },
     autopilot,
     get auto() { return !!auto; },
+    get humming() { return sound.humming; }, // the warp's hum is playing (or would be, with the sound running)
     // The stars autopilot chooses among once the voyages are done (catalogue indices), and those it has flown to this
     // time without writing them in the log, oldest first.
     autoStars: () => candidates().slice(),

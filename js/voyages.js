@@ -129,3 +129,36 @@ export function autopilotNext({ at, log, tiers, distance, voyageNext = null, sin
   }
   return best;
 }
+
+// ---------- Long-haul flights ----------
+// With Long-haul flights on (Bridge settings), a flight takes a few real minutes rather than a few seconds, so she can
+// be walked on the decks while she travels: a minute and a half, and a minute more for each tenfold of the distance in
+// light years (about 2 minutes to the nearest stars, 3 to Vega, 4 to Betelgeuse and 5 to the farthest the catalogue
+// has), never more than 6. Seconds, for a trip of `ly` light years.
+export const HAUL = { base: 90, per: 60, most: 360 };
+export const haulSeconds = ly => Math.min(HAUL.most, HAUL.base + HAUL.per * Math.log10(1 + Math.max(0, Number.isFinite(ly) ? ly : 0)));
+
+// The bridge keeps a note of a long-haul flight under way in its save, as `flight`, so any room can tell where she is
+// at any moment, with the bridge open or not: the star she left (`from`, where the save still has her until the bridge
+// writes the arrival) and the one she is bound for (`to`), both by catalogue index; when she engaged (`t0`, ms since
+// 1970) and how long the flight takes (`ms`); her warp factor; the way her bow faces in flight (`bow`, the viewscreen's
+// yaw and pitch, toward the star); and where she will hold once there (`offset`, parsecs from the star) and how she
+// will face (`yaw`, `pitch`), as the save keeps them. The note as a save holds it, or null when what is there isn't
+// one, or is one from a star other than `at`, the one the save has her at (`count`: the catalogue's size).
+export function tidyFlight(f, at, count = Infinity) {
+  const num = x => typeof x === 'number' && Number.isFinite(x);
+  const star = i => Number.isInteger(i) && i >= 0 && i < count;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  if (!star(f.from) || !star(f.to) || f.from !== at || f.to === f.from) return null;
+  if (!num(f.t0) || !num(f.ms) || f.ms <= 0 || f.ms > 3600e3 || !num(f.warp) || !num(f.yaw) || !num(f.pitch)) return null;
+  const three = a => Array.isArray(a) && a.length === 3 && a.every(num);
+  if (!three(f.offset) || !(Array.isArray(f.bow) && f.bow.length === 2 && f.bow.every(num))) return null;
+  return { from: f.from, to: f.to, t0: f.t0, ms: f.ms, warp: f.warp, bow: [...f.bow], offset: [...f.offset], yaw: f.yaw, pitch: f.pitch };
+}
+// Two notes of the same flight (one read again from the save, say).
+export const sameFlight = (a, b) => !!(a && b && a.t0 === b.t0 && a.to === b.to && a.from === b.from);
+// When a flight arrives, ms since 1970: its log entry is dated then, whenever the bridge comes to write it.
+export const landsAt = f => f.t0 + f.ms;
+// How long a flight has still to go at `now`, as the bridge's readout and the decks say it: "3 min", rounded up, so the
+// last minute says 1 min.
+export const leftSaid = ms => `${Math.max(1, Math.ceil(ms / 60000))} min`;
