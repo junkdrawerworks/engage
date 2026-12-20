@@ -26,6 +26,8 @@
        and the stars are asked for sooner. The stars themselves aren't preloaded: alongside three.js and the modules
        they held back the first look at the ship more than they brought the sky forward. -->
   <link rel="modulepreload" href="js/ship.js">
+  <link rel="modulepreload" href="js/ship-mind.js">
+  <link rel="modulepreload" href="js/mind.js">
   <link rel="modulepreload" href="js/room.js">
   <link rel="modulepreload" href="js/prefs.js">
   <link rel="modulepreload" href="js/store.js">
@@ -78,6 +80,7 @@
           <div class="view-top" id="view-top">
             <p class="where-on" id="where-on" aria-hidden="true"></p>
             <div class="view-buttons">
+              <button class="plans-chip mind-chip" id="mind-chip" type="button" title="Ask the ship’s computer" aria-label="Ship’s computer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/></svg><span>Computer</span></button>
               <button class="plans-chip" id="plans-chip" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 12h6M10 5v3M14 12v7M14 12h6"/></svg>Deck plans</button>
               <button class="full-chip" id="full" type="button" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/></svg></button>
             </div>
@@ -109,6 +112,7 @@
       </section>
 
       <aside class="side" aria-label="Where you are, and the deck plans">
+        <p class="designed-back" id="designed-back" hidden>You’re walking a ship from the drafting table. <a href="ship.html">Back aboard your own ship</a></p>
         <section class="here" id="here" hidden>
           <p class="eyebrow" id="here-deck"></p>
           <h2 id="here-name"></h2>

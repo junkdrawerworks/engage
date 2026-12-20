@@ -1,0 +1,248 @@
+{
+"name": "Meridian Drift",
+"cls": "Tarn-class freighter",
+"line": "A slow, roomy hauler with a garden in her hold.",
+"decks": [
+{
+"name": "Flight",
+"rooms": [
+{
+"name": "Main corridor",
+"short": "Corridor",
+"type": "corr",
+"x": 4,
+"z": 11,
+"w": 33,
+"d": 4,
+"desc": "Scuffed deck plating and cargo tags."
+},
+{
+"name": "Flight deck",
+"short": "Flight",
+"type": "bridge",
+"x": 37,
+"z": 6,
+"w": 9,
+"d": 14,
+"desc": "Two seats and a lot of glass."
+},
+{
+"name": "Lift",
+"short": "Lift",
+"type": "lift",
+"x": 14,
+"z": 7,
+"w": 4,
+"d": 4,
+"desc": "Creaks between decks."
+},
+{
+"name": "Radio shack",
+"short": "Radio",
+"type": "comms",
+"x": 4,
+"z": 5,
+"w": 10,
+"d": 6,
+"desc": "Where the freight agents shout."
+},
+{
+"name": "Master's cabin",
+"short": "Master",
+"type": "quarters",
+"x": 18,
+"z": 5,
+"w": 6,
+"d": 6,
+"who": "captain",
+"desc": "Small and tidy."
+},
+{
+"name": "Office",
+"short": "Office",
+"type": "office",
+"x": 24,
+"z": 5,
+"w": 8,
+"d": 6,
+"desc": "Manifests everywhere."
+},
+{
+"name": "Galley",
+"short": "Galley",
+"type": "mess",
+"x": 4,
+"z": 15,
+"w": 12,
+"d": 8,
+"desc": "Always coffee."
+},
+{
+"name": "Forward hold",
+"short": "Hold",
+"type": "cargo",
+"x": 16,
+"z": 15,
+"w": 14,
+"d": 8,
+"desc": "Crates to the ceiling."
+}
+],
+"doors": []
+},
+{
+"name": "Works",
+"rooms": [
+{
+"name": "Lower corridor",
+"short": "Corridor",
+"type": "corr",
+"x": 4,
+"z": 11,
+"w": 24,
+"d": 4,
+"desc": "Pipes overhead."
+},
+{
+"name": "Lift",
+"short": "Lift",
+"type": "lift",
+"x": 14,
+"z": 7,
+"w": 4,
+"d": 4,
+"desc": "Creaks between decks."
+},
+{
+"name": "Beam room",
+"short": "Beam",
+"type": "transporter",
+"x": 4,
+"z": 4,
+"w": 10,
+"d": 7,
+"desc": "Cargo-rated pads."
+},
+{
+"name": "Engine room",
+"short": "Engines",
+"type": "eng",
+"x": 28,
+"z": 5,
+"w": 14,
+"d": 16,
+"desc": "Loud and warm."
+},
+{
+"name": "Machine shop",
+"short": "Shop",
+"type": "fab",
+"x": 18,
+"z": 5,
+"w": 10,
+"d": 6,
+"desc": "Spare parts made to order."
+},
+{
+"name": "Sample lab",
+"short": "Lab",
+"type": "lab",
+"x": 14,
+"z": 15,
+"w": 10,
+"d": 7,
+"desc": "For the odd survey contract."
+}
+],
+"doors": []
+},
+{
+"name": "Crew",
+"rooms": [
+{
+"name": "Crew passage",
+"short": "Passage",
+"type": "corr",
+"x": 4,
+"z": 11,
+"w": 36,
+"d": 4,
+"desc": "Bunks off both sides."
+},
+{
+"name": "Lift",
+"short": "Lift",
+"type": "lift",
+"x": 14,
+"z": 7,
+"w": 4,
+"d": 4,
+"desc": "Creaks between decks."
+},
+{
+"name": "Engineer's bunk",
+"short": "Bunk A",
+"type": "quarters",
+"x": 4,
+"z": 6,
+"w": 5,
+"d": 5,
+"who": "engineer",
+"desc": "Smells of coolant."
+},
+{
+"name": "Medic's bunk",
+"short": "Bunk B",
+"type": "quarters",
+"x": 9,
+"z": 6,
+"w": 5,
+"d": 5,
+"who": "doctor",
+"desc": "A shelf of novels."
+},
+{
+"name": "Exercise room",
+"short": "Gym",
+"type": "gym",
+"x": 18,
+"z": 5,
+"w": 8,
+"d": 6,
+"desc": "One treadmill works."
+},
+{
+"name": "Hold garden",
+"short": "Garden",
+"type": "arbor",
+"x": 4,
+"z": 15,
+"w": 12,
+"d": 8,
+"desc": "Tomatoes in the hold."
+},
+{
+"name": "Sickbay",
+"short": "Sickbay",
+"type": "medbay",
+"x": 26,
+"z": 4,
+"w": 10,
+"d": 7,
+"desc": "Small but stocked."
+},
+{
+"name": "Lounge",
+"short": "Lounge",
+"type": "lounge",
+"x": 16,
+"z": 15,
+"w": 14,
+"d": 7,
+"desc": "A window on the stars."
+}
+],
+"doors": []
+}
+]
+}

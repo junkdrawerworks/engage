@@ -54,6 +54,15 @@
 .coarse .plans-chip { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 44px; margin: calc(var(--bh) / 2 - 22px) 0 calc(var(--bh) / 2 - 22px) auto;
   padding: 0 11px; border: 0; background: none; color: var(--text); pointer-events: auto; font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
 .coarse .plans-chip::before { content: ''; position: absolute; z-index: -1; inset: calc(22px - var(--bh) / 2) 0; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line-strong); }
+.plans-chip.mind-chip { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 44px; margin: calc(var(--bh) / 2 - 22px) 0 calc(var(--bh) / 2 - 22px) auto;
+  padding: 0 11px; border: 0; background: none; color: var(--text); pointer-events: auto; font: 600 calc(12 * var(--px))/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.plans-chip.mind-chip::before { content: ''; position: absolute; z-index: -1; inset: calc(22px - var(--bh) / 2) 0; border-radius: 10px; background: rgba(5, 7, 13, 0.72); border: var(--bw) solid var(--line-strong); }
+.plans-chip.mind-chip:hover::before { border-color: var(--cyan); }
+.mind-chip + .plans-chip, .mind-chip + .plans-chip + .full-chip, .mind-chip + .full-chip { margin-left: 6px; }
+/* On a touch screen, beside Deck plans, the computer is its round picture alone (its name to a screen reader). */
+.coarse .plans-chip.mind-chip { width: 44px; padding: 0; justify-content: center; }
+.coarse .plans-chip.mind-chip::before { border-radius: 50%; inset: calc(22px - var(--bh) / 2); }
+.coarse .mind-chip span { display: none; }
 .plans-chip svg { flex: none; width: calc(16 * var(--px)); height: calc(16 * var(--px)); fill: none; stroke: var(--amber); stroke-width: 1.8; stroke-linejoin: round; }
 /* Full screen: a small round button at the top right (beside Deck plans on a touch screen), drawn the badge's height
    and 44 px each way to tap; Exit full screen once it is. */
@@ -274,3 +283,34 @@
 .block dt:last-of-type, .block dd:last-of-type { border-bottom: 0; }
 .block a { color: var(--cyan); }
 .block .reg { white-space: nowrap; } /* her registry whole: NCC-1974 doesn't break at its hyphen */
+
+/* The ship's mind (js/ship-mind.js): the computer, the crew's logs and the drafting table, in one dialog. */
+.mind { width: min(640px, calc(100vw - 24px)); max-height: min(82vh, 760px); padding: 0; border-radius: 18px; border: var(--bw) solid rgba(255, 181, 74, 0.55); background: #0b1222; color: var(--text); }
+.mind::backdrop { background: rgba(3, 5, 10, 0.72); }
+.mind-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; border-bottom: var(--bw) solid var(--line); }
+.mind-head h2 { flex: 1; margin: 0; font: 600 calc(17 * var(--px))/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--amber); }
+.mind-x { min-width: 44px; min-height: 44px; font-size: 26px; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.mind-body { padding: 14px 16px 16px; overflow: auto; max-height: calc(min(82vh, 760px) - 70px); font-size: calc(15 * var(--px)); line-height: 1.45; }
+.mind-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.mind-row input, .mind textarea { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: var(--bw) solid var(--line-strong); background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; }
+.mind textarea { width: 100%; resize: vertical; margin-top: 6px; }
+.mind button.primary, .mind a.primary { min-height: 44px; padding: 8px 16px; border-radius: 10px; }
+.mind .small { min-height: 36px; padding: 4px 12px; font-size: calc(13 * var(--px)); border-radius: 9px; }
+.mind-talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 46vh; overflow: auto; }
+.mind-talk li { padding: 9px 12px; border-radius: 12px; background: rgba(134, 216, 255, 0.08); border: var(--bw) solid rgba(134, 216, 255, 0.25); }
+.mind-talk li.you { justify-self: end; background: rgba(255, 181, 74, 0.1); border-color: rgba(255, 181, 74, 0.35); }
+.mind-talk li.busy { color: var(--muted); }
+.mind-talk li.error { border-color: rgba(255, 120, 120, 0.5); }
+.mind-talk li button { display: block; margin-top: 8px; }
+.mind-note, .mind-foot, .mind-when { color: var(--muted); font-size: calc(13 * var(--px)); }
+.mind-foot { margin: 14px 0 0; }
+.mind .linkish { background: none; border: 0; padding: 0; color: var(--cyan); text-decoration: underline; cursor: pointer; font: inherit; }
+.mind-logs article { padding: 10px 0; border-top: var(--bw) solid var(--line); }
+.mind-logs article p { margin: 4px 0; }
+.mind-ships { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.mind-ships li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; border: var(--bw) solid var(--line); }
+.mind-ships li > div { flex: 1; min-width: 0; }
+.mind-ships li span { color: var(--muted); font-size: calc(13 * var(--px)); }
+.mind-ships li p { margin: 2px 0 0; font-size: calc(13 * var(--px)); }
+.mind-key p { margin-top: 0; }
+.designed-back { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; border: var(--bw) solid rgba(255, 181, 74, 0.55); color: var(--text); }

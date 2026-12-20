@@ -15,7 +15,9 @@ import { filesForStar, worldByName, grows } from './classes.js';
 
 export const GRID_W = 48, GRID_D = 27, DOOR = 2;
 
-export const DECKS = [
+// The Lodestar herself. A ship designed at fabrication's drafting table (js/mind.js) is walked by the same code: the
+// page's ?ship= picks it (chosenPlan, below), checked by validatePlan first.
+export const LODESTAR = [
   {
     name: 'Command',
     rooms: [
@@ -62,6 +64,143 @@ export const DECKS = [
     doors: [['v', 28, 12], ['h', 8, 11], ['h', 15, 11], ['h', 22, 11], ['h', 10, 15], ['h', 22, 15]],
   },
 ];
+
+// The ship being walked: the Lodestar, or one from the drafting table named by the page's ?ship= (kept in engage.ships).
+// Outside a page (the tests) it is always the Lodestar.
+export const SHIPS_KEY = 'engage.ships';
+export function chosenPlan(search = globalThis.location?.search, store = globalThis.localStorage) {
+  try {
+    const id = new URLSearchParams(search || '').get('ship');
+    if (!id || !store) return null;
+    const list = JSON.parse(store.getItem(SHIPS_KEY) || '[]');
+    const s = Array.isArray(list) ? list.find(x => x && x.id === id) : null;
+    const v = s && validatePlan(s);
+    return v && v.ok ? { ...s, decks: v.decks } : null;
+  } catch { return null; }
+}
+
+// The smallest each kind of room can be and still hold what the builder puts in it (the Lodestar's own rooms, which
+// are furnished for those sizes), and the consoles off the bridge that belong in each kind, for a designed ship.
+export const ROOM_TYPES = {
+  // side: where it lies to the corridor (N to port, S to starboard, fore past its bow end), as its furniture is laid out
+  corr: { w: 12, d: 3, maxD: 5, what: 'the deck\'s corridor (exactly one a deck, 3 to 5 m wide, running fore and aft)' },
+  bridge: { side: 'fore', w: 9, d: 14, what: 'the helm, the captain\'s chair, navigation and science consoles, windows' },
+  office: { side: 'N', w: 8, d: 6, what: 'the ready room: the captain\'s desk and the log on the wall' },
+  brief: { side: 'N', w: 10, d: 7, what: 'a long briefing table' },
+  lift: { side: 'N', w: 4, d: 4, maxW: 4, maxD: 4, what: 'the lift, exactly 4 x 4 m, at the same place on every deck' },
+  comms: { side: 'N', w: 10, d: 6, what: 'communications consoles' },
+  astro: { side: 'S', w: 12, d: 7, what: 'astrometrics: the star chart\'s hologram table' },
+  lounge: { side: 'S', w: 14, d: 7, what: 'an observation lounge with couches, a bar and a big window' },
+  quarters: { side: 'NS', w: 5, d: 5, what: 'a cabin: bed, desk, shelf; give each a who: captain, engineer, doctor, first, science or guest' },
+  medbay: { side: 'N', w: 10, d: 7, what: 'three biobeds and a surgical light' },
+  gym: { side: 'N', w: 8, d: 6, what: 'treadmills, a weight rack and a mat' },
+  arbor: { side: 'S', w: 12, d: 8, what: 'a hydroponic garden' },
+  mess: { side: 'S', w: 12, d: 8, what: 'tables, a galley counter and the board of orders' },
+  transporter: { side: 'N', w: 10, d: 7, what: 'the transporter platform and its controls' },
+  fab: { side: 'N', w: 10, d: 6, what: 'parts printers and the drafting table' },
+  eng: { side: 'fore', w: 14, d: 16, what: 'main engineering: the warp core and the master systems table' },
+  cargo: { side: 'S', w: 14, d: 8, what: 'a cargo bay with crates' },
+  lab: { side: 'S', w: 10, d: 7, what: 'a survey lab with planet files and xenobiology benches' },
+};
+const CONSOLE_HOME = { bridge: ['bridge', 'warp', 'system'], office: ['longway'], brief: ['maru', 'directive'], comms: ['radio', 'contact', 'distress'],
+  astro: ['astrometrics', 'temporal', 'missions'], lounge: ['tonight'], transporter: ['away'], fab: ['shipyard'], eng: ['engineering'], lab: ['survey', 'xeno'] };
+const WHO = new Set(['captain', 'engineer', 'doctor', 'first', 'science', 'guest']);
+const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+const int = v => (Number.isInteger(v) ? v : NaN);
+
+// A designed ship checked and tidied: { ok, errors, decks } with decks in DECKS' shape, consoles placed by room kind
+// (the first room of a kind on the ship gets its consoles). Errors are plain sentences, for the designer to fix.
+export function validatePlan(p) {
+  const errors = [];
+  const decksIn = Array.isArray(p?.decks) ? p.decks : [];
+  if (decksIn.length !== 3) errors.push(`She needs exactly 3 decks (has ${decksIn.length}).`);
+  const decks = [];
+  let lift = null, bridges = 0;
+  const homed = new Set();
+  decksIn.slice(0, 3).forEach((D, di) => {
+    const at = `Deck ${di + 1}`;
+    const rooms = [];
+    for (const r of Array.isArray(D?.rooms) ? D.rooms : []) {
+      const t = ROOM_TYPES[r?.type];
+      const name = clean(r?.name, 32) || 'Room';
+      if (!t) { errors.push(`${at}: ${name} has an unknown kind "${clean(r?.type, 20)}".`); continue; }
+      const [x, z, w, d] = [int(r.x), int(r.z), int(r.w), int(r.d)];
+      if ([x, z, w, d].some(Number.isNaN)) { errors.push(`${at}: ${name} needs whole-number x, z, w and d.`); continue; }
+      if (x < 3 || z < 3 || x + w > GRID_W - 2 || z + d > GRID_D - 3) errors.push(`${at}: ${name} runs off the deck (x 3 to ${GRID_W - 2}, z 3 to ${GRID_D - 3}).`);
+      if (w < t.w || d < t.d) errors.push(`${at}: ${name} (${r.type}) is ${w} x ${d}; that kind needs at least ${t.w} x ${t.d}.`);
+      if ((t.maxW && w > t.maxW) || (t.maxD && d > t.maxD)) errors.push(`${at}: ${name} (${r.type}) is too big: at most ${t.maxW || 'any'} x ${t.maxD}.`);
+      const room = { name, short: clean(r.short, 12) || name.split(' ').pop().slice(0, 12), type: r.type, x, z, w, d, desc: clean(r.desc, 160) || '' };
+      if (r.type === 'quarters') room.who = WHO.has(r.who) ? r.who : 'guest';
+      if (r.type === 'bridge') bridges++;
+      rooms.push(room);
+    }
+    // overlaps
+    const grid = Array.from({ length: GRID_D }, () => new Array(GRID_W).fill(-1));
+    rooms.forEach((r, i) => { for (let z = r.z; z < r.z + r.d; z++) for (let x = r.x; x < r.x + r.w; x++) { if (z < 0 || x < 0 || z >= GRID_D || x >= GRID_W) continue; if (grid[z][x] >= 0) { errors.push(`${at}: ${r.name} overlaps ${rooms[grid[z][x]].name}.`); return; } grid[z][x] = i; } });
+    const cell = (x, z) => (x < 0 || z < 0 || x >= GRID_W || z >= GRID_D ? -1 : grid[z][x]);
+    const corrs = rooms.filter(r => r.type === 'corr'), lifts = rooms.filter(r => r.type === 'lift');
+    if (corrs.length !== 1) errors.push(`${at}: needs exactly one corridor (corr), has ${corrs.length}.`);
+    if (lifts.length !== 1) errors.push(`${at}: needs exactly one lift, has ${lifts.length}.`);
+    else if (!lift) lift = lifts[0];
+    else if (lifts[0].x !== lift.x || lifts[0].z !== lift.z) errors.push(`${at}: the lift must be at x ${lift.x}, z ${lift.z}, as on deck 1.`);
+    // doors: 2 m on the line between the corridor and a room
+    const doors = [];
+    const links = rooms.map(() => new Set());
+    for (const dr of Array.isArray(D?.doors) ? D.doors : []) {
+      const [o, x, z] = Array.isArray(dr) ? dr : [];
+      if ((o !== 'v' && o !== 'h') || !Number.isInteger(x) || !Number.isInteger(z)) continue;
+      const sides = [0, 1].map(k => (o === 'v' ? [cell(x - 1, z + k), cell(x, z + k)] : [cell(x + k, z - 1), cell(x + k, z)]));
+      const [a, b] = sides[0];
+      if (a < 0 || b < 0 || a === b || sides[1][0] !== a || sides[1][1] !== b) continue; // not on a wall between two rooms: the room gets a door of its own below
+      if (rooms[a].type !== 'corr' && rooms[b].type !== 'corr') continue; // rooms open onto the corridor
+      if (links[rooms[a].type === 'corr' ? b : a].size) continue; // one door a room
+      links[a].add(b); links[b].add(a);
+      doors.push([o, x, z]);
+    }
+    // A room left without a door gets one in the middle of the wall it shares with the corridor, at least 4 m from any
+    // other door on that line (the doors' pockets run 2 m either side of their middles).
+    const spineI = rooms.findIndex(r => r.type === 'corr'), c = rooms[spineI];
+    const taken = (o, line, x) => doors.some(([o2, x2, z2]) => o2 === o && (o === 'h' ? z2 === line && Math.abs(x2 - x) < 4 : x2 === line && Math.abs(z2 - x) < 4));
+    rooms.forEach((r, i) => {
+      if (r.type === 'corr' || links[i].size || !c) return;
+      let spot = null;
+      const h = r.z + r.d === c.z ? c.z : r.z === c.z + c.d ? r.z : null;
+      if (h != null) {
+        const a = Math.max(r.x, c.x), b = Math.min(r.x + r.w, c.x + c.w), mid = Math.floor((a + b) / 2) - 1;
+        for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const x = mid + k; if (x >= a && x + 2 <= b && !taken('h', h, x)) { spot = ['h', x, h]; break; } }
+      }
+      const v = r.x === c.x + c.w ? r.x : r.x + r.w === c.x ? c.x : null;
+      if (!spot && v != null) {
+        const a = Math.max(r.z, c.z), b = Math.min(r.z + r.d, c.z + c.d), mid = Math.floor((a + b) / 2) - 1;
+        for (const k of [0, 1, -1, 2, -2]) { const z = mid + k; if (z >= a && z + 2 <= b && !taken('v', v, z)) { spot = ['v', v, z]; break; } }
+      }
+      if (spot) { doors.push(spot); links[i].add(spineI); links[spineI].add(i); }
+      else errors.push(`${at}: ${r.name} doesn't share 2 m of wall with the corridor, so it can't have a door.`);
+    });
+    // each room on its side of the corridor, as its furniture is laid out (a lounge's window to starboard...)
+    if (c) for (const r of rooms) {
+      const t = ROOM_TYPES[r.type];
+      if (!t.side) continue;
+      const side = r.z + r.d === c.z ? 'N' : r.z === c.z + c.d ? 'S' : r.x === c.x + c.w ? 'fore' : null;
+      const ok = t.side === 'NS' ? side === 'N' || side === 'S' : side === t.side;
+      if (side && !ok) errors.push(`${at}: ${r.name} (${r.type}) must be ${t.side === 'fore' ? 'past the corridor\'s bow end' : t.side === 'N' ? 'on the port side of the corridor (north, its far wall at the corridor\'s z)' : 'on the starboard side of the corridor (south, starting at the corridor\'s far edge)'}.`);
+    }
+    // doors too close together on one line: their pockets would run into each other
+    for (let k = 0; k < doors.length; k++) for (let m = k + 1; m < doors.length; m++) {
+      const [o1, x1, z1] = doors[k], [o2, x2, z2] = doors[m];
+      if (o1 === o2 && (o1 === 'h' ? z1 === z2 && Math.abs(x1 - x2) < 4 : x1 === x2 && Math.abs(z1 - z2) < 4)) errors.push(`${at}: the doors ['${o1}', ${x1}, ${z1}] and ['${o2}', ${x2}, ${z2}] are closer than 4 m.`);
+    }
+    // consoles off the bridge: in the first room of their kind on the ship
+    for (const r of rooms) { const ids = (CONSOLE_HOME[r.type] || []).filter(id => !homed.has(id)); if (ids.length) { r.aboard = ids; ids.forEach(id => homed.add(id)); } }
+    decks.push({ name: clean(D?.name, 18) || ['Upper', 'Middle', 'Lower'][di], rooms, doors });
+  });
+  if (bridges !== 1) errors.push(`She needs exactly one bridge (has ${bridges}).`);
+  return { ok: !errors.length, errors: [...new Set(errors)].slice(0, 30), decks };
+}
+
+// (after validatePlan's tables, which it uses)
+export const DESIGNED = chosenPlan();
+export const DECKS = DESIGNED ? DESIGNED.decks : LODESTAR;
 
 // The room types whose walls to the outside are windows.
 export const WINDOWED = new Set(['corr', 'bridge', 'office', 'lounge', 'quarters', 'gym', 'arbor', 'mess']);
@@ -130,6 +269,20 @@ export function plateAt(dk) {
   for (let c = spine.x + 4 + 4 * Math.floor((lift.x + DOOR / 2 - spine.x - 2) / 4); c < spine.x + spine.w; c += 4) {
     if (!pockets(c - 2, c + 2)) return { x: c, z, nz: z === spine.z ? 1 : -1 };
   }
+  return null;
+}
+// Where the ship's computer is on a deck: a screen on the corridor's wall beside the lift's doors, clear of every door's
+// pockets, facing into the corridor: { x, z, nz }, or null if there's no room for it.
+export function computerAt(dk) {
+  const spine = dk.rooms.find(r => r.type === 'corr');
+  const lift = spine && dk.doors.find(d => d.o === 'h' && dk.rooms[d.room].type === 'lift' && (d.z === spine.z || d.z === spine.z + spine.d));
+  if (!lift) return null;
+  const mid = lift.x + DOOR / 2, half = 0.6, plate = plateAt(dk), across = lift.z === spine.z ? spine.z + spine.d : spine.z;
+  const clear = (c, z) => c - half > spine.x + 0.3 && c + half < spine.x + spine.w - 0.3
+    && !dk.doors.some(d => d.o === 'h' && d.z === z && c + half > d.x - 1.05 && c - half < d.x + DOOR + 1.05)
+    && !(plate && plate.z === z && Math.abs(plate.x - c) < 1.65 + half + 0.2);
+  // beside the lift's doors if there's room, else across the corridor from them, beside the deck plate
+  for (const z of [lift.z, across]) for (const k of [2.9, -2.9, 4.1, -4.1, 5.3, -5.3]) if (clear(mid + k, z)) return { x: mid + k, z, nz: z === spine.z ? 1 : -1 };
   return null;
 }
 // What a deck's plate lists, for someone facing it: the deck's number and name, and every room off its spine but the

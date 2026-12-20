@@ -2,7 +2,7 @@
 // sliding doors, the lights and every room's furniture, and the consoles that open the rooms off the bridge. Needs
 // three.js (the global THREE, from js/three.min.js). The screens, signs and the warp core's glow come from the room's
 // script through `kit`, so this file draws no text.
-import { DOOR, PLAN, wallSegments, plateAt } from './ship-plan.js';
+import { DOOR, PLAN, wallSegments, plateAt, computerAt } from './ship-plan.js';
 
 export const H = 3, DECK_STEP = 4; // ceiling height, and the distance from one deck's floor to the next
 
@@ -361,11 +361,11 @@ export function buildShip(THREE, scene, kit) {
         // taken in turn where both are), and not in the bay across from the lift's doors, where the deck plate hangs.
         const bays = [], pockets = (z, a, b) => doors.some(d => d.o === 'h' && d.z === z && b > d.x - 1 && a < d.x + DOOR + 1);
         for (let c = r.x + 4; c + 0.6 < r.x + r.w - 0.3; c += 4) bays.push(c);
-        const plate = plateAt(dk);
+        const plate = plateAt(dk), comp = computerAt(dk); // and not where the computer's screen is
         let first = r.z, last = -2; // the wall tried first, and the last bay given a panel
         bays.forEach((c, k) => {
           if (k === last + 1) return;
-          const z = [first, 2 * r.z + r.d - first].find(z => !pockets(z, c - 0.65, c + 0.65) && !(plate && plate.x === c && plate.z === z));
+          const z = [first, 2 * r.z + r.d - first].find(z => !pockets(z, c - 0.65, c + 0.65) && !(plate && plate.x === c && plate.z === z) && !(comp && comp.z === z && Math.abs(comp.x - c) < 1.4));
           if (z === undefined) return;
           statusPanel(c, z, z === r.z ? 1 : -1);
           last = k; first = 2 * r.z + r.d - z;
@@ -378,6 +378,14 @@ export function buildShip(THREE, scene, kit) {
           const { x, z, nz } = plate;
           A.box(x - 1.65, Y + 0.9, Math.min(z + nz * 0.002, z + nz * 0.03), x + 1.65, Y + 2.4, Math.max(z + nz * 0.002, z + nz * 0.03), '#151b23');
           plateFace = scr(x, 1.65, z + nz * 0.031, 3.15, 1.4, nz > 0 ? 'S' : 'N', `plate${dk.di + 1}`);
+        }
+        // The ship's computer, beside the lift's doors (computerAt in js/ship-plan.js): a screen in a dark housing that
+        // opens the computer to talk to (js/ship-mind.js).
+        const cp = computerAt(dk);
+        if (cp) {
+          const { x, z, nz } = cp, dir = nz > 0 ? 'S' : 'N';
+          A.box(x - 0.68, Y + 1.05, Math.min(z + nz * 0.002, z + nz * 0.03), x + 0.68, Y + 1.95, Math.max(z + nz * 0.002, z + nz * 0.03), '#151b23');
+          link(scr(x, 1.5, z + nz * 0.031, 1.2, 0.75, dir, 'computer'), x, z + nz * 0.031, 1.2, dir, 'computer', 1.5, 'computer');
         }
       },
       bridge(r) {
@@ -497,7 +505,8 @@ export function buildShip(THREE, scene, kit) {
         box(r.x + r.w - 0.7, zf + s * 0.85, r.x + r.w - 0.05, zf + s * 2.15, 0.7, 0.76, '#7a6450');
         // The desk's screen: the captain's shows the service record; a crew cabin's her name, off duty, and the log's last
         // stardate.
-        scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', r.who === 'captain' ? 'record' : 'cabin');
+        if (r.who === 'captain') scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', 'record');
+        else { const who = r.who || 'guest'; link(scr(r.x + r.w - 0.12, 1.1, zf + s * 1.5, 0.6, 0.36, 'W', `cabin:${who}`), r.x + r.w - 0.12, zf + s * 1.5, 0.6, 'W', 'crewlog', 1.1, `cabin:${who}`); links[links.length - 1].who = who; }
         chair(r.x + r.w - 1.1, zf + s * 1.5, 'E', '#5d4f78');
         box(r.x + 0.05, zd - s * 0.05, r.x + 0.65, zd - s * 0.65, 0, 2, '#b9ad9c');
         cb(r.x + r.w / 2 + 0.3, r.z + r.d / 2, 1.8, 1.3, 0, 0.012, '#6a5a8a', 0);
@@ -515,7 +524,7 @@ export function buildShip(THREE, scene, kit) {
         add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.42, 0.08, 32), BM('#ffffff')), x0 + 5, 2.45, z0 + 1.6);
         cb(x0 + 5, z0 + 1.6, 0.06, 0.06, 2.49, H, '#9aa6b1', 0);
         cb(x0 + r.w - 0.3, z0 + 3.4, 0.55, 3.4, 0, 2, '#e9edf0'); glow(x0 + r.w - 0.58, z0 + 3.4, 0.02, 3.3, 1.1, 1.16, RS);
-        table(x0 + 1.4, z0 + 5.4, 1.6, 0.8, '#bfc8d0'); scr(x0 + 1.4, 1, z0 + 5.6, 0.7, 0.4, 'N', 'med', 0.25); chair(x0 + 1.4, z0 + 4.6, 'S', '#4d6a86');
+        table(x0 + 1.4, z0 + 5.4, 1.6, 0.8, '#bfc8d0'); link(scr(x0 + 1.4, 1, z0 + 5.6, 0.7, 0.4, 'N', 'med', 0.25), x0 + 1.4, z0 + 5.6, 0.7, 'N', 'crewlog', 1, 'med'); links[links.length - 1].who = 'doctor'; chair(x0 + 1.4, z0 + 4.6, 'S', '#4d6a86');
       },
       gym(r) {
         const x0 = r.x, z0 = r.z;
@@ -623,6 +632,8 @@ export function buildShip(THREE, scene, kit) {
         const x0 = r.x, z0 = r.z;
         for (const x of [x0 + 2.2, x0 + r.w - 2.2]) { cb(x, z0 + 0.75, 2.1, 1.3, 0, 2.1, '#c3cad2'); glow(x, z0 + 1.41, 1.3, 0.02, 0.85, 1.65, '#ffb36b'); scr(x + 0.85, 1.35, z0 + 1.42, 0.3, 0.4, 'S', 'print'); }
         station(x0 + r.w / 2, z0 + 3.4, 2.4, 'S', 'shipyard');
+        // The drafting table's screen on the west wall: ships designed from a description (js/ship-mind.js).
+        link(scr(x0 + 0.06, 1.5, z0 + 3, 1.6, 0.9, 'E', 'drafting'), x0 + 0.06, z0 + 3, 1.6, 'E', 'drafting', 1.5, 'drafting');
         shelf(x0 + r.w - 0.45, z0 + 2.4, x0 + r.w - 0.05, z0 + 5.4, 2);
       },
     };

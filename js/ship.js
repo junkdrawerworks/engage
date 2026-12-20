@@ -15,16 +15,19 @@ import { paintSoon } from './planet-art.js';
 import { AU_PER_PC, LY_PER_PC, stardate } from './physics.js';
 import { chartOf, chartEdge, chartRadius, galactic } from './cartography.js';
 import { SIGHT_FS, SIGHT_SHAPES, sightsIn, sightFrom, sightFade } from './sky.js';
-import { PLAN, ABOARD, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, underWay, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, VS_FOCAL, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
+import { PLAN, ABOARD, DESIGNED, VIEW, planSVG, standAt, markerAt, pushOut, shipAxes, toShip, outsideFrom, underWay, bearingOf, starLook, NEAR_PC, DISC, sunDisc, glareFor, VS_FOCAL, belowHer, filedAt, PLANET_ACROSS, planetSpot, roomLink, consoleAt, atConsole, listed, settle, doorFor, seatAt, sitAt, standFrom, plateAt, directory } from './ship-plan.js';
 import { buildShip, H, DECK_STEP } from './ship-build.js';
 import { guardEdges } from './edge-guard.js';
+import { setUpMind } from './ship-mind.js';
+import { crew as crewKept, ROLES } from './mind.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180, EYE = 1.62, RAD = 0.3, SKY = 5000, PLANET_D = 1500; // the stars' sphere, and how far off the planet below is drawn
 // The longest frame counted in full (s): below 10 frames a second she slows rather than leaps. step() moves in short
 // steps against the walls whatever the frame, a hidden tab draws no frames, and leaving the window lets go of the keys.
 const MAX_DT = 0.1;
-const KEY = 'engage.ship', BRIDGE = 'engage.v1';
+// A designed ship (?ship=, js/ship-plan.js) keeps where you stand on her apart from the Lodestar.
+const KEY = DESIGNED ? `engage.ship.${DESIGNED.id}` : 'engage.ship', BRIDGE = 'engage.v1';
 // The warp core's slow pulse: 0 at its dimmest and 1 at its brightest, CORE_PERIOD s from one brightest to the next, by
 // the page's clock (ms, performance.now), so the engine room's throb (the sound below) swells with it.
 const CORE_PERIOD = 2.4;
@@ -264,6 +267,7 @@ const frame = (g, w, h, title, sub, lit = false) => {
 // from each side. A tap on a phone finds its deck by them (liftRow).
 const ROW = { top: 58, step: 64, h: 52, x: 18 };
 // Each kind of screen, drawn in a space 256 tall and `w` wide, the screen's own shape: a long console has room to spare.
+const shipsDrawn = () => { try { const l = JSON.parse(localStorage.getItem('engage.ships') || '[]'); return Array.isArray(l) ? l.filter(x => x && typeof x.name === 'string') : []; } catch { return []; } };
 const DRAW = {
   // Where she is: the stardate as the bridge writes it, her star with the planet below circling it where there is one
   // (at Sol, Earth, before the stars are charted), and where she holds, her bow and the log. At warp in a long-haul
@@ -363,12 +367,35 @@ const DRAW = {
     });
   },
   // A cabin's desk, the captain's too: her name, off duty, and the stardate of the log's last entry.
-  cabin(g, w, h) {
-    frame(g, w, h, shipTitle(), 'Off duty');
+  cabin(g, w, h, t, s, role) {
+    const kept = role ? crewKept.logs(role) : [];
+    if (role && kept.length) {
+      frame(g, w, h, crewKept.name(role) || ROLES[role]?.title || 'Personal log', 'Personal log', s?.lit);
+      g.fillStyle = C.text; g.font = `16px ${BODY}`;
+      wrap(g, kept[0].text.replace(/^Personal log,?\s*/i, ''), w - 44).slice(0, 4).forEach((ln, i) => g.fillText(ln, 22, 112 + i * 24));
+      return;
+    }
+    frame(g, w, h, shipTitle(), 'Off duty', s?.lit);
     const last = outside.log[0];
     g.fillStyle = C.muted; g.font = `15px ${BODY}`; g.fillText('Captain’s log, last entry', 22, 122, w - 44);
     g.fillStyle = C.text; g.font = `600 30px ${DISPLAY}`; g.fillText(last ? `Stardate ${last.stardate}` : 'None yet', 22, 162, w - 44);
   },
+  // The ship's computer beside each lift: its name, and how to talk to it.
+  computer(g, w, h, t, s) {
+    frame(g, w, h, 'Computer', 'Ask anything', s?.lit);
+    g.strokeStyle = C.cyan; g.lineWidth = 3;
+    for (let k = 0; k < 3; k++) { const r = 26 + k * 18 + 6 * Math.sin(t * 1.3 + k); g.globalAlpha = 0.65 - k * 0.18; g.beginPath(); g.arc(w / 2, h / 2 + 28, r, 0, Math.PI * 2); g.stroke(); }
+    g.globalAlpha = 1; g.fillStyle = C.muted; g.font = `16px ${BODY}`; g.textAlign = 'center'; g.fillText('Where is…? Take me to…? What star is that?', w / 2, h - 22, w - 40); g.textAlign = 'left';
+  },
+  // The drafting table in fabrication: ships designed here, the newest first.
+  drafting(g, w, h, t, s) {
+    frame(g, w, h, 'Drafting table', 'Ships from a description', s?.lit);
+    const list = shipsDrawn();
+    g.font = `17px ${BODY}`;
+    if (!list.length) { g.fillStyle = C.muted; g.fillText('Describe a ship, and walk her decks.', 22, 116, w - 44); return; }
+    list.slice(0, 4).forEach((x, i) => { const y = 108 + i * 30; g.fillStyle = C.amber; g.font = `600 17px ${DISPLAY}`; g.fillText(x.name, 22, y, w * 0.45); g.fillStyle = C.text; g.font = `16px ${BODY}`; g.fillText(x.cls || '', w * 0.5, y, w * 0.48); });
+  },
+  // (the drafting screen lists ships from the drafting table)
   // The mess hall's board: Starfleet's order of the day as the bridge gives it, Carried out in green or where to carry
   // it out, and beside it today's rooms (Today on the bridge's), each ticked once it is done.
   orders(g, w, h, t, s) {
@@ -553,10 +580,10 @@ function screenMat(kind, aspect = 2, tall = 0.43) {
 }
 // A screen that can't draw says so in the console and stays as it was, rather than stopping the decks.
 const redraw = (s, t = 0) => {
-  try { s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[s.kind](s.g, s.w, 256, t + s.phase, s); } catch (e) { console.error(e); }
+  try { const [base, arg] = s.kind.split(':'); s.g.setTransform(s.c.width / s.w, 0, 0, s.c.height / 256, 0, 0); DRAW[base](s.g, s.w, 256, t + s.phase, s, arg); } catch (e) { console.error(e); }
   s.tex.needsUpdate = true;
 };
-const redrawKind = (k, t = 0) => { for (const s of SCR.values()) if (s.kind === k) redraw(s, t); };
+const redrawKind = (k, t = 0) => { for (const s of SCR.values()) if (s.kind === k || s.kind.startsWith(`${k}:`)) redraw(s, t); };
 
 // Each room off the bridge, as its console shows it: its picture from js/rooms.js, its name and its line.
 const HELM = { id: 'bridge', href: './', name: 'Helm', line: 'Set course for a real star, choose a warp factor and engage.', icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>' };
@@ -572,12 +599,20 @@ const LINKS = {
   // The mess hall's board opens where to carry out today's order (orderLink, below).
   orders: { name: 'Orders from Starfleet', said: 'Starfleet’s order of the day', line: () => (day ? (day.done ? 'Today’s orders are carried out.' : day.order.says) : 'Starfleet’s order of the day.'), href: () => orderLink().href, go: () => orderLink().go, label: () => orderLink().label,
     icon: '<path d="M6 21V3.5"/><path d="M6 4h11l-2.5 4L17 12H6"/>' },
+  // The screens that open the ship's mind here (js/ship-mind.js), not another page: the computer by each lift, a crew
+  // member's desk and fabrication's drafting table. `panel` names the dialog; `act` the prompt's button.
+  computer: { panel: 'computer', name: 'Ship’s computer', said: 'The ship’s computer', line: 'Ask where anything is, to be taken there, or about the star outside.', act: 'Ask', label: 'Talk to the ship’s computer',
+    icon: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="10"/>' },
+  crewlog: { panel: 'crewlog', name: st => `${crewKept.name(st?.who) || ROLES[st?.who]?.title || 'Crew'}’s personal log`, said: 'A personal log', line: st => (crewKept.logs(st?.who).length ? 'Read their entries, or play the next.' : 'Play their first entry.'), act: 'Read', label: 'Read the personal log',
+    icon: '<path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7.5A1.5 1.5 0 0 1 6 18.5z"/><circle cx="12.5" cy="10" r="2.5"/>' },
+  drafting: { panel: 'drafting', name: 'Drafting table', said: 'The drafting table', line: 'Describe a ship, and walk her decks.', act: 'Draft', label: 'Open the drafting table',
+    icon: '<path d="M3 20h18M5 20l7-14 7 14M8.5 13h7"/>' },
   log: { name: 'Captain’s log', said: 'The captain’s log', line: 'Every arrival she has logged, and the chart of where she has been.', href: () => './#log', go: 'Open', label: 'Open the captain’s log',
     icon: '<path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7.5A1.5 1.5 0 0 1 6 18.5z"/><path d="M6 18.5A1.5 1.5 0 0 1 7.5 17h11M9.5 7.5h6M9.5 10.5h6"/>' },
 };
 // Where a console, a screen or a card's link by its id opens; a link's words, given or worked out.
-const hrefOf = id => (LINKS[id] ? LINKS[id].href() : hrefFor(id));
-const val = v => (typeof v === 'function' ? v() : v);
+const hrefOf = id => (LINKS[id] ? (LINKS[id].panel ? '' : LINKS[id].href()) : hrefFor(id));
+const val = (v, a) => (typeof v === 'function' ? v(a) : v);
 // Draws a room's 24 × 24 picture (its SVG markup) onto a canvas, element by element, so the canvas stays clean for WebGL.
 function drawIcon(g, markup, x, y, size, color) {
   const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml');
@@ -758,7 +793,7 @@ function bowSaid() {
   const { f } = shipAxes(outside.yaw, outside.pitch);
   return cat.constellationToward(f) || '…';
 }
-function shipTitle() { return outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
+function shipTitle() { return DESIGNED ? DESIGNED.name : outside.ship ? withRegistry(outside.ship) : 'Your ship'; }
 // The voyage under way, as the bridge's destination card says it: its name, the leg she is on (counted from 1), how
 // many it has, and the stop it is bound for by the bridge's name for it; or null between voyages.
 function voyageSaid() {
@@ -1116,9 +1151,9 @@ new MutationObserver(ms => { if (ms.some(m => m.oldValue !== document.documentEl
 // escaped).
 function block() {
   const ship = outside.ship;
-  $('ship-eyebrow').textContent = `Engage · ${ship ? fullName(ship) : 'Your ship'}`;
+  $('ship-eyebrow').textContent = DESIGNED ? `Engage · Drafting table · ${DESIGNED.name}` : `Engage · ${ship ? fullName(ship) : 'Your ship'}`;
   const v = voyageSaid(), rows = [
-    ['Class', 'Lodestar'],
+    ['Class', DESIGNED ? (DESIGNED.cls || 'From the drafting table') : 'Lodestar'],
     ['Sheet', `${sheet + 1} of ${PLAN.length}, ${PLAN[sheet].name}`],
     ['Outside', warpSaid()?.line || whereSaid() + (outsideSaid?.planet && outside.at !== 0 ? `, above ${outsideSaid.planet}` : '')],
     // Between the legs of a voyage, which, and where she is bound ("The neighbours, leg 3 of 7: bound for Barnard's Star").
@@ -1521,7 +1556,8 @@ const nearStation = () => {
 let saidTimer = 0;
 function sayWhy() {
   if (!$('lift-pick').hidden) return;
-  const why = PLAN[P.d].rooms[curRoom]?.aboard.length ? 'Walk up to a console showing a room, and face it.' : 'Nothing in here opens a room. The deck plans take you to one that does.';
+  const usableHere = PLAN[P.d].rooms[curRoom]?.aboard.length || ship.decks[P.d].links.some(l => l.room === curRoom);
+  const why = usableHere ? 'Walk up to a console showing a room, and face it.' : 'Nothing in here opens a room. The deck plans take you to one that does.';
   $('said').textContent = why;
   say(why); // the line on the view isn't in the page's reading until it shows, so it isn't a status line itself
   clearTimeout(saidTimer);
@@ -1537,7 +1573,11 @@ function unsay() {
 // What the prompt shows for the thing `st` in front of her: its name and line, the button that acts on it here (`act`:
 // Sit or Stand) and the link it opens (`href`, its words `link` and its name for a screen reader `label`), either or both.
 function useOf(st) {
-  if (st.kind === 'link') { const x = LINKS[st.id]; return { name: x.name, line: val(x.line), act: null, href: x.href(), link: val(x.go), label: val(x.label) }; }
+  if (st.kind === 'link') {
+    const x = LINKS[st.id];
+    if (x.panel) return { name: val(x.name, st), line: val(x.line, st), act: x.act, href: null };
+    return { name: x.name, line: val(x.line), act: null, href: x.href(), link: val(x.go), label: val(x.label) };
+  }
   if (st.kind === 'pad') { const to = beamTo(); return { name: 'Transporter pad', line: to ? `Beam down to ${to}.` : 'Beam down with the away team.', act: 'Energise', href: null }; }
   if (st.kind === 'seat') {
     const w = seatWords(st), on = st === seated;
@@ -1585,6 +1625,7 @@ function openStation(st) {
 }
 // E, or the prompt's button: a console opens its room, and a seat is sat in or stood up from.
 function use(st) {
+  if (st?.kind === 'link' && LINKS[st.id]?.panel) { sound.blip(660); mind.open(LINKS[st.id].panel, { role: st.who }); return; }
   if (st?.kind === 'seat') { if (st === seated) stand(); else sit(st); return; }
   if (st?.kind === 'pad') { beam(); return; }
   openStation(st);
@@ -1819,7 +1860,7 @@ const free = () => { const a = document.activeElement; return !a || a === docume
 // Most of the view on screen (in one column, on a phone or in a narrow window, the page scrolls and the plans are below it).
 const onScreen = () => { const r = view.getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 0.8 * Math.min(r.height, innerHeight); };
 addEventListener('keydown', e => {
-  if (typing(e) || cardOpen()) return;
+  if (typing(e) || cardOpen() || $('mind')?.open) return;
   const mine = active || locked();
   if (mine && PAGE.has(e.code) && (locked() || onScreen())) {
     e.preventDefault();
@@ -2118,8 +2159,38 @@ function news(was) {
 if (document.fonts?.load) Promise.all([document.fonts.load(`600 20px ${DISPLAY}`), document.fonts.load(`16px ${BODY}`)]).then(() => { for (const s of SCR.values()) redraw(s, screenT()); stationTex.forEach(drawStation); signs.forEach(f => f()); }).catch(() => {});
 
 // For tests and screenshots.
+// ---------- The ship's mind (js/ship-mind.js): the computer, the crew's logs, the drafting table ----------
+const roomNo = no => { for (const dk of PLAN) { const r = dk.rooms.find(x => x.no === no); if (r) return [dk.di, r.i]; } return null; };
+function mindCtx() {
+  const r = PLAN[P.d].rooms[curRoom];
+  return {
+    ship: DESIGNED ? DESIGNED.name : outside.ship ? withRegistry(outside.ship) : '', designed: DESIGNED ? [DESIGNED.cls, DESIGNED.line].filter(Boolean).join(': ') : null,
+    where: whereSaid(), warp: outside.flight ? `bound for ${starTitle(outside.flight.to)}` : null,
+    here: r ? `${r.no} ${r.name}, deck ${P.d + 1} (${PLAN[P.d].name})` : `deck ${P.d + 1}`,
+    rooms: PLAN.flatMap(dk => dk.rooms.filter(x => x.type !== 'corr').map(x => [x.no, x.name, dk.name, x.desc || '', x.aboard.map(id => roomById(id)?.name || id)])),
+    log: outside.log.slice(0, 8).map(e => [e.stardate ? `Stardate ${e.stardate}` : '', starTitle(e.star), '']),
+    order: day ? day.order.says : null, crew: crewKept.names(), day: outside.log.length ? `${outside.log.length} arrivals logged` : 'none yet',
+  };
+}
+const mind = setUpMind({
+  ctx: mindCtx,
+  jumpTo: no => { const at = roomNo(no); if (at) jump(at[0], at[1]); },
+  soundOn: () => sound.on,
+  shipsChanged: () => redrawKind('drafting'),
+  logsChanged: role => { redrawKind(`cabin:${role}`); showPrompt(near, true); },
+  pause: () => { keys.clear(); try { document.exitPointerLock?.(); } catch { /* not locked */ } },
+  resume: () => { if (!coarse) view.focus({ preventScroll: true }); },
+});
+$('mind-chip')?.addEventListener('click', () => mind.open('computer'));
+// A ship from the drafting table: her name in the header, her decks' names on their buttons, and the way back.
+if (DESIGNED) {
+  for (const b of document.querySelectorAll('#lift-pick [data-deck], #deck-tabs [data-deck]')) { const dk = PLAN[+b.dataset.deck]; if (dk) { b.querySelector('span').textContent = dk.name; b.setAttribute('aria-label', `Deck ${dk.di + 1}, ${dk.name}`); } }
+  const back = $('designed-back');
+  if (back) back.hidden = false;
+}
 window.shipDecks = {
   get state() { return { ...P }; },
+  mind, mindCtx, get designed() { return DESIGNED ? DESIGNED.id : null; },
   get room() { return PLAN[P.d].rooms[curRoom] || null; },
   get near() { return near?.id || null; },
   get outside() { return { star: outsideSaid?.star ?? null, planet: outsideSaid?.planet ?? null, at: outside.at }; },

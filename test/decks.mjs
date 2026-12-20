@@ -321,9 +321,9 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   assert.deepEqual(await said(), ['Walk up to a console showing a room, and face it.', 'Walk up to a console showing a room, and face it.'], 'E with no console in front said nothing');
   assert.match(p.url(), /ship\.html$/);
   await p.waitForFunction(() => !document.getElementById('said').checkVisibility(), null, { timeout: 3000 }).catch(() => assert.fail('the line E gave stayed up'));
-  await p.evaluate(() => shipDecks.place(1, 7, 9.7, 0)); // crew cabin A
+  await p.evaluate(() => shipDecks.place(1, 38, 8.5, 0)); // the gym: nothing in it opens anything (a cabin's desk opens its officer's log)
   await p.keyboard.press('e');
-  assert.deepEqual(await said(), ['Nothing in here opens a room. The deck plans take you to one that does.', 'Nothing in here opens a room. The deck plans take you to one that does.'], 'E in a cabin said nothing');
+  assert.deepEqual(await said(), ['Nothing in here opens a room. The deck plans take you to one that does.', 'Nothing in here opens a room. The deck plans take you to one that does.'], 'E in the gym said nothing');
   const helm = stations.find(s => s.id === 'bridge');
   await p.evaluate(s => shipDecks.place(s.d, s.x - 1.2, s.z, -Math.PI / 2), helm); // its screen faces west
   await p.waitForFunction(() => shipDecks.near === 'bridge', null, { timeout: 5000 });
@@ -1782,7 +1782,8 @@ const wrapped = (p, sel) => p.$$eval(sel, bs => bs.filter(b => b.querySelector('
   const screens = await p.evaluate(() => shipDecks.screens());
   const where = kind => screens.filter(s => s.shows === kind).map(s => [s.deck, +s.w.toFixed(2)]);
   assert.deepEqual(where('comms'), [[0, 6.2]], 'communications’ wall doesn’t listen on subspace');
-  assert.deepEqual(where('cabin'), [[1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
+  // each crew cabin's desk has a screen of its own (its officer's log once there is one: js/ship-mind.js)
+  assert.deepEqual(screens.filter(s => s.shows.startsWith('cabin:')).map(s => [s.deck, +s.w.toFixed(2)]), [[1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6], [1, 0.6]], 'the cabins’ desks don’t show her name');
   assert.deepEqual(where('record'), [[0, 0.6]], 'the captain’s desk doesn’t show the service record');
   assert.deepEqual(['bed1', 'bed2', 'bed3', 'med'].map(where), [[[1, 0.76]], [[1, 0.76]], [[1, 0.76]], [[1, 0.7]]], 'the biobeds and the doctor’s desk show something else');
   const bridgeSys = screens.filter(s => s.shows === 'sys' && s.deck === 0 && s.x > 36);
